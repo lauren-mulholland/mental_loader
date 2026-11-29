@@ -5,7 +5,7 @@ import logging
 import threading
 from contextlib import contextmanager
 from datetime import timedelta
-from uuid import NAMESPACE_URL, uuid5
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import exists, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -13,12 +13,14 @@ from sqlalchemy.orm import aliased
 
 from mental_loader.accounts import subscription_authorized
 from mental_loader.agents import HermesResponseError
+from mental_loader.birthdays import birthday_age, birthday_suggestion_id, is_milestone
 from mental_loader.permissions import can_access
 from mental_loader.push import send_push
 from mental_loader.storage import (
     Birthday,
     Conversation,
     Delivery,
+    Household,
     Message,
     PushSubscription,
     Run,
@@ -201,17 +203,21 @@ def queue_birthday_suggestions(db, task, clock):
         or chat.visibility != "household"
         or "gift" not in plan.get("actions", [])
         or birthday.gift_status != "planning"
-        or birthday.occasion_date < clock.date()
+        or birthday.occasion_date
+        < clock.astimezone(ZoneInfo(db.get(Household, task.household_id).timezone)).date()
     ):
         return
-    request = str(uuid5(NAMESPACE_URL, f"mental-loader:birthday-suggestions:{birthday.id}"))
+    age = birthday_age(birthday)
+    occasion = f" They will turn {age}." if age is not None else ""
+    if is_milestone(age):
+        occasion += " This is a milestone birthday."
     db.add(
         Run(
             household_id=task.household_id,
             conversation_id=task.conversation_id,
-            request_id=request,
+            request_id=birthday_suggestion_id(birthday.id),
             input=(
-                f"An upcoming birthday ({birthday.id}) is due for a gift suggestion. "
+                f"An upcoming birthday ({birthday.id}) is due for a gift suggestion.{occasion} "
                 "Use the application MCP gift settings and saved ideas. Provide a short suggestion "
                 "within budget in this chat. Do not change records or handle other occasions."
             ),
@@ -238,8 +244,10 @@ def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, sugg
                     Task.id == task.id,
                     Task.status == "open",
                     Task.notified_at.is_(None),
+                    Task.due_at <= clock,
                 )
                 .values(notified_at=clock)
+                .execution_options(synchronize_session=False)
             )
             if not claimed.rowcount:
                 continue
@@ -253,6 +261,10 @@ def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, sugg
             )
             if suggest_gifts:
                 queue_birthday_suggestions(db, task, clock)
+            previous_deliveries = {
+                delivery.subscription_id: delivery
+                for delivery in db.scalars(select(Delivery).where(Delivery.task_id == task.id))
+            }
             for subscription in db.scalars(
                 select(PushSubscription).where(
                     PushSubscription.household_id == task.household_id,
@@ -265,14 +277,18 @@ def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, sugg
                     subscription.user_id,
                 ):
                     continue
-                db.add(
-                    Delivery(
+                delivery = previous_deliveries.get(subscription.id)
+                if delivery is None:
+                    delivery = Delivery(
                         household_id=task.household_id,
                         task_id=task.id,
                         subscription_id=subscription.id,
-                        next_attempt_at=clock,
                     )
-                )
+                    db.add(delivery)
+                delivery.status = "pending"
+                delivery.next_attempt_at = clock
+                delivery.attempts = 0
+                delivery.claim_token = delivery.lease_until = None
 
 
 def deliver_pending(sessions, settings, sender=send_push, clock=None, household_id=None):

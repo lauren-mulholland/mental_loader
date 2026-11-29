@@ -494,7 +494,10 @@ function resetBirthday() {
   birthdayDraft = null;
   $('#birthday-feedback').textContent = '';
   $('#birthday-form').reset();
+  $('#birthday-form').elements.birth_date.required = true;
   $('#birthday-form').elements.occasion_date.disabled = false;
+  $('#birthday-form').elements.occasion_date.required = false;
+  $('#birthday-occasion-label').hidden = true;
   $('#birthday-form').elements.recipient.readOnly = false;
   $('#birthday-person-label').hidden = false;
   $('#birthday-legacy-fields').hidden = true;
@@ -532,12 +535,17 @@ function renderBirthdays(rows) {
       textElement('p', row.plan?.custom ? 'Custom plan for this birthday' :
         row.plan ? 'Based on this person’s defaults' : 'Saved birthday plan', 'fine'),
       textElement('p', row.budget === null ? 'Budget not set' : `${row.currency} ${row.budget}`));
+    if (row.age_at_occasion !== null && row.age_at_occasion !== undefined) {
+      card.append(textElement('p', `Age at celebration: ${row.age_at_occasion}${row.milestone ? ' · Milestone birthday' : ''}`, 'fine'));
+    }
     card.append(card.firstChild);
     const edit = textElement('button', 'Edit', 'quiet');
     edit.onclick = () => {
       birthdayDraft = row;
       const form = $('#birthday-form');
-      ['recipient', 'occasion_date', 'preferences', 'budget', 'currency', 'lead_days', 'gift_status'].forEach((key) => { form.elements[key].value = row[key] ?? ''; });
+      ['recipient', 'birth_date', 'occasion_date', 'preferences', 'budget', 'currency', 'lead_days', 'gift_status'].forEach((key) => { form.elements[key].value = row[key] ?? ''; });
+      $('#birthday-occasion-label').hidden = Boolean(row.birth_date && !row.calendar_id);
+      form.elements.birth_date.required = Boolean(row.birth_date);
       form.elements.occasion_date.disabled = !!row.calendar_id;
       form.elements.recipient.readOnly = Boolean(row.calendar_id || row.person_id);
       $('#birthday-person-label').hidden = true;
@@ -568,17 +576,19 @@ $('#birthday-form').onsubmit = async (event) => {
   if (!birthdayDraft) birthdayDraft = {id: crypto.randomUUID(), conversation_id: conversation, newRecord: true};
   const attempt = birthdayDraft;
   const body = { conversation_id: birthdayDraft.conversation_id };
-  ['recipient', 'occasion_date', 'preferences', 'currency', 'gift_status'].forEach((key) => { body[key] = form.elements[key].value; });
+  ['recipient', 'preferences', 'currency', 'gift_status'].forEach((key) => { body[key] = form.elements[key].value; });
+  if (form.elements.birth_date.value) body.birth_date = form.elements.birth_date.value;
+  if (form.elements.occasion_date.value) body.occasion_date = form.elements.occasion_date.value;
   body.lead_days = Number(form.elements.lead_days.value);
   body.budget = form.elements.budget.value || null;
   try {
     if (attempt.newRecord) body.person_id = form.elements.person.value || null;
     const endpoint = attempt.newRecord ? '/api/events/birthdays/' : '/api/birthdays/';
-    await api(endpoint + attempt.id, {method: 'PUT', body: JSON.stringify(body)});
+    const saved = await api(endpoint + attempt.id, {method: 'PUT', body: JSON.stringify(body)});
     if (birthdayDraft !== attempt) return;
     focusedBirthday = attempt.id;
     focusedHoliday = null;
-    calendarDay = body.occasion_date;
+    calendarDay = saved.occasion_date;
     calendarMonth = calendarDay.slice(0, 7);
     resetBirthday();
     $('#birthday-editor').open = false;

@@ -59,7 +59,7 @@ def test_encrypted_backup_restores_data_and_native_state_to_fresh_destination(
     birthday_id = str(uuid4())
     assert client.put(f"/api/birthdays/{birthday_id}", json={
         "conversation_id": client.get("/api/conversations").json()[0]["id"],
-        "recipient": "Synthetic birthday", "occasion_date": "2027-02-20",
+        "recipient": "Synthetic birthday", "birth_date": "1987-02-20",
     }).status_code == 200
     home = tmp_path / "synthetic-home"
     home.mkdir()
@@ -83,7 +83,9 @@ def test_encrypted_backup_restores_data_and_native_state_to_fresh_destination(
             assert db.scalar(select(Task).where(
                 Task.title == "Synthetic restore reminder"
             )) is not None
-            assert db.get(Birthday, birthday_id).occasion_date == date(2027, 2, 20)
+            birthday = db.get(Birthday, birthday_id)
+            assert birthday.occasion_date == date(2027, 2, 20)
+            assert birthday.profile.birth_date == date(1987, 2, 20)
             assert len(list(db.scalars(select(Message)))) == 4
             assert db.get(Run, uncertain.json()["run_id"]).status == "interrupted"
             assert (

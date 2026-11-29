@@ -16,7 +16,7 @@ from sqlalchemy import (
     create_engine,
     event,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 
 def now() -> datetime:
@@ -137,6 +137,12 @@ class Task(Base):
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class BirthdayProfile(Base):
+    __tablename__ = "birthday_profiles"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    birth_date: Mapped[date] = mapped_column(Date)
+
+
 class Birthday(Base):
     __tablename__ = "birthdays"
     __table_args__ = (UniqueConstraint("household_id", "calendar_id", "event_id"),)
@@ -145,6 +151,8 @@ class Birthday(Base):
     conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"))
     recipient: Mapped[str] = mapped_column(String(100))
     occasion_date: Mapped[date] = mapped_column(Date)
+    profile_id: Mapped[str | None] = mapped_column(ForeignKey("birthday_profiles.id"), index=True)
+    profile: Mapped[BirthdayProfile | None] = relationship(lazy="selectin")
     preferences: Mapped[str] = mapped_column(Text, default="")
     budget: Mapped[str | None] = mapped_column(String(30))
     currency: Mapped[str] = mapped_column(String(3), default="AUD")

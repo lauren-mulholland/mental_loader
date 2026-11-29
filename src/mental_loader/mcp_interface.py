@@ -3,6 +3,7 @@
 import json
 
 from fastapi import Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -15,8 +16,8 @@ VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 
 def tools_for(planning):
     return {
-        "list_people": (Scope, planning.read, "Read people, effective defaults and birthdays."),
-        "get_gift_settings": (Scope, planning.read, "Read person defaults and birthday overrides."),
+        "list_people": (Scope, planning.read, "Read people, defaults, birthdays and known ages."),
+        "get_gift_settings": (Scope, planning.read, "Read defaults, birthday ages and milestones."),
         "save_gift_idea": (
             IdeaInput,
             planning.save_idea,
@@ -78,7 +79,7 @@ def dispatch(payload, tenant, planning):
         error = False
         try:
             body = schema.model_validate(params.get("arguments", {}))
-            value = operation(tenant, body)
+            value = jsonable_encoder(operation(tenant, body))
         except ValidationError:
             value, error = {"error": "Invalid tool arguments", "status": 422}, True
         except ApplicationError as exc:

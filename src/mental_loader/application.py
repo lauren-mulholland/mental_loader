@@ -171,7 +171,7 @@ class HouseholdOperations:
                     "title": r.title,
                     "due_at": as_utc(r.due_at),
                     "status": r.status,
-                    "push_status": statuses.get(r.id, []),
+                    "push_status": statuses.get(r.id, []) if r.notified_at else [],
                     "notified_at": r.notified_at,
                 }
                 for r, run_input, request_id, birthday_id in rows

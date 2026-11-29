@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 from conftest import login
@@ -39,6 +39,61 @@ def seed(client, households):
     )
     assert birthday.status_code == 200
     return body, birthday.json()
+
+
+def test_annual_birthday_rolls_forward_with_independent_tasks_and_mcp_ages(context, monkeypatch):
+    _, client, households, _ = context
+    login(client, households[0][1])
+    scope = {"conversation_id": client.post("/api/conversations").json()["id"]}
+    headers = {"Authorization": "Bearer " + households[0][1]}
+    clock = datetime(2026, 11, 29, 22, tzinfo=UTC)
+    monkeypatch.setattr("mental_loader.birthdays.now", lambda: clock)
+    monkeypatch.setattr("mental_loader.planning.now", lambda: clock)
+    monkeypatch.setattr("mental_loader.worker.now", lambda: clock)
+    response = client.put(
+        f"/api/events/birthdays/{uuid4()}",
+        json={**scope, "recipient": "Alex", "birth_date": "1987-06-10"},
+    )
+    assert response.status_code == 200
+    first = response.json()
+    assert first["birth_date"] == "1987-06-10"
+    assert first["occasion_date"] == "2027-06-10"
+    assert first["age_at_occasion"] == 40 and first["milestone"]
+    tasks = client.get("/api/tasks").json()
+    assert any("milestone birthday: Alex turns 40" in task["title"] for task in tasks)
+    assert client.post(f"/api/tasks/{first['task_id']}/complete").status_code == 200
+
+    clock = datetime(2027, 6, 10, 14, tzinfo=UTC)  # Midnight on 11 June in Sydney.
+    for _ in range(2):
+        assert client.post("/api/tool/dispatch-reminders", headers=headers).status_code == 200
+    birthday_reads = call(client, headers, "list_people", **scope)
+    assert not birthday_reads["isError"]
+    previous, upcoming = birthday_reads["structuredContent"]["birthdays"]
+    assert previous["id"] == first["id"] and previous["gift_status"] == "ready"
+    assert upcoming["birth_date"] == first["birth_date"]
+    assert upcoming["person_id"] == first["person_id"]
+    assert upcoming["occasion_date"] == "2028-06-10"
+    assert upcoming["age_at_occasion"] == 41 and not upcoming["milestone"]
+    assert upcoming["task_id"] != previous["task_id"]
+    tasks = client.get("/api/tasks").json()
+    assert all(task["status"] != "open" for task in tasks if task["birthday_id"] == first["id"])
+    upcoming_tasks = [task for task in tasks if task["birthday_id"] == upcoming["id"]]
+    assert len(upcoming_tasks) == 3
+    assert all(task["status"] == "open" and task["notified_at"] is None for task in upcoming_tasks)
+    assert all(datetime.fromisoformat(task["due_at"]) > clock for task in upcoming_tasks)
+
+    correction = {
+        **scope,
+        "recipient": "Alex",
+        "birth_date": "1988-06-10",
+        "budget": upcoming["budget"],
+        "lead_days": upcoming["lead_days"],
+    }
+    assert client.put(f"/api/birthdays/{upcoming['id']}", json=correction).status_code == 200
+    past, future = client.get("/api/birthdays").json()
+    assert past["age_at_occasion"] == 39
+    assert future["birth_date"] == "1988-06-10"
+    assert future["age_at_occasion"] == 40 and future["milestone"]
 
 
 def test_reviewed_mcp_workflow(context):
@@ -145,20 +200,21 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
                 encrypted_credentials="fixture",
             )
         )
-    date = (now() + timedelta(days=20)).date().isoformat()
+    occasion = (now() + timedelta(days=20)).date()
+    day = occasion.isoformat()
     events = [
         {
             "id": "instance-1",
             "recurringEventId": "stable",
             "eventType": "birthday",
             "summary": "Sam",
-            "start": {"date": date},
+            "start": {"date": day},
         },
         {
             "id": "meeting",
             "eventType": "default",
             "summary": "Private meeting",
-            "start": {"date": date},
+            "start": {"date": day},
         },
     ]
     seen = []
@@ -171,7 +227,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert client.post("/api/events/sync", json=scope).status_code == 422
     assert client.put("/api/events/sync", json={**scope, "enabled": True}).status_code == 409
     review = client.post("/api/events/sync/people", json=scope).json()
-    assert review["people"] == [{"name": "Sam", "date": date, "selected": False, "new": False}]
+    assert review["people"] == [{"name": "Sam", "date": day, "selected": False, "new": False}]
     assert client.get("/api/birthdays").json() == []
     assert (
         client.put(
@@ -190,12 +246,36 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert seen == [(households[0][0], owner_id, True)] * 3
     board = client.get("/api/events/" + chat).json()
     assert len(board["people"]) == len(board["birthdays"]) == 1
-    assert board["birthdays"][0]["recipient"] == "Sam"
+    synced = board["birthdays"][0]
+    assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
+    birth_date = date(occasion.year - 40, occasion.month, min(occasion.day, 28)).isoformat()
+    response = client.put(
+        f"/api/birthdays/{synced['id']}",
+        json={
+            **scope,
+            "recipient": "Sam",
+            "birth_date": birth_date,
+            "budget": synced["budget"],
+            "lead_days": synced["lead_days"],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["age_at_occasion"] == 40 and response.json()["occasion_date"] == day
     assert len(client.get("/api/tasks").json()) == 3
+    recurring = events[0]
     events[:] = [{"id": "instance-1", "status": "cancelled"}]
     assert client.post("/api/events/sync", json=scope).status_code == 200
     assert client.get("/api/birthdays").json()[0]["gift_status"] == "cancelled"
     assert all(t["status"] != "open" for t in client.get("/api/tasks").json())
+    next_day = date(occasion.year + 1, occasion.month, min(occasion.day, 28)).isoformat()
+    events[:] = [{**recurring, "id": "instance-2", "start": {"date": next_day}}]
+    next_sync = now() + timedelta(days=8)
+    monkeypatch.setattr("mental_loader.birthday_sync.now", lambda: next_sync)
+    headers = {"Authorization": "Bearer " + households[0][1]}
+    assert client.post("/api/tool/dispatch-reminders", headers=headers).status_code == 200
+    future = client.get("/api/birthdays").json()[-1]
+    assert future["occasion_date"] == next_day and future["birth_date"] == birth_date
+    assert future["age_at_occasion"] == 41 and future["person_id"] == synced["person_id"]
 
 
 def test_birthday_nudge_queues_at_most_one_model_request(context):

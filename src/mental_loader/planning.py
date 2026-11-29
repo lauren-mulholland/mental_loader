@@ -5,12 +5,24 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 
+from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError, HouseholdOperations
-from mental_loader.birthdays import BirthdayInput, birthday_dict, reconcile_task, save_birthday
+from mental_loader.birthdays import (
+    BirthdayInput,
+    birthday_dict,
+    cancel_birthday_deliveries,
+    cancel_birthday_suggestion,
+    expired_birthday_series,
+    lock_birthday_conversation,
+    next_birthday_date,
+    reconcile_task,
+    save_birthday,
+)
 from mental_loader.storage import Birthday, Conversation, GiftEditPreview, OccasionSettings, now
 
 Action = Literal["gift", "call", "card", "meal", "flowers", "experience", "delivery", "cake"]
@@ -95,11 +107,7 @@ class Planning(HouseholdOperations):
         self.require_conversation(db, tenant, conversation_id)
         if write:
             # Serialize planning writes and preview approval on both supported databases.
-            db.execute(
-                update(Conversation)
-                .where(Conversation.id == conversation_id)
-                .values(visibility=Conversation.visibility)
-            )
+            lock_birthday_conversation(db, conversation_id)
         row = db.get(OccasionSettings, conversation_id)
         if row is None and write:
             row = OccasionSettings(conversation_id=conversation_id, revision=0, document="{}")
@@ -175,12 +183,60 @@ class Planning(HouseholdOperations):
                 raise ApplicationError(404, "Person not found")
             if body.person_id:
                 data.recipient = doc["people"][str(body.person_id)]["name"]
-            birthday = save_birthday(db, tenant, birthday_id, data)
+            try:
+                birthday = save_birthday(db, tenant, birthday_id, data)
+            except ValueError as error:
+                raise ApplicationError(422, str(error)) from error
             birthday.person_id = str(body.person_id) if body.person_id else None
             person = self.associate(doc, birthday)
             self.apply_plan(db, tenant, birthday, self.effective(doc, person))
             self.save_settings(row, doc)
             return birthday_dict(birthday)
+
+    def roll_birthdays(self, tenant, clock=None):
+        today = (clock or now()).astimezone(ZoneInfo(tenant.timezone)).date()
+        expired = expired_birthday_series(tenant.id, today)
+        with self.sessions() as db:
+            scopes = db.execute(
+                expired.join(Conversation)
+                .with_only_columns(Conversation.id, Conversation.visibility, Conversation.owner_id)
+                .distinct()
+            ).all()
+        for scope, visibility, owner in scopes:
+            actor = Principal(
+                tenant.household, owner if visibility == "private" else None, "scheduler"
+            )
+            try:
+                with self.sessions.begin() as db:
+                    _, doc = self.settings(db, actor, scope, write=True)
+                    for previous in db.scalars(
+                        expired.where(Birthday.conversation_id == scope)
+                    ).all():
+                        for_next_year = Birthday(
+                            household_id=tenant.id,
+                            conversation_id=scope,
+                            person_id=previous.person_id,
+                            profile=previous.profile,
+                            recipient=previous.recipient,
+                            occasion_date=next_birthday_date(previous.profile.birth_date, today),
+                            budget=previous.budget,
+                            currency=previous.currency,
+                            lead_days=previous.lead_days,
+                            gift_status="planning",
+                        )
+                        tasks = reconcile_task(db, actor, previous, today=today)
+                        cancel_birthday_deliveries(db, tasks)
+                        cancel_birthday_suggestion(db, previous)
+                        db.add(for_next_year)
+                        db.flush()
+                        person = doc["people"].get(previous.person_id)
+                        if person:
+                            self.apply_plan(db, actor, for_next_year, self.effective(doc, person))
+                        else:
+                            reconcile_task(db, actor, for_next_year)
+            except ApplicationError as error:
+                if error.status_code not in {401, 404}:
+                    raise
 
     def add_person(self, tenant, body):
         with self.sessions.begin() as db:
@@ -222,8 +278,6 @@ class Planning(HouseholdOperations):
             return self.people_data(row, doc)
 
     def upcoming(self, tenant, birthday):
-        from zoneinfo import ZoneInfo
-
         return birthday.occasion_date >= now().astimezone(ZoneInfo(tenant.timezone)).date()
 
     def apply_plan(self, db, tenant, birthday, plan):

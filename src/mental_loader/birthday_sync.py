@@ -2,7 +2,7 @@
 
 import json
 from datetime import date, timedelta
-from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from pydantic import Field
@@ -10,7 +10,12 @@ from sqlalchemy import select, update
 
 from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError
-from mental_loader.birthdays import import_calendar_event, reconcile_task
+from mental_loader.birthdays import (
+    calendar_birthday_series,
+    cancel_birthday_suggestion,
+    import_calendar_event,
+    reconcile_task,
+)
 from mental_loader.integrations import calendar_events
 from mental_loader.planning import Planning, Scope
 from mental_loader.storage import (
@@ -20,7 +25,6 @@ from mental_loader.storage import (
     IntegrationConnection,
     Membership,
     OccasionSettings,
-    Run,
     digest,
     now,
 )
@@ -220,18 +224,7 @@ class BirthdaySync(Planning):
             birthday.sync_excluded = excluded
             reconcile_task(db, tenant, birthday)
             if excluded:
-                request_id = str(
-                    uuid5(NAMESPACE_URL, f"mental-loader:birthday-suggestions:{birthday.id}")
-                )
-                db.execute(
-                    update(Run)
-                    .where(
-                        Run.household_id == tenant.id,
-                        Run.request_id == request_id,
-                        Run.status == "pending",
-                    )
-                    .values(status="cancelled")
-                )
+                cancel_birthday_suggestion(db, birthday)
 
     def status(self, tenant, body):
         with self.sessions() as db:
@@ -368,11 +361,18 @@ class BirthdaySync(Planning):
                 db, actor, scope, source, {**event, "summary": item["name"]}
             )
             birthday.calendar_key = item["key"]
+            if not birthday.profile:
+                birthday.profile = next(
+                    (row.profile for row in calendar_birthday_series(db, birthday) if row.profile),
+                    None,
+                )
             if not birthday.actions:
                 series_key = f"{source}:{identity(event)}"
                 birthday.person_id = series.get(series_key)
                 person = self.associate(doc, birthday)
                 series[series_key] = birthday.person_id
                 self.apply_plan(db, actor, birthday, self.effective(doc, person))
+            elif birthday.profile:
+                reconcile_task(db, actor, birthday)
             count += 1
         return count

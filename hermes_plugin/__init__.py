@@ -128,13 +128,15 @@ def register(ctx):
             ),
             (
                 "household_save_birthday",
-                "Save or update one dated birthday. Reuse birthday_id on retry. "
+                "Save a birthday using birth_date for annual celebrations or occasion_date "
+                "for a dated occasion. Reuse birthday_id on retry. "
                 "Read existing records first and preserve fields. "
                 "Ready or cancelled stops reminders; purchased does not.",
                 {
                     "birthday_id": {"type": "string", "format": "uuid"},
                     "conversation_id": {"type": "string", "format": "uuid"},
                     "recipient": {"type": "string", "maxLength": 100},
+                    "birth_date": {"type": "string", "format": "date"},
                     "occasion_date": {"type": "string", "format": "date"},
                     "preferences": {"type": "string", "maxLength": 1000},
                     "budget": {"type": ["number", "null"], "minimum": 0},
@@ -149,7 +151,6 @@ def register(ctx):
                     "birthday_id",
                     "conversation_id",
                     "recipient",
-                    "occasion_date",
                     "preferences",
                     "budget",
                     "currency",

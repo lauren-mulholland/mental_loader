@@ -20,7 +20,7 @@ function clearHolidayState() {
 
 function renderHolidaySummary() {
   const holidays = eventBoard?.holidays;
-  const names = holidays?.catalog.filter(item => Object.hasOwn(holidays.plans, item.id))
+  const names = holidays?.catalog.filter(item => Array.isArray(holidays.plans[item.id]))
     .map(item => item.title) || [];
   $('#holiday-summary').textContent = names.length ? names.join(', ') :
     'Choose an occasion and how you prepare for it.';
@@ -74,7 +74,7 @@ function holidayOption(holiday, draft) {
   const label = element('label', '', 'holiday-check');
   const celebrate = document.createElement('input');
   celebrate.type = 'checkbox';
-  celebrate.checked = Object.hasOwn(draft.plans, holiday.id);
+  celebrate.checked = Array.isArray(draft.plans[holiday.id]);
   celebrate.setAttribute('aria-label', 'Celebrate ' + holiday.title);
   label.append(celebrate, document.createTextNode('I celebrate this'));
   group.append(label);
@@ -110,7 +110,8 @@ function holidayOption(holiday, draft) {
 function openHolidayPreferences(holidayId) {
   const settings = eventBoard?.holidays;
   if (!settings) return;
-  holidayDraft = {scope: conversation, revision: settings.revision, plans: structuredClone(settings.plans)};
+  const plans = Object.fromEntries(Object.entries(settings.plans).map(([id, actions]) => [id, [...actions]]));
+  holidayDraft = {scope: conversation, revision: settings.revision, plans};
   const fields = $('#holiday-options');
   const groups = settings.catalog.map(holiday => holidayOption(holiday, holidayDraft));
   fields.replaceChildren(...groups);

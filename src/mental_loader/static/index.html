@@ -189,7 +189,8 @@
               <form id="birthday-form" class="birthday-form record-form">
                 <label id="birthday-person-label" hidden>Use an existing person<select name="person"></select></label>
                 <label>Recipient<input name="recipient" required maxlength="100"></label>
-                <label>Occasion date<input name="occasion_date" type="date" required></label>
+                <label>Date of birth<input name="birth_date" type="date" required></label>
+                <label id="birthday-occasion-label" hidden>Celebration date<input name="occasion_date" type="date"></label>
                 <label>Notes for this occasion<textarea name="preferences" maxlength="1000"></textarea></label>
                 <div id="birthday-legacy-fields">
                 <label>Budget<input name="budget" type="number" min="0" max="1000000" step="0.01"></label>
@@ -199,7 +200,7 @@
                 <label>Progress<select name="gift_status"><option value="planning">Planning</option><option value="purchased">Purchased</option><option value="ready">Ready</option><option value="cancelled">Cancelled</option></select></label>
                 <button type="submit">Save birthday</button><p id="birthday-feedback" class="fine" role="status"></p>
                 <button type="button" id="birthday-new" class="quiet">New birthday</button>
-                <p class="fine">Reminder at 9am in your household timezone. Ready finishes gift preparation. Each record is one dated occasion.</p>
+                <p class="fine">A date of birth lets us calculate the age at each celebration. Manual birthdays with a date of birth repeat annually. Reminders use 9 am in your household timezone.</p>
               </form>
             </details>
           </section>

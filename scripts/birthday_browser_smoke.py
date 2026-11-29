@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 form = page.locator("#birthday-form")
                 recipient = "Sam" if viewport["width"] == 1440 else "Alex"
                 form.locator("[name=recipient]").fill(recipient)
-                form.locator("[name=occasion_date]").fill("2027-01-20")
+                form.locator("[name=birth_date]").fill("1987-01-20")
                 form.locator("[name=preferences]").fill("Gardening")
                 # A rejected save keeps the form and stable record identity for retry.
                 page.route(
@@ -93,6 +93,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 card = page.locator(".birthday-card").filter(
                     has=page.get_by_text(recipient, exact=True)
                 )
+                expect(card).to_contain_text("Age at celebration: 40 · Milestone birthday")
                 expect(page.locator("#occasion-steps")).to_contain_text("Call or message")
                 page.get_by_role("button", name="Agenda", exact=True).click()
                 entry = page.locator("#calendar-day").get_by_role(
@@ -133,6 +134,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 )
                 page.locator("#gift-idea-open").click()
                 card.get_by_role("button", name="Edit", exact=True).click()
+                expect(form.locator("[name=birth_date]")).to_have_value("1987-01-20")
                 form.locator("[name=gift_status]").select_option("ready")
                 form.locator("[type=submit]").click()
                 expect(card).to_contain_text("ready")

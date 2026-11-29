@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
@@ -284,3 +285,14 @@ def test_pwa_assets_and_no_private_data_caching(context):
     assert client.get("/sw.js").status_code == 200
     assert client.get("/api/tasks").headers["cache-control"] == "no-store"
     assert "frame-ancestors 'none'" in client.get("/").headers["content-security-policy"]
+
+
+def test_app_shell_requests_versioned_assets(context):
+    _, client, _, _ = context
+    shell = client.get("/")
+    assert shell.headers["cache-control"] == "no-store"
+    for asset in ("style.css", "holidays.js", "events.js", "app.js"):
+        path = f"/static/{asset}"
+        version = sha256(client.get(path).content).hexdigest()[:16]
+        assert f'"{path}?v={version}"' in shell.text
+        assert client.get(f"{path}?v={version}").status_code == 200

@@ -3,12 +3,13 @@ import base64
 import secrets
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
@@ -299,6 +300,7 @@ def create_app(settings=None, start_worker=True):
         # it is not a second scheduler and cannot dispatch another household's records.
         if tenant.conversation_id:
             raise HTTPException(403, "Private runtimes cannot dispatch household jobs")
+        planning.roll_birthdays(tenant)
         enqueue_due(
             sessions,
             household_id=tenant.id,
@@ -966,9 +968,15 @@ def create_app(settings=None, start_worker=True):
                 db.delete(row)
         return {"ok": True}
 
-    @app.get("/")
+    index_html = (STATIC / "index.html").read_text(encoding="utf-8")
+    # Browsers can retain assets from an earlier release even after refreshing the page.
+    for asset in ("style.css", "holidays.js", "events.js", "app.js"):
+        version = sha256((STATIC / asset).read_bytes()).hexdigest()[:16]
+        index_html = index_html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={version}"')
+
+    @app.get("/", response_class=HTMLResponse)
     def index():
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(index_html, headers={"Cache-Control": "no-store"})
 
     @app.get("/sw.js")
     def service_worker():
