@@ -57,3 +57,39 @@
 .sync-person{display:flex;align-items:center;gap:10px;padding:9px 4px;border-top:1px solid var(--line);font-size:13px}
 .sync-person input{width:17px;height:17px;accent-color:var(--green);flex-shrink:0}
 .sync-person small{display:block;margin-top:2px}
+
+.events-toolbar{justify-content:flex-end;margin:0 0 20px}
+.events-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:20px;align-items:start}
+.events-calendar,.occasion-panel{min-width:0}
+.occasion-panel{background:#f7f9f4;border:1px solid var(--line);border-radius:14px;padding:17px;overflow-wrap:anywhere}
+#occasion-picker{width:100%;font:inherit;background:white;color:#263c35;border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:4px}
+#occasion-picker-label{display:block;margin-top:12px}
+.occasion-panel .birthday-card{padding:15px 0;border-bottom:0}
+.occasion-panel .birthday-card p{margin:5px 0}
+#occasion-steps{margin-top:4px;border-top:1px solid var(--line);padding-top:12px}
+#occasion-steps:empty{display:none}
+#occasion-steps h3{font-size:13px;margin:0 0 7px}
+.calendar-views,.calendar-legend{display:flex;align-items:center;gap:12px;margin:8px 0 12px}
+.calendar-views button[aria-pressed=true]{background:var(--green);color:white}
+.calendar-controls #calendar-today{margin-left:auto}
+.calendar-occasion{background:#e3eee3;padding:1px 3px;border-radius:3px;color:#245c50}
+.calendar-entry-copy{min-width:0}.calendar-entry-copy small{display:block;margin:2px 0 0}
+.calendar-entry-link{background:transparent;color:var(--green);padding:0;text-align:left;font-size:13px}
+.calendar-entry-link:hover{text-decoration:underline}
+.calendar-more{display:block;font-size:10px}
+#people-progress{font-weight:600;color:var(--green);margin-bottom:6px}
+#view-grid.events-with-assistant .events-columns{grid-template-columns:minmax(0,1fr)}
+@media(max-width:950px){.events-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.events-toolbar{justify-content:flex-start}.occasion-panel{padding:14px}.calendar-legend{gap:8px;flex-wrap:wrap}.calendar-more{display:none}}
+
+.holiday-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-block:1px solid var(--line);padding:12px 0;margin:0 0 19px;font-size:13px}
+.holiday-banner .secondary{width:auto}.holiday-banner p{margin:3px 0 0}
+#holiday-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin:15px 0}
+.holiday-option{min-width:0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px}
+.holiday-option legend{font-size:13px;font-weight:600;padding:0 4px}
+.holiday-check{display:flex;align-items:center;gap:9px;min-height:38px;font-size:13px}
+.holiday-check input{width:17px;height:17px;margin:0;accent-color:var(--green);flex-shrink:0}
+.holiday-activities{margin:5px 0 0 27px;border-top:1px solid var(--line);padding-top:5px}
+.calendar-cell-title.calendar-holiday{background:#f3eedf;color:#65572e}
+#holiday-plan h3{font:24px Georgia,serif;margin:14px 0 7px}
+#holiday-plan p{margin:5px 0}

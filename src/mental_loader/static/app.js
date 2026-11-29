@@ -157,17 +157,19 @@ async function refreshOnce() {
   }
   const [data, tasks, birthdays, board, previews, sync] = results.map((result) => result.value);
   if (conversation !== selectedConversation || $('#workspace').hidden) return;
-  renderBirthdays(birthdays);
   const isPrivate = data.visibility === 'private';
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
-  $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat · shared with your household'} — birthdays and new reminders belong to the selected chat. Upcoming steps include all reminders you can access. Timezone: ${me.timezone}.`;
+  $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat · shared with your household'} — birthdays and new reminders belong to the selected chat. The calendar shows preparations for this chat. Timezone: ${me.timezone}.`;
   $('#chat-heading').textContent = isPrivate ? 'Private chat' : 'Household chat';
   $('#chat-visibility').textContent = isPrivate ? 'Only chat participants' : 'Shared with your household';
   $('#chat-guidance').textContent = isPrivate && !data.ai_available
     ? 'Only participants can see this chat and its reminders. Use /remind; AI is unavailable in private chats.'
     : isPrivate ? 'Only participants can see this chat. AI uses this chat’s separate Hermes runtime.'
     : '/remind works in code without credits. Natural chat uses Hermes when enabled.';
-  $('#try-ideas').hidden = isPrivate && !data.ai_available;
+  $('#try-ideas').hidden = $('#try-bulk').hidden = !data.ai_available;
+  document.querySelectorAll('[data-birthday-assistant]').forEach(button => {
+    button.hidden = !data.ai_available;
+  });
   $('#participants-panel').hidden = !data.can_manage_participants;
   const signature = JSON.stringify(data.messages);
   if (signature !== lastMessageSignature) {
@@ -192,7 +194,9 @@ async function refreshOnce() {
   }
   activeRuns = data.active_runs.length > 0;
   $('#run-status').textContent = activeRuns ? 'Working… You can close this page and return later.' : '';
-  const open = tasks.filter((task) => task.status === 'open');
+  const open = tasks.filter(task =>
+    task.status === 'open' && ((!task.birthday_id && !task.holiday_occurrence) || task.conversation_id !== selectedConversation)
+  );
   $('#task-count').textContent = open.length;
   $('#tasks').replaceChildren();
   if (!open.length) $('#tasks').append(textElement('p', 'Nothing to carry here yet.', 'empty'));
@@ -438,8 +442,16 @@ $('#rotate-form').onsubmit = async (event) => {
   } catch (error) { notice(error.message); }
   finally { event.submitter.disabled = false; }
 };
-$('#try-reminder').onclick = () => { $('#message-input').value = '/remind 1m Buy a birthday card'; $('#message-input').focus(); };
-$('#try-ideas').onclick = () => { $('#message-input').value = 'Suggest three thoughtful birthday gifts under $40 for someone who enjoys gardening'; $('#message-input').focus(); };
+function draftAssistant(text) {
+  const input = $('#message-input');
+  if (!input.value.trim()) input.value = text;
+  else notice('Your draft is still here. Finish it or clear it to use this shortcut.');
+  openAssistant();
+}
+$('#try-reminder').onclick = () => draftAssistant('/remind 1m ');
+$('#try-ideas').onclick = () => draftAssistant('Save a gift idea for ');
+$('#try-bulk').onclick = () => draftAssistant('Preview changing the usual gift budget for these people: ');
+
 
 $('#logout').onclick = async () => {
   try {
@@ -489,21 +501,36 @@ function resetBirthday() {
 }
 function renderBirthdays(rows) {
   const list = $('#birthdays');
-  const visible = rows.filter((row) => row.conversation_id === conversation);
+  const visible = rows.filter(row => row.conversation_id === conversation);
+  const picker = $('#occasion-picker');
+  if (!visible.some(row => row.id === focusedBirthday)) {
+    const today = me ? inHouseholdDay() : '';
+    const upcoming = visible.find(row => row.gift_status !== 'cancelled' && row.occasion_date >= today);
+    focusedBirthday = (upcoming || visible[0])?.id || null;
+  }
   const signature = JSON.stringify(visible);
   if (list.dataset.signature === signature && list.childNodes.length) return;
   const expanded = new Set([...list.querySelectorAll('details[open]')].map(item => item.id));
   list.dataset.signature = signature;
   list.replaceChildren();
+  picker.replaceChildren(...visible.map(row => new Option(
+    row.recipient + ' · ' + dateLabel(row.occasion_date, {day: 'numeric', month: 'short', year: 'numeric'}), row.id
+  )));
+  picker.value = focusedBirthday || '';
+  picker.hidden = $('#occasion-picker-label').hidden = visible.length < 2;
   if (!visible.length) list.append(textElement('p', 'Birthdays appear here after syncing. You can also add one manually.', 'empty'));
   visible.forEach((row) => {
     const card = textElement('div', '', 'birthday-card');
     card.id = 'birthday-' + row.id;
+    card.hidden = row.id !== focusedBirthday;
     card.append(birthdayPlanControl(row));
     card.querySelector('details').id = 'birthday-plan-' + row.id;
     card.querySelector('details').open = expanded.has('birthday-plan-' + row.id);
     card.append(textElement('strong', row.recipient),
-      textElement('p', `${row.occasion_date} · ${row.calendar_id ? 'Google Calendar · ' : 'Manual · '}${row.gift_status}`),
+      textElement('p', dateLabel(row.occasion_date, {weekday: 'long', day: 'numeric', month: 'long'}) +
+        ' · ' + (row.calendar_id ? 'Google Calendar' : 'Added manually') + ' · ' + row.gift_status),
+      textElement('p', row.plan?.custom ? 'Custom plan for this birthday' :
+        row.plan ? 'Based on this person’s defaults' : 'Saved birthday plan', 'fine'),
       textElement('p', row.budget === null ? 'Budget not set' : `${row.currency} ${row.budget}`));
     card.append(card.firstChild);
     const edit = textElement('button', 'Edit', 'quiet');
@@ -517,13 +544,17 @@ function renderBirthdays(rows) {
       $('#birthday-legacy-fields').hidden = Boolean(row.plan);
       $('#birthday-editor').open = true;
     };
-    const ideas = textElement('button', 'Gift ideas', 'quiet');
-    ideas.onclick = () => {
-      $('#message-input').value = `Suggest three gifts for birthday ${row.id}. Use the saved ideas and budget from the application. These are proposals only.`;
-      openAssistant();
-      $('#message-input').focus();
-    };
-    card.append(edit, ideas);
+    const ideas = actionButton('Gift ideas', () => {
+      $('#gift-idea-panel').hidden = false;
+      $('#gift-idea-form').elements.person.value = row.person_id || '';
+      renderSavedIdeas();
+      $('#gift-idea-form').elements.person.focus();
+    });
+    const suggestions = actionButton('Ask for suggestions', () => {
+      draftAssistant(`Suggest three gifts for birthday ${row.id} using saved ideas and the gift budget.`);
+    });
+    suggestions.dataset.birthdayAssistant = '';
+    card.append(edit, ideas, suggestions);
     $('#birthdays').append(card);
   });
 }
@@ -545,6 +576,10 @@ $('#birthday-form').onsubmit = async (event) => {
     const endpoint = attempt.newRecord ? '/api/events/birthdays/' : '/api/birthdays/';
     await api(endpoint + attempt.id, {method: 'PUT', body: JSON.stringify(body)});
     if (birthdayDraft !== attempt) return;
+    focusedBirthday = attempt.id;
+    focusedHoliday = null;
+    calendarDay = body.occasion_date;
+    calendarMonth = calendarDay.slice(0, 7);
     resetBirthday();
     $('#birthday-editor').open = false;
     await refresh();
@@ -554,7 +589,7 @@ $('#birthday-form').onsubmit = async (event) => {
 };
 
 const viewCopy = {
-  events: ['Remember. Prepare. Enjoy.', 'Room for the good things.', 'Birthdays and the little steps that make them thoughtful.'],
+  events: ['Remember. Prepare. Enjoy.', 'Room for the good things.', 'Birthdays, holidays and the steps you choose to prepare.'],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
   meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
   shopping: ['Ready for the week', 'One less forgotten thing.', 'A shared shopping list is coming next.'],

@@ -10,6 +10,7 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/holidays.js"></script>
   <script defer src="/static/events.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
@@ -106,21 +107,55 @@
                 <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
               </div>
             </section>
+            <div class="events-actions events-toolbar">
+              <button type="button" id="people-setup" class="secondary">People &amp; defaults</button>
+              <button type="button" id="gift-idea-open">Save a gift idea</button>
+            </div>
+            <div class="holiday-banner">
+              <div><strong>Holidays you celebrate</strong><p id="holiday-summary" class="fine"></p></div>
+              <button type="button" id="open-holiday-preferences" class="secondary"
+                aria-controls="holiday-preferences" aria-expanded="false">Choose &amp; plan</button>
+            </div>
+            <section id="holiday-preferences" class="record-detail" hidden aria-labelledby="holiday-preferences-heading">
+              <h3 id="holiday-preferences-heading">Which holidays do you celebrate?</h3>
+              <p class="fine">Choose how you celebrate each one. Holidays with preparation steps appear on the calendar. Dates follow Australian observances.</p>
+              <form id="holiday-form">
+                <div id="holiday-options"></div>
+                <div class="events-actions">
+                  <button type="submit">Save holiday plans</button>
+                  <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
+                </div>
+                <p id="holiday-feedback" class="fine" role="status"></p>
+              </form>
+            </section>
+            <div class="events-columns">
+              <section class="events-calendar" aria-label="Calendar and agenda">
             <div class="calendar-controls">
               <button type="button" id="calendar-prev" class="quiet" aria-label="Previous month">←</button>
               <h3 id="calendar-month"></h3>
               <button type="button" id="calendar-next" class="quiet" aria-label="Next month">→</button>
-              <button type="button" id="calendar-view" class="quiet">Agenda</button>
+              <button type="button" id="calendar-today" class="quiet">Today</button>
             </div>
+            <div class="calendar-views" role="group" aria-label="Events display">
+              <button type="button" id="calendar-month-view" class="quiet" aria-pressed="true">Calendar</button>
+              <button type="button" id="calendar-view" class="quiet" aria-pressed="false">Agenda</button>
+            </div>
+            <p class="calendar-legend fine"><span>● Birthday</span><span>◆ Holiday</span><span>▪ Preparation or reminder</span></p>
             <div id="calendar-grid" aria-label="Birthdays and preparation by date"></div>
             <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
-            <div class="events-actions">
-              <button type="button" id="people-setup" class="secondary">People &amp; defaults</button>
-              <button type="button" id="gift-idea-open" class="secondary">Save a gift idea</button>
+              </section>
+              <section class="occasion-panel" aria-labelledby="occasion-heading">
+                <div class="panel-heading"><h2 id="occasion-heading">Birthday plan</h2></div>
+                <label id="occasion-picker-label" for="occasion-picker" class="fine" hidden>Choose a birthday</label>
+                <select id="occasion-picker" hidden></select>
+                <div id="birthdays"></div>
+                <div id="holiday-plan" hidden></div>
+                <div id="occasion-steps"></div>
+              </section>
             </div>
             <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
               <h3 id="people-heading">Your usual birthday plan</h3>
-              <p id="people-step-copy" class="fine"></p>
+              <p id="people-progress" class="fine"></p><p id="people-step-copy" class="fine"></p>
               <form id="people-form" class="record-form">
                 <div id="people-fields"></div>
                 <label id="people-update-label" hidden><input type="checkbox" name="upcoming" checked>
@@ -133,7 +168,7 @@
               </form>
             </section>
             <section id="gift-idea-panel" class="record-detail" hidden aria-labelledby="gift-idea-heading">
-              <h3 id="gift-idea-heading">Gift ideas</h3>
+              <h3 id="gift-idea-heading">Gift ideas</h3><p class="fine">Save an idea for someone anytime, even before you have a date.</p>
               <form id="gift-idea-form" class="record-form">
                 <label>Person<select name="person"></select></label>
                 <label id="new-idea-name" hidden>Name<input name="name" maxlength="100"></label>
@@ -150,8 +185,6 @@
                 <button type="submit">Preview changes</button>
               </form>
             </details>
-            <h3>Birthdays &amp; gifts</h3>
-            <div id="birthdays"></div>
             <details id="birthday-editor"><summary>Add a birthday manually</summary>
               <form id="birthday-form" class="birthday-form record-form">
                 <label id="birthday-person-label" hidden>Use an existing person<select name="person"></select></label>
@@ -193,8 +226,9 @@
           <div id="assistant-previews" class="assistant-previews" aria-label="Changes to review"></div>
           <p id="run-status" class="run-status" role="status"></p>
           <div class="suggestion-row">
-            <button id="try-reminder" class="chip">＋ Try a 1-minute reminder</button>
-            <button id="try-ideas" class="chip">✧ Explore gift ideas</button>
+            <button id="try-reminder" class="chip">Add a reminder</button>
+            <button id="try-ideas" class="chip">Save a gift idea</button>
+            <button id="try-bulk" class="chip">Change several budgets</button>
           </div>
           <form id="message-form" class="composer">
             <label for="message-input" class="sr-only">Message</label>
@@ -207,7 +241,7 @@
 
           <section id="upcoming-panel" class="task-panel" aria-labelledby="upcoming-heading">
             <div class="panel-heading"><h2 id="upcoming-heading">On your horizon</h2><span id="task-count" class="count">0</span></div>
-            <p class="muted">Small next steps, all in one place.</p>
+            <p class="muted">Other open reminders. Celebration steps for this chat are in the calendar and plans.</p>
             <div id="tasks"></div>
             <details id="reminder-editor"><summary>Add a reminder</summary>
               <form id="reminder-form" class="record-form">

@@ -20,6 +20,7 @@ from mental_loader.application import ApplicationError, HouseholdOperations, Rem
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.config import Settings
+from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
 from mental_loader.permissions import visible_conversations
 from mental_loader.planning import (
@@ -129,6 +130,7 @@ def create_app(settings=None, start_worker=True):
     agent = build_agent(sessions, settings)
     operations = HouseholdOperations(sessions)
     planning = BirthdaySync(sessions, settings)
+    holidays = Holidays(sessions)
 
     async def worker():
         while True:
@@ -305,6 +307,7 @@ def create_app(settings=None, start_worker=True):
         )
         if settings.vapid_public_key:
             deliver_pending(sessions, settings, household_id=tenant.id)
+        holidays.roll_forward(tenant)
         due_scope = planning.due(tenant.id)
         if due_scope:
             planning.run(tenant, Scope(conversation_id=due_scope))
@@ -347,7 +350,12 @@ def create_app(settings=None, start_worker=True):
 
     @app.get("/api/events/{conversation_id}")
     def event_board(conversation_id: UUID, tenant=Depends(household)):
-        return planning.read(tenant, Scope(conversation_id=conversation_id))
+        scope = Scope(conversation_id=conversation_id)
+        return {**planning.read(tenant, scope), "holidays": holidays.get_preferences(tenant, scope)}
+
+    @app.put("/api/events/holidays")
+    def save_holidays(body: HolidayPreferences, tenant=Depends(household)):
+        return holidays.save_preferences(tenant, body)
 
     @app.put("/api/events/birthdays/{birthday_id}")
     def add_event_birthday(birthday_id: UUID, body: ManualBirthdayInput, tenant=Depends(household)):

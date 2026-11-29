@@ -8,6 +8,8 @@ let eventTasks = [];
 let eventBirthdays = [];
 let calendarMonth = null;
 let calendarDay = null;
+let focusedBirthday = null;
+let calendarSignature = '';
 let agenda = false;
 let peopleDraft = null;
 const previewRequests = new Map();
@@ -43,49 +45,106 @@ function dateLabel(day, options) {
 function calendarEntries() {
   const birthdays = eventBirthdays.filter(row =>
     row.conversation_id === conversation && row.gift_status !== 'cancelled'
-  ).map(row => ({day: row.occasion_date, title: row.recipient + '’s birthday', birthday: row.id}));
+  ).map(row => ({
+    day: row.occasion_date,
+    title: row.recipient + '’s birthday',
+    birthday: row.id,
+    source: row.calendar_id ? 'Google Calendar' : 'Added manually',
+  }));
+  const holidays = holidayEntries();
   const tasks = eventTasks.filter(task =>
     task.status === 'open' && task.conversation_id === conversation
-  ).map(task => ({day: inHouseholdDay(task.due_at), title: task.title, task: task.id}));
-  return [...birthdays, ...tasks].sort((a, b) => a.day.localeCompare(b.day));
+  ).map(task => ({
+    day: inHouseholdDay(task.due_at),
+    title: task.title,
+    task: task.id,
+    birthday: task.birthday_id,
+    holiday: task.holiday_occurrence,
+    source: task.holiday_occurrence ? 'From your holiday plan' :
+      task.birthday_id ? 'From your birthday plan' : 'Reminder',
+  }));
+  return [...birthdays, ...holidays, ...tasks].sort((a, b) => a.day.localeCompare(b.day));
 }
 
-function showCalendarEntries(list, entries) {
+function completeEventTask(button, taskId) {
+  button.disabled = true;
+  return api('/api/tasks/' + taskId + '/complete', {method: 'POST'})
+    .then(refresh)
+    .catch(error => notice(error.message))
+    .finally(() => { button.disabled = false; });
+}
+
+function focusBirthday(id, reveal = false) {
+  const card = document.getElementById('birthday-' + id);
+  if (!card) return;
+  focusedBirthday = id;
+  focusedHoliday = null;
+  renderSelectedHoliday();
+  $('#occasion-picker').value = id;
+  for (const item of $('#birthdays').querySelectorAll('.birthday-card')) {
+    item.hidden = item !== card;
+  }
+  renderOccasionSteps();
+  if (reveal) {
+    card.scrollIntoView({block: 'nearest'});
+    card.querySelector('summary')?.focus({preventScroll: true});
+  }
+}
+
+function showCalendarEntries(list, entries, showSource = true) {
   list.replaceChildren();
   if (!entries.length) list.append(element('p', 'Nothing planned here.', 'fine'));
-  entries.forEach(item => {
+  for (const item of entries) {
     const row = element('div', '', 'calendar-entry');
     if (item.task) {
-      row.append(actionButton('✓', async () => {
-        try {
-          await api('/api/tasks/' + item.task + '/complete', {method: 'POST'});
-          await refresh();
-        } catch (error) { notice(error.message); }
-      }));
-      row.lastChild.setAttribute('aria-label', 'Complete ' + item.title);
+      const done = actionButton('✓', () => completeEventTask(done, item.task));
+      done.setAttribute('aria-label', 'Complete ' + item.title);
+      row.append(done);
     }
-    if (item.birthday) {
-      row.append(actionButton(item.title, () => {
-        const card = document.getElementById('birthday-' + item.birthday);
-        const plan = card?.querySelector('details');
-        if (plan) plan.open = true;
-        card?.scrollIntoView({block: 'nearest'});
-      }));
-    } else row.append(element('span', item.title));
+    const text = element('div', '', 'calendar-entry-copy');
+    if (item.holiday && showSource) {
+      text.append(actionButton(item.title, () => focusHoliday(item.holiday, true), 'calendar-entry-link'));
+    } else if (item.birthday && showSource) {
+      text.append(actionButton(item.title, () => focusBirthday(item.birthday, true), 'calendar-entry-link'));
+    } else text.append(element('span', item.title));
+    if (showSource) text.append(element('small', item.source, 'fine'));
+    else text.append(element('small', dateLabel(item.day, {day: 'numeric', month: 'short'}), 'fine'));
+    row.append(text);
     list.append(row);
-  });
+  }
+}
+
+function renderOccasionSteps() {
+  const host = $('#occasion-steps');
+  const items = calendarEntries().filter(item => item.task && (focusedHoliday ?
+    item.holiday === focusedHoliday : focusedBirthday && item.birthday === focusedBirthday));
+  const signature = JSON.stringify([focusedBirthday, focusedHoliday, items]);
+  if (host.dataset.signature === signature) return;
+  host.dataset.signature = signature;
+  host.replaceChildren();
+  if (!focusedBirthday && !focusedHoliday) return;
+  host.append(element('h3', 'Steps from this plan'));
+  const steps = element('div', '');
+  showCalendarEntries(steps, items, false);
+  host.append(steps);
 }
 
 function renderCalendar() {
   if (!me) return;
   calendarMonth ||= inHouseholdDay().slice(0, 7);
   const firstDay = calendarMonth + '-01';
+  const today = inHouseholdDay();
+  const activeDay = calendarDay || (today.startsWith(calendarMonth) ? today : firstDay);
   const first = new Date(firstDay + 'T12:00:00Z');
   const grid = $('#calendar-grid');
   const selected = $('#calendar-day');
   const entries = calendarEntries();
+  const signature = JSON.stringify([calendarMonth, activeDay, agenda, entries]);
+  if (signature === calendarSignature) return;
+  calendarSignature = signature;
   $('#calendar-month').textContent = dateLabel(firstDay, {month: 'long', year: 'numeric'});
-  $('#calendar-view').textContent = agenda ? 'Calendar' : 'Agenda';
+  $('#calendar-view').setAttribute('aria-pressed', String(agenda));
+  $('#calendar-month-view').setAttribute('aria-pressed', String(!agenda));
   grid.hidden = agenda;
   grid.replaceChildren();
   if (agenda) {
@@ -113,24 +172,34 @@ function renderCalendar() {
     const dayEvents = entries.filter(item => item.day === day);
     const button = actionButton(String(date.getUTCDate()), () => {
       calendarDay = day;
+      const entry = dayEvents.find(item => item.holiday || item.birthday);
+      if (entry?.holiday) focusHoliday(entry.holiday);
+      else if (entry?.birthday) focusBirthday(entry.birthday);
       renderCalendar();
       grid.querySelector('[aria-pressed="true"]')?.focus();
     }, 'calendar-cell');
     button.classList.toggle('other-month', !day.startsWith(calendarMonth));
-    button.setAttribute('aria-pressed', String(day === calendarDay));
+    button.setAttribute('aria-pressed', String(day === activeDay));
     button.setAttribute('aria-label', dateLabel(day, {month: 'long', day: 'numeric'}) +
       (dayEvents.length ? ', ' + dayEvents.map(item => item.title).join(', ') : ''));
     if (dayEvents.length) {
-      const marker = element('span', dayEvents.some(item => item.birthday) ? '●' : '▪', 'calendar-mark');
+      const symbol = dayEvents.some(item => item.holiday && !item.task) ? '◆' :
+        dayEvents.some(item => !item.task) ? '●' : '▪';
+      const marker = element('span', symbol, 'calendar-mark');
       marker.setAttribute('aria-hidden', 'true');
       button.append(marker);
-      button.append(element('span', dayEvents[0].title, 'calendar-cell-title'));
+      for (const item of dayEvents.slice(0, 2)) {
+        const line = element('span', item.title, 'calendar-cell-title');
+        line.classList.toggle('calendar-occasion', !item.task);
+        line.classList.toggle('calendar-holiday', Boolean(item.holiday) && !item.task);
+        button.append(line);
+      }
+      if (dayEvents.length > 2) button.append(element('small', '+' + (dayEvents.length - 2), 'calendar-more'));
     }
     grid.append(button);
   }
-  const day = calendarDay || (inHouseholdDay().startsWith(calendarMonth) ? inHouseholdDay() : firstDay);
-  showCalendarEntries(selected, entries.filter(item => item.day === day));
-  selected.prepend(element('strong', dateLabel(day, {weekday: 'long', day: 'numeric', month: 'long'})));
+  showCalendarEntries(selected, entries.filter(item => item.day === activeDay));
+  selected.prepend(element('strong', dateLabel(activeDay, {weekday: 'long', day: 'numeric', month: 'long'})));
 }
 
 function shiftCalendar(months) {
@@ -289,6 +358,7 @@ function renderPeopleStep() {
   const draft = peopleDraft;
   const fields = $('#people-fields');
   fields.replaceChildren();
+  $('#people-progress').textContent = 'Step ' + draft.step + ' of 3';
   $('#people-heading').textContent = ['Your usual birthday plan', 'Personalise by person', 'Review your defaults'][draft.step - 1];
   $('#people-step-copy').textContent = [
     'Choose what you usually do. Cards are optional.',
@@ -420,7 +490,13 @@ function clearEventState() {
   eventBirthdays = [];
   eventTasks = [];
   peopleDraft = null;
-  calendarMonth = calendarDay = null;
+  calendarMonth = calendarDay = focusedBirthday = null;
+  clearHolidayState();
+  calendarSignature = '';
+  $('#occasion-picker').replaceChildren();
+  $('#occasion-picker').hidden = true;
+  $('#occasion-picker-label').hidden = true;
+  renderOccasionSteps();
   $('#people-panel').hidden = true;
   $('#gift-idea-panel').hidden = true;
   $('#gift-idea-form').reset();
@@ -443,6 +519,9 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
   eventBoard = board;
   eventTasks = tasks;
   eventBirthdays = birthdays;
+  renderBirthdays(birthdays);
+  renderHolidaySummary();
+  renderOccasionSteps();
   populatePeopleSelect($('#gift-idea-form').elements.person, 'New person', board?.people);
   populatePeopleSelect($('#birthday-form').elements.person, 'New person', board?.people);
   renderSavedIdeas();
@@ -452,9 +531,17 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
 }
 
 function bindEvents() {
+  bindHolidays();
   $('#calendar-prev').onclick = () => shiftCalendar(-1);
   $('#calendar-next').onclick = () => shiftCalendar(1);
-  $('#calendar-view').onclick = () => { agenda = !agenda; renderCalendar(); };
+  $('#calendar-view').onclick = () => { agenda = true; renderCalendar(); };
+  $('#calendar-month-view').onclick = () => { agenda = false; renderCalendar(); };
+  $('#calendar-today').onclick = () => {
+    calendarDay = inHouseholdDay();
+    calendarMonth = calendarDay.slice(0, 7);
+    renderCalendar();
+  };
+  $('#occasion-picker').onchange = event => focusBirthday(event.target.value);
   const resync = async () => {
     const result = await api('/api/events/sync', {method: 'POST', body: scopedBody()});
     await refresh();

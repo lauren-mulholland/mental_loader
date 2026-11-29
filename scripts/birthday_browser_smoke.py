@@ -93,6 +93,45 @@ with tempfile.TemporaryDirectory() as temporary:
                 card = page.locator(".birthday-card").filter(
                     has=page.get_by_text(recipient, exact=True)
                 )
+                expect(page.locator("#occasion-steps")).to_contain_text("Call or message")
+                page.get_by_role("button", name="Agenda", exact=True).click()
+                entry = page.locator("#calendar-day").get_by_role(
+                    "button", name=f"{recipient}’s birthday", exact=True
+                )
+                expect(entry).to_be_visible()
+                entry.click()
+                expect(card).to_be_visible()
+                expect(page.locator("#calendar-day")).to_contain_text("From your birthday plan")
+                page.locator("#open-holiday-preferences").click()
+                new_year = page.locator(".holiday-option").filter(has_text="New Year’s Day")
+                new_year.get_by_role("checkbox", name="Celebrate New Year’s Day").check()
+                new_year.get_by_label("Give gifts", exact=True).check()
+                new_year.get_by_label("Host a gathering", exact=True).check()
+                new_year.get_by_label("Visit or attend", exact=True).check()
+                page.get_by_role("button", name="Save holiday plans").click()
+                expect(page.locator("#holiday-preferences")).to_be_hidden()
+                holiday = page.locator("#calendar-day").get_by_role(
+                    "button", name="New Year’s Day", exact=True
+                )
+                expect(holiday).to_be_visible()
+                expect(entry).to_be_visible()
+                holiday.click()
+                expect(page.locator("#holiday-plan")).to_contain_text("Host a gathering")
+                expect(page.locator("#occasion-steps")).to_contain_text("Organise hosting")
+                page.get_by_role("button", name="Edit holiday plan").click()
+                new_year.get_by_label("Host a gathering", exact=True).uncheck()
+                page.get_by_role("button", name="Save holiday plans").click()
+                expect(page.locator("#occasion-steps")).not_to_contain_text("Organise hosting")
+                expect(page.locator("#occasion-steps")).to_contain_text("Confirm visit plans")
+                page.get_by_role("button", name="Back to birthdays").click()
+                page.get_by_role("button", name="Calendar", exact=True).click()
+                expect(page.locator("#calendar-grid")).to_be_visible()
+                card.get_by_role("button", name="Gift ideas", exact=True).click()
+                expect(page.locator("#gift-idea-panel")).to_be_visible()
+                expect(page.locator("#gift-idea-form select option:checked")).to_have_text(
+                    recipient
+                )
+                page.locator("#gift-idea-open").click()
                 card.get_by_role("button", name="Edit", exact=True).click()
                 form.locator("[name=gift_status]").select_option("ready")
                 form.locator("[type=submit]").click()
@@ -164,7 +203,8 @@ with tempfile.TemporaryDirectory() as temporary:
             browser.close()
         print(
             "PASS: desktop/mobile birthday creation, editing, completion, reload; "
-            "direct reminders, failed-save retry, category navigation, draft retention; "
+            "holiday planning and shared calendar, direct reminders, failed-save retry, "
+            "category navigation, draft retention; "
             "no JS errors or horizontal overflow. Screenshots: .local/screenshots/categories/"
         )
     finally:

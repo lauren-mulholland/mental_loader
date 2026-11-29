@@ -4,8 +4,8 @@ Credentials are resolved by transport adapters. Operations accept a server-creat
 Principal, enforce its scope, and own transactions. No Hermes or HTTP dependencies.
 """
 
-from datetime import UTC
-from uuid import UUID
+from datetime import UTC, date
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -43,6 +43,39 @@ class ApplicationError(Exception):
 
 def as_utc(value):
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def birthday_for_action(run_input, request_id):
+    action, _, birthday_id = run_input.partition(":")
+    if not action.startswith("Birthday ") or len(birthday_id) != 36:
+        return None
+    try:
+        birthday_id = str(UUID(birthday_id))
+        name = action.removeprefix("Birthday ")
+        key = str(uuid5(NAMESPACE_URL, f"mental-loader:birthday:{birthday_id}:{name}"))
+        return birthday_id if key == request_id else None
+    except ValueError:
+        return None
+
+
+def holiday_for_action(run_input, request_id, conversation_id):
+    from mental_loader.holidays import TASK_PREFIX, Activity, Holiday, task_identity
+
+    if not run_input.startswith(TASK_PREFIX):
+        return None
+    occurrence_id, _, activity = run_input.removeprefix(TASK_PREFIX).rpartition(":")
+    name, _, date_text = occurrence_id.partition(":")
+    try:
+        date.fromisoformat(date_text)
+        Holiday(name)
+        Activity(activity)
+    except ValueError:
+        return None
+    return (
+        occurrence_id
+        if task_identity(conversation_id, occurrence_id, activity) == request_id
+        else None
+    )
 
 
 class HouseholdOperations:
@@ -110,7 +143,9 @@ class HouseholdOperations:
         with self.sessions() as db:
             self.require_actor(db, tenant)
             query = (
-                select(Task)
+                select(Task, Run.input, Run.request_id, Birthday.id)
+                .join(Run, Run.id == Task.run_id)
+                .outerjoin(Birthday, Birthday.task_id == Task.id)
                 .join(Conversation, Task.conversation_id == Conversation.id)
                 .where(
                     Task.household_id == tenant.id,
@@ -120,7 +155,7 @@ class HouseholdOperations:
             )
             if tenant.conversation_id:
                 query = query.where(Task.conversation_id == tenant.conversation_id)
-            rows = db.scalars(query)
+            rows = db.execute(query)
             deliveries = db.scalars(select(Delivery).where(Delivery.household_id == tenant.id))
             statuses = {}
             for delivery in deliveries:
@@ -129,13 +164,17 @@ class HouseholdOperations:
                 {
                     "id": r.id,
                     "conversation_id": r.conversation_id,
+                    "birthday_id": birthday_id or birthday_for_action(run_input, request_id),
+                    "holiday_occurrence": holiday_for_action(
+                        run_input, request_id, r.conversation_id
+                    ),
                     "title": r.title,
                     "due_at": as_utc(r.due_at),
                     "status": r.status,
                     "push_status": statuses.get(r.id, []),
                     "notified_at": r.notified_at,
                 }
-                for r in rows
+                for r, run_input, request_id, birthday_id in rows
             ]
 
     def remind(self, tenant: Principal, body: ReminderInput):
