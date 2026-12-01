@@ -35,10 +35,7 @@ function focusHoliday(id, reveal = false) {
   focusedHoliday = id;
   renderSelectedHoliday();
   renderOccasionSteps();
-  if (reveal) {
-    $('#holiday-plan').scrollIntoView({block: 'nearest'});
-    $('#holiday-plan button')?.focus({preventScroll: true});
-  }
+  if (reveal) revealSection($('#occasion-heading'));
 }
 
 function renderSelectedHoliday() {
@@ -59,6 +56,7 @@ function renderSelectedHoliday() {
     focusedHoliday = null;
     renderSelectedHoliday();
     renderOccasionSteps();
+    revealSection($('#occasion-heading'));
   });
   panel.append(
     element('h3', record.title),
@@ -118,8 +116,9 @@ function openHolidayPreferences(holidayId) {
   $('#holiday-feedback').textContent = '';
   $('#holiday-preferences').hidden = false;
   $('#open-holiday-preferences').setAttribute('aria-expanded', 'true');
-  const index = Math.max(0, settings.catalog.findIndex(holiday => holiday.id === holidayId));
-  groups[index]?.querySelector('input')?.focus();
+  const index = settings.catalog.findIndex(holiday => holiday.id === holidayId);
+  if (index === -1) revealSection($('#holiday-preferences-heading'));
+  else revealSection(groups[index], groups[index].querySelector('input'));
 }
 
 function closeHolidayPreferences() {

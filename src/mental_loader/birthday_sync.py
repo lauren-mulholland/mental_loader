@@ -48,6 +48,7 @@ def candidate(event, today):
     day = event.get("start", {}).get("date")
     if (
         not event.get("id")
+        or len(event["id"]) > 1024
         or event.get("status") == "cancelled"
         or event.get("eventType") != "birthday"
         or event.get("birthdayProperties", {}).get("type", "birthday") != "birthday"
@@ -56,6 +57,7 @@ def candidate(event, today):
     ):
         return None
     return {
+        "event_id": event["id"],
         "key": digest(identity(event)),
         "name": (event.get("summary") or "").strip()[:100] or "Birthday",
         "date": day,
@@ -67,8 +69,13 @@ def candidates_for(events, tenant):
     result = {}
     for event in events:
         item = candidate(event, today)
-        if item and (item["key"] not in result or item["date"] < result[item["key"]]["date"]):
-            result[item["key"]] = item
+        if item:
+            previous = result.get(item["key"])
+            if not previous or (item["date"], item["event_id"]) < (
+                previous["date"],
+                previous["event_id"],
+            ):
+                result[item["key"]] = item
     return sorted(result.values(), key=lambda item: (item["name"].casefold(), item["date"]))
 
 
@@ -218,13 +225,11 @@ class BirthdaySync(Planning):
                 or digest(birthday.event_id)
             )
             birthday.calendar_key = key
-            excluded = key not in selected
-            if birthday.sync_excluded == excluded:
+            if key in selected or birthday.sync_excluded:
                 continue
-            birthday.sync_excluded = excluded
+            birthday.sync_excluded = True
             reconcile_task(db, tenant, birthday)
-            if excluded:
-                cancel_birthday_suggestion(db, birthday)
+            cancel_birthday_suggestion(db, birthday)
 
     def status(self, tenant, body):
         with self.sessions() as db:
@@ -306,8 +311,9 @@ class BirthdaySync(Planning):
                 ):
                     raise LookupError("Birthday calendar is disconnected")
                 actor = Principal(tenant.household, user_id, member.role)
-                count = self.import_events(db, actor, scope, doc, user_id, events)
-                found = {entry["key"] for entry in candidates_for(events, actor)}
+                candidates = candidates_for(events, actor)
+                count = self.import_events(db, actor, scope, doc, user_id, events, candidates)
+                found = {entry["key"] for entry in candidates}
                 sync["pending"] = sorted(found - set(sync["known"]))
                 sync.update(
                     state="synced",
@@ -329,41 +335,42 @@ class BirthdaySync(Planning):
                     self.save_settings(row, doc)
             return {"state": "unavailable"}
 
-    def import_events(self, db, actor, scope, doc, user_id, events):
+    def import_events(self, db, actor, scope, doc, user_id, events, candidates):
         source = f"google:{user_id}:primary"
         series = doc.setdefault("calendar_people", {})
         count = 0
         selected = set(doc["sync"]["selected"])
-        today = now().astimezone(ZoneInfo(actor.timezone)).date()
-        for event in events:
-            event_id = event.get("id")
-            if not event_id or len(event_id) > 1024:
-                continue
-            existing = db.scalar(
+        by_id = {event["id"]: event for event in events if event.get("id")}
+        existing = {
+            row.event_id: row
+            for row in db.scalars(
                 select(Birthday).where(
                     Birthday.household_id == actor.id,
                     Birthday.calendar_id == source,
-                    Birthday.event_id == event_id,
                 )
             )
-            if existing and existing.conversation_id != scope:
+        }
+        for event_id, row in existing.items():
+            event = by_id.get(event_id)
+            if row.conversation_id == scope and event and event.get("status") == "cancelled":
+                import_calendar_event(db, actor, scope, source, event)
+        for item in candidates:
+            if item["key"] not in selected:
+                continue
+            event = by_id[item["event_id"]]
+            row = existing.get(item["event_id"])
+            if row and row.conversation_id != scope:
                 continue  # Never move records between conversations.
-            if event.get("status") == "cancelled":
-                if existing:
-                    import_calendar_event(db, actor, scope, source, event)
-                continue
-            item = candidate(event, today)
-            if not item or item["key"] not in selected:
-                continue
-            if existing:
-                existing.sync_excluded = False
+            if row:
+                row.sync_excluded = False
             birthday = import_calendar_event(
                 db, actor, scope, source, {**event, "summary": item["name"]}
             )
             birthday.calendar_key = item["key"]
+            related = calendar_birthday_series(db, birthday)
             if not birthday.profile:
                 birthday.profile = next(
-                    (row.profile for row in calendar_birthday_series(db, birthday) if row.profile),
+                    (row.profile for row in related if row.profile),
                     None,
                 )
             if not birthday.actions:
@@ -374,5 +381,10 @@ class BirthdaySync(Planning):
                 self.apply_plan(db, actor, birthday, self.effective(doc, person))
             elif birthday.profile:
                 reconcile_task(db, actor, birthday)
+            for other in related:
+                if other.occasion_date >= birthday.occasion_date and not other.sync_excluded:
+                    other.sync_excluded = True
+                    reconcile_task(db, actor, other)
+                    cancel_birthday_suggestion(db, other)
             count += 1
         return count

@@ -77,6 +77,11 @@ function textElement(tag, text, className) {
   return node;
 }
 
+function revealSection(target, focus = target) {
+  target.scrollIntoView({block: 'start'});
+  focus.focus({preventScroll: true});
+}
+
 async function loadConversations(preferred) {
   const rows = await api('/api/conversations');
   if (!rows.length) {
@@ -446,7 +451,7 @@ function draftAssistant(text) {
   const input = $('#message-input');
   if (!input.value.trim()) input.value = text;
   else notice('Your draft is still here. Finish it or clear it to use this shortcut.');
-  openAssistant();
+  openAssistant($('#message-input'));
 }
 $('#try-reminder').onclick = () => draftAssistant('/remind 1m ');
 $('#try-ideas').onclick = () => draftAssistant('Save a gift idea for ');
@@ -517,7 +522,9 @@ function renderBirthdays(rows) {
   list.dataset.signature = signature;
   list.replaceChildren();
   picker.replaceChildren(...visible.map(row => new Option(
-    row.recipient + ' · ' + dateLabel(row.occasion_date, {day: 'numeric', month: 'short', year: 'numeric'}), row.id
+    row.recipient + ' · ' + dateLabel(row.occasion_date, {
+      day: 'numeric', month: 'short', ...(!row.calendar_id || row.birth_date ? {year: 'numeric'} : {}),
+    }), row.id
   )));
   picker.value = focusedBirthday || '';
   picker.hidden = $('#occasion-picker-label').hidden = visible.length < 2;
@@ -544,19 +551,17 @@ function renderBirthdays(rows) {
       birthdayDraft = row;
       const form = $('#birthday-form');
       ['recipient', 'birth_date', 'occasion_date', 'preferences', 'budget', 'currency', 'lead_days', 'gift_status'].forEach((key) => { form.elements[key].value = row[key] ?? ''; });
-      $('#birthday-occasion-label').hidden = Boolean(row.birth_date && !row.calendar_id);
+      $('#birthday-occasion-label').hidden = row.calendar_id ? !row.birth_date : Boolean(row.birth_date);
       form.elements.birth_date.required = Boolean(row.birth_date);
       form.elements.occasion_date.disabled = !!row.calendar_id;
       form.elements.recipient.readOnly = Boolean(row.calendar_id || row.person_id);
       $('#birthday-person-label').hidden = true;
       $('#birthday-legacy-fields').hidden = Boolean(row.plan);
       $('#birthday-editor').open = true;
+      revealSection($('#birthday-editor summary'));
     };
     const ideas = actionButton('Gift ideas', () => {
-      $('#gift-idea-panel').hidden = false;
-      $('#gift-idea-form').elements.person.value = row.person_id || '';
-      renderSavedIdeas();
-      $('#gift-idea-form').elements.person.focus();
+      openGiftIdeas(row.person_id || '');
     });
     const suggestions = actionButton('Ask for suggestions', () => {
       draftAssistant(`Suggest three gifts for birthday ${row.id} using saved ideas and the gift budget.`);
@@ -608,10 +613,10 @@ const viewCopy = {
 };
 let currentView = 'events';
 let assistantOpen = false;
-function openAssistant() {
+function openAssistant(target = $('#chat-heading')) {
   if (currentView !== 'events') setView('assistant');
   else { assistantOpen = true; setView('events'); }
-  $('#message-input').focus();
+  revealSection(target);
 }
 function setView(view, focus = false) {
   if (!viewCopy[view]) view = 'events';
@@ -656,10 +661,7 @@ document.querySelectorAll('[data-view]').forEach((button) => {
     else setView(button.dataset.view, true);
   };
 });
-$('#assistant-toggle').onclick = () => {
-  if (assistantOpen) { assistantOpen = false; setView('events'); }
-  else openAssistant();
-};
+$('#assistant-toggle').onclick = () => openAssistant();
 $('#assistant-close').onclick = () => {
   assistantOpen = false;
   setView('events');

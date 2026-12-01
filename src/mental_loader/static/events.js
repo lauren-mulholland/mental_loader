@@ -47,7 +47,7 @@ function calendarEntries() {
     row.conversation_id === conversation && row.gift_status !== 'cancelled'
   ).map(row => ({
     day: row.occasion_date,
-    title: row.recipient + '’s birthday',
+    title: /\bbirthday$/i.test(row.recipient) ? row.recipient : row.recipient + '’s birthday',
     birthday: row.id,
     source: row.calendar_id ? 'Google Calendar' : 'Added manually',
   }));
@@ -85,10 +85,7 @@ function focusBirthday(id, reveal = false) {
     item.hidden = item !== card;
   }
   renderOccasionSteps();
-  if (reveal) {
-    card.scrollIntoView({block: 'nearest'});
-    card.querySelector('summary')?.focus({preventScroll: true});
-  }
+  if (reveal) revealSection($('#occasion-heading'));
 }
 
 function showCalendarEntries(list, entries, showSource = true) {
@@ -222,6 +219,7 @@ async function openBirthdayPicker() {
   const button = $('#birthday-sync-toggle');
   button.disabled = true;
   $('#birthday-sync-picker').hidden = false;
+  revealSection($('#birthday-sync-heading'));
   $('#birthday-selection-error').textContent = 'Reading birthday names and dates…';
   $('#birthday-save-selection').disabled = true;
   $('#birthday-sync-people').querySelectorAll('label').forEach(label => label.remove());
@@ -404,6 +402,14 @@ function populatePeopleSelect(select, fallback, existing = []) {
   select.value = [...select.options].some(item => item.value === previous) ? previous : '';
 }
 
+function openGiftIdeas(personId) {
+  const person = $('#gift-idea-form').elements.person;
+  if (personId !== undefined) person.value = personId;
+  $('#gift-idea-panel').hidden = false;
+  renderSavedIdeas();
+  revealSection($('#gift-idea-heading'), person);
+}
+
 function renderSavedIdeas() {
   const select = $('#gift-idea-form').elements.person;
   const person = eventBoard?.people.find(item => item.id === select.value);
@@ -515,7 +521,29 @@ function clearEventState() {
   renderAssistantPreviews([]);
 }
 
+function refreshPeopleDraft(board) {
+  if (!peopleDraft || !board || peopleDraft.revision === board.revision) return;
+  const previous = eventBoard;
+  const people = new Map(board.people.map(person => [person.id, person]));
+  // Keep the optimistic lock if someone else changed choices this draft could overwrite.
+  if (peopleDraft.revision === previous.revision &&
+      JSON.stringify(previous.defaults) === JSON.stringify(board.defaults) &&
+      previous.people.every(person => people.has(person.id) &&
+        JSON.stringify(person.override) === JSON.stringify(people.get(person.id).override))) {
+    peopleDraft.revision = board.revision;
+  }
+  const known = new Set(peopleDraft.people.map(person => person.id));
+  const added = board.people.filter(person => !known.has(person.id));
+  if (!added.length) return;
+  for (const person of added) {
+    peopleDraft.people.push(person);
+    peopleDraft.overrides[person.id] = structuredClone(person.override);
+  }
+  if (!$('#people-panel').hidden && peopleDraft.step > 1) renderPeopleStep();
+}
+
 function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
+  refreshPeopleDraft(board);
   eventBoard = board;
   eventTasks = tasks;
   eventBirthdays = birthdays;
@@ -564,6 +592,7 @@ function bindEvents() {
   $('#birthday-close-picker').onclick = () => {
     birthdayReview = null;
     $('#birthday-sync-picker').hidden = true;
+    $('#birthday-sync-toggle').focus();
   };
   $('#birthday-save-selection').onclick = async event => {
     if (!birthdayReview) return;
@@ -594,10 +623,9 @@ function bindEvents() {
       await refresh();
     } catch (error) { notice(error.message); }
   };
-  $('#assistant-calendar-open').onclick = async () => {
+  $('#assistant-calendar-open').onclick = () => {
     setView('events');
-    await openBirthdayPicker();
-    $('#birthday-sync-picker').scrollIntoView({block: 'nearest'});
+    return openBirthdayPicker();
   };
   $('#bulk-form').onsubmit = async event => {
     event.preventDefault();
@@ -628,14 +656,24 @@ function bindEvents() {
     };
     $('#people-panel').hidden = false;
     renderPeopleStep();
+    revealSection($('#people-heading'));
   };
-  $('#people-back').onclick = () => { peopleDraft.step--; renderPeopleStep(); };
-  $('#people-close').onclick = () => { $('#people-panel').hidden = true; };
+  $('#people-back').onclick = () => {
+    peopleDraft.step--;
+    renderPeopleStep();
+    revealSection($('#people-heading'));
+  };
+  const closePeople = () => {
+    $('#people-panel').hidden = true;
+    $('#people-setup').focus();
+  };
+  $('#people-close').onclick = closePeople;
   $('#people-form').onsubmit = async event => {
     event.preventDefault();
     if (peopleDraft.step < 3) {
       peopleDraft.step++;
       renderPeopleStep();
+      revealSection($('#people-heading'));
       return;
     }
     const button = $('#people-next');
@@ -646,13 +684,13 @@ function bindEvents() {
         defaults, overrides, revision, update_upcoming: event.currentTarget.elements.upcoming.checked,
       })});
       peopleDraft = null;
-      $('#people-panel').hidden = true;
+      closePeople();
       await refresh();
       notice('People defaults saved.');
     } catch (error) {
       if (error.status === 409) {
         peopleDraft = null;
-        $('#people-panel').hidden = true;
+        closePeople();
         await refresh().catch(() => {});
       }
       notice(error.message);
@@ -664,9 +702,10 @@ function bindEvents() {
     if (person) recipient.value = person.name;
     recipient.readOnly = Boolean(person);
   };
-  $('#gift-idea-open').onclick = () => {
-    $('#gift-idea-panel').hidden = !$('#gift-idea-panel').hidden;
-    if (!$('#gift-idea-panel').hidden) $('#gift-idea-form').elements.person.focus();
+  $('#gift-idea-open').onclick = () => openGiftIdeas();
+  $('#gift-idea-close').onclick = () => {
+    $('#gift-idea-panel').hidden = true;
+    $('#gift-idea-open').focus();
   };
   const form = $('#gift-idea-form');
   form.elements.person.onchange = renderSavedIdeas;

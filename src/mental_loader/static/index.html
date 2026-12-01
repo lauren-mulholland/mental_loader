@@ -90,7 +90,7 @@
               <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
             </div>
             <section id="birthday-sync-picker" class="record-detail" hidden aria-labelledby="birthday-sync-heading">
-              <h3 id="birthday-sync-heading">Choose whose birthdays to sync</h3>
+              <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to sync</h3>
               <p class="fine">Only selected birthdays are shared with this chat and get reminders. New people stay unchecked.</p>
               <div class="events-actions">
                 <button type="button" id="birthday-select-all" class="quiet">Select all</button>
@@ -108,8 +108,8 @@
               </div>
             </section>
             <div class="events-actions events-toolbar">
-              <button type="button" id="people-setup" class="secondary">People &amp; defaults</button>
-              <button type="button" id="gift-idea-open">Save a gift idea</button>
+              <button type="button" id="people-setup" class="secondary" aria-controls="people-panel">People &amp; defaults</button>
+              <button type="button" id="gift-idea-open" aria-controls="gift-idea-panel">Save a gift idea</button>
             </div>
             <div class="holiday-banner">
               <div><strong>Holidays you celebrate</strong><p id="holiday-summary" class="fine"></p></div>
@@ -117,7 +117,7 @@
                 aria-controls="holiday-preferences" aria-expanded="false">Choose &amp; plan</button>
             </div>
             <section id="holiday-preferences" class="record-detail" hidden aria-labelledby="holiday-preferences-heading">
-              <h3 id="holiday-preferences-heading">Which holidays do you celebrate?</h3>
+              <h3 id="holiday-preferences-heading" tabindex="-1">Which holidays do you celebrate?</h3>
               <p class="fine">Choose how you celebrate each one. Holidays with preparation steps appear on the calendar. Dates follow Australian observances.</p>
               <form id="holiday-form">
                 <div id="holiday-options"></div>
@@ -145,7 +145,7 @@
             <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
               </section>
               <section class="occasion-panel" aria-labelledby="occasion-heading">
-                <div class="panel-heading"><h2 id="occasion-heading">Birthday plan</h2></div>
+                <div class="panel-heading"><h2 id="occasion-heading" tabindex="-1">Birthday plan</h2></div>
                 <label id="occasion-picker-label" for="occasion-picker" class="fine" hidden>Choose a birthday</label>
                 <select id="occasion-picker" hidden></select>
                 <div id="birthdays"></div>
@@ -154,7 +154,7 @@
               </section>
             </div>
             <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
-              <h3 id="people-heading">Your usual birthday plan</h3>
+              <h3 id="people-heading" tabindex="-1">Your usual birthday plan</h3>
               <p id="people-progress" class="fine"></p><p id="people-step-copy" class="fine"></p>
               <form id="people-form" class="record-form">
                 <div id="people-fields"></div>
@@ -174,6 +174,7 @@
                 <label id="new-idea-name" hidden>Name<input name="name" maxlength="100"></label>
                 <label>Idea<textarea name="idea" maxlength="500" required></textarea></label>
                 <button type="submit">Save idea</button>
+                <button type="button" id="gift-idea-close" class="quiet">Close gift ideas</button>
               </form>
               <div id="saved-ideas"></div>
             </section>
@@ -207,7 +208,7 @@
           <div id="horizon-slot"></div>
         </div>
         <section id="assistant-panel" class="chat-panel" hidden aria-labelledby="chat-heading">
-          <div class="panel-heading"><div><span class="status-dot"></span><h2 id="chat-heading">Household chat</h2></div><span id="chat-visibility" class="muted">Shared with your household</span><button id="assistant-close" type="button" class="quiet" aria-label="Close assistant">×</button></div>
+          <div class="panel-heading"><div><span class="status-dot"></span><h2 id="chat-heading" tabindex="-1">Household chat</h2></div><span id="chat-visibility" class="muted">Shared with your household</span><button id="assistant-close" type="button" class="quiet" aria-label="Close assistant">×</button></div>
           <details id="participants-panel" hidden>
             <summary>Manage participants</summary>
             <p class="fine">Adding someone gives them access to this chat’s saved messages and reminders.</p>

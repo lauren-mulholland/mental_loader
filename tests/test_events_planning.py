@@ -4,7 +4,7 @@ from uuid import uuid4
 from conftest import login
 from test_accounts import account
 
-from mental_loader.storage import IntegrationConnection, now
+from mental_loader.storage import Birthday, IntegrationConnection, now
 
 
 def rpc(client, headers, method, params=None):
@@ -202,6 +202,8 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         )
     occasion = (now() + timedelta(days=20)).date()
     day = occasion.isoformat()
+    next_occasion = date(occasion.year + 1, occasion.month, min(occasion.day, 28))
+    next_day = next_occasion.isoformat()
     events = [
         {
             "id": "instance-1",
@@ -217,6 +219,8 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
             "start": {"date": day},
         },
     ]
+    next_occurrence = {**events[0], "id": "instance-2", "start": {"date": next_day}}
+    events.insert(1, next_occurrence)
     seen = []
 
     def fetch(sessions, settings, household_id, user_id, *, birthdays):
@@ -242,12 +246,37 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         == 200
     )
     assert client.post("/api/events/sync", json=scope).json()["count"] == 1
-    assert client.post("/api/events/sync", json=scope).json()["count"] == 1
-    assert seen == [(households[0][0], owner_id, True)] * 3
     board = client.get("/api/events/" + chat).json()
     assert len(board["people"]) == len(board["birthdays"]) == 1
     synced = board["birthdays"][0]
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
+    assert synced["birth_date"] is None
+    assert all(day not in task["title"] for task in client.get("/api/tasks").json())
+
+    # Simulate a later occurrence imported before sync kept only the nearest one.
+    duplicate_id = str(uuid4())
+    with app.state.sessions.begin() as db:
+        original = db.get(Birthday, synced["id"])
+        db.add(
+            Birthday(
+                id=duplicate_id,
+                household_id=original.household_id,
+                conversation_id=chat,
+                recipient=original.recipient,
+                occasion_date=next_occasion,
+                calendar_id=original.calendar_id,
+                calendar_key=original.calendar_key,
+                event_id=next_occurrence["id"],
+            )
+        )
+    assert client.post("/api/events/sync", json=scope).json()["count"] == 1
+    assert [row["id"] for row in client.get("/api/birthdays").json()] == [synced["id"]]
+    assert not any(
+        task["birthday_id"] == duplicate_id and task["status"] == "open"
+        for task in client.get("/api/tasks").json()
+    )
+
+    assert seen == [(households[0][0], owner_id, True)] * 3
     birth_date = date(occasion.year - 40, occasion.month, min(occasion.day, 28)).isoformat()
     response = client.put(
         f"/api/birthdays/{synced['id']}",
@@ -261,19 +290,22 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["age_at_occasion"] == 40 and response.json()["occasion_date"] == day
-    assert len(client.get("/api/tasks").json()) == 3
-    recurring = events[0]
+    assert (
+        len([task for task in client.get("/api/tasks").json() if task["status"] != "cancelled"])
+        == 3
+    )
+
     events[:] = [{"id": "instance-1", "status": "cancelled"}]
     assert client.post("/api/events/sync", json=scope).status_code == 200
     assert client.get("/api/birthdays").json()[0]["gift_status"] == "cancelled"
     assert all(t["status"] != "open" for t in client.get("/api/tasks").json())
-    next_day = date(occasion.year + 1, occasion.month, min(occasion.day, 28)).isoformat()
-    events[:] = [{**recurring, "id": "instance-2", "start": {"date": next_day}}]
+    events[:] = [next_occurrence]
     next_sync = now() + timedelta(days=8)
     monkeypatch.setattr("mental_loader.birthday_sync.now", lambda: next_sync)
     headers = {"Authorization": "Bearer " + households[0][1]}
     assert client.post("/api/tool/dispatch-reminders", headers=headers).status_code == 200
     future = client.get("/api/birthdays").json()[-1]
+    assert future["id"] == duplicate_id
     assert future["occasion_date"] == next_day and future["birth_date"] == birth_date
     assert future["age_at_occasion"] == 41 and future["person_id"] == synced["person_id"]
 

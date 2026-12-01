@@ -6,10 +6,12 @@ import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from mental_loader.accounts import provision_account
 from mental_loader.storage import Household, database, digest
 
 root = Path.cwd()
@@ -18,9 +20,11 @@ output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as temporary:
     url = f"sqlite:///{temporary}/browser.db"
     engine, sessions = database(url)
-    code = "birthday-browser-fixture-" + "x" * 32
     with sessions.begin() as db:
-        db.add(Household(name="Birthday test", access_hash=digest(code)))
+        household = Household(name="Birthday test", access_hash=digest(str(uuid4())))
+        db.add(household)
+        db.flush()
+        _, code = provision_account(db, household.id, "Birthday test owner", "owner")
     engine.dispose()
     env = {
         **os.environ,
@@ -69,6 +73,12 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(page.locator("#send")).to_be_enabled()
                 expect(page.locator("#events-panel")).to_be_visible()
                 expect(page.locator("#assistant-panel")).to_be_hidden()
+                page.locator("#birthday-sync-toggle").click()
+                expect(page.locator("#birthday-sync-heading")).to_be_focused()
+                expect(page.locator("#birthday-sync-heading")).to_be_in_viewport()
+                expect(page.locator("#birthday-sync-toggle")).to_be_enabled()
+                page.locator("#birthday-close-picker").click()
+                expect(page.locator("#birthday-sync-toggle")).to_be_focused()
                 page.locator("#birthday-editor summary").click()
                 form = page.locator("#birthday-form")
                 recipient = "Sam" if viewport["width"] == 1440 else "Alex"
@@ -102,8 +112,12 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(entry).to_be_visible()
                 entry.click()
                 expect(card).to_be_visible()
+                expect(page.locator("#occasion-heading")).to_be_focused()
+                expect(page.locator("#occasion-heading")).to_be_in_viewport()
                 expect(page.locator("#calendar-day")).to_contain_text("From your birthday plan")
                 page.locator("#open-holiday-preferences").click()
+                expect(page.locator("#holiday-preferences-heading")).to_be_focused()
+                expect(page.locator("#holiday-preferences-heading")).to_be_in_viewport()
                 new_year = page.locator(".holiday-option").filter(has_text="New Year’s Day")
                 new_year.get_by_role("checkbox", name="Celebrate New Year’s Day").check()
                 new_year.get_by_label("Give gifts", exact=True).check()
@@ -127,13 +141,20 @@ with tempfile.TemporaryDirectory() as temporary:
                 page.get_by_role("button", name="Back to birthdays").click()
                 page.get_by_role("button", name="Calendar", exact=True).click()
                 expect(page.locator("#calendar-grid")).to_be_visible()
+                for _ in range(2):
+                    page.locator("#gift-idea-open").click()
+                    expect(page.locator("#gift-idea-heading")).to_be_in_viewport()
+                    expect(page.locator('#gift-idea-form [name="person"]')).to_be_focused()
                 card.get_by_role("button", name="Gift ideas", exact=True).click()
                 expect(page.locator("#gift-idea-panel")).to_be_visible()
                 expect(page.locator("#gift-idea-form select option:checked")).to_have_text(
                     recipient
                 )
-                page.locator("#gift-idea-open").click()
+                page.locator("#gift-idea-close").click()
+                expect(page.locator("#gift-idea-open")).to_be_focused()
                 card.get_by_role("button", name="Edit", exact=True).click()
+                expect(page.locator("#birthday-editor summary")).to_be_focused()
+                expect(page.locator("#birthday-editor summary")).to_be_in_viewport()
                 expect(form.locator("[name=birth_date]")).to_have_value("1987-01-20")
                 form.locator("[name=gift_status]").select_option("ready")
                 form.locator("[type=submit]").click()
@@ -142,16 +163,42 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(page.locator("#birthdays")).to_contain_text("ready")
                 expect(page.locator("#events-panel")).to_be_visible()
                 page.locator("#people-setup").click()
+                expect(page.locator("#people-heading")).to_be_focused()
+                expect(page.locator("#people-heading")).to_be_in_viewport()
                 expect(
                     page.locator("#people-panel").get_by_label("Birthday card", exact=True)
                 ).not_to_be_checked()
                 page.locator("#people-next").click()
+                expect(page.locator("#people-heading")).to_be_focused()
+                expect(page.locator("#people-heading")).to_be_in_viewport()
                 expect(page.locator("#people-fields")).to_contain_text(recipient)
+                if viewport["width"] == 1440:
+                    person = page.locator("#people-fields .person-default").filter(
+                        has_text=recipient
+                    )
+                    person.get_by_label("Use my usual defaults").uncheck()
+                    person.get_by_label("Gift budget (AUD)").fill("83")
+                    response = page.request.post(
+                        "http://localhost:8013/api/events/people",
+                        headers={"Origin": "http://localhost:8013"},
+                        data={
+                            "conversation_id": page.evaluate("conversation"),
+                            "person_id": str(uuid4()),
+                            "name": "Newly synced person",
+                        },
+                    )
+                    assert response.ok, response.text()
+                    page.evaluate("refresh()")
+                    expect(page.locator("#people-fields")).to_contain_text("Newly synced person")
+                    expect(person.get_by_label("Gift budget (AUD)")).to_have_value("83")
                 page.locator("#people-next").click()
                 page.locator("#people-next").click()
                 expect(page.locator("#people-panel")).to_be_hidden()
-                page.locator("#assistant-toggle").click()
-                expect(page.locator("#assistant-panel")).to_be_visible()
+                for _ in range(2):
+                    page.locator("#assistant-toggle").click()
+                    expect(page.locator("#assistant-panel")).to_be_visible()
+                    expect(page.locator("#chat-heading")).to_be_focused()
+                    expect(page.locator("#chat-heading")).to_be_in_viewport()
                 expect(page.locator("#events-panel")).to_be_visible()
                 page.locator("#assistant-close").click()
                 page.locator("#bulk-editor summary").click()

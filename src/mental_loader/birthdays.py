@@ -69,6 +69,13 @@ def is_milestone(age):
     return age is not None and (age in {18, 21} or (age >= 30 and age % 10 == 0))
 
 
+def occasion_label(row):
+    day = row.occasion_date
+    if row.calendar_id and not row.profile:
+        return f"{day.day} {day:%b}"
+    return day.isoformat()
+
+
 def birthday_dict(row):
     age = birthday_age(row)
     return {
@@ -254,7 +261,7 @@ def reconcile_task(db, tenant, row, *, today=None):
     )
     task = db.get(Task, row.task_id) if row.task_id else None
     due = preparation_deadline(row.occasion_date, row.lead_days, tenant.timezone)
-    title = f"Prepare birthday gift for {row.recipient} ({row.occasion_date.isoformat()})"
+    title = f"Prepare birthday gift for {row.recipient} ({occasion_label(row)})"
     if task is None:
         run = Run(
             household_id=tenant.id,
@@ -279,7 +286,7 @@ def reconcile_task(db, tenant, row, *, today=None):
     previous_due = task.due_at
     if previous_due.tzinfo is None:
         previous_due = previous_due.replace(tzinfo=UTC)
-    changed = previous_due != due or task.title != title
+    changed = previous_due != due
     plan = json.loads(row.actions) if row.actions else None
     terminal = row.gift_status in {"ready", "cancelled"} or (
         plan is not None and "gift" not in plan["actions"]
@@ -339,7 +346,7 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
             db.flush()
         task = db.scalar(select(Task).where(Task.run_id == run.id))
         due = preparation_deadline(row.occasion_date, days, tenant.timezone)
-        title = f"{label}: {row.recipient} ({row.occasion_date.isoformat()})"
+        title = f"{label}: {row.recipient} ({occasion_label(row)})"
         if action == "nudge" and is_milestone(age := birthday_age(row)):
             title = (
                 f"Upcoming milestone birthday: {row.recipient} turns {age} ({row.occasion_date})"
@@ -355,7 +362,7 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
             )
             db.add(task)
         else:
-            changed = task.due_at.replace(tzinfo=UTC) != due or task.title != title
+            changed = task.due_at.replace(tzinfo=UTC) != due
             task.due_at, task.title = due, title
             if task.status != "done":
                 task.status = "open" if enabled else "cancelled"
