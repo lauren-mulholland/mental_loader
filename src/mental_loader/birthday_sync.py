@@ -241,6 +241,7 @@ class BirthdaySync(Planning):
             )
             return {
                 "enabled": enabled,
+                "paused": bool(sync.get("paused")),
                 "state": sync.get("state")
                 if enabled
                 else "review"

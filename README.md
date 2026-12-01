@@ -42,6 +42,9 @@ households can still use their legacy codes; hosted browser login requires a per
 Events is the default category, with direct dated-birthday editing and reminder creation/completion. Assistant and Settings have dedicated views; Meals, Shopping and Stock are marked as planned. Browser actions and native tools share application operations; routine edits need no model call. See [UI and application boundary](docs/ui-and-application-boundary.md) for the implemented design and contracts. See [birthday workflow](docs/birthday-workflow.md)
 and [account foundations](docs/phase-2-accounts.md).
 
+See the [approved Events redesign](docs/events-redesign.md) for the interactive
+mockup, the placement of existing controls, and the implementation sequence.
+
 ## Hobby hosting
 
 Railway Hobby is the selected host, targeting approximately US$5–10/month before model

@@ -73,13 +73,25 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(page.locator("#send")).to_be_enabled()
                 expect(page.locator("#events-panel")).to_be_visible()
                 expect(page.locator("#assistant-panel")).to_be_hidden()
+                expect(page.locator("#occasion-panel")).to_be_hidden()
+                expect(page.locator("#birthday-sync-toggle")).to_be_hidden()
+                controls = page.locator(".events-calendar-controls").bounding_box()
+                reminders = page.locator("#upcoming-panel").bounding_box()
+                calendar = page.locator(".events-calendar").bounding_box()
+                if viewport["width"] == 1440:
+                    assert reminders["x"] > calendar["x"]
+                    assert abs(reminders["y"] - controls["y"]) < 2
+                else:
+                    assert controls["y"] < reminders["y"] < calendar["y"]
+                page.locator("#calendar-sources-summary").click()
                 page.locator("#birthday-sync-toggle").click()
                 expect(page.locator("#birthday-sync-heading")).to_be_focused()
                 expect(page.locator("#birthday-sync-heading")).to_be_in_viewport()
                 expect(page.locator("#birthday-sync-toggle")).to_be_enabled()
                 page.locator("#birthday-close-picker").click()
                 expect(page.locator("#birthday-sync-toggle")).to_be_focused()
-                page.locator("#birthday-editor summary").click()
+                page.locator("#event-add-birthday").click()
+                expect(page.locator("#birthday-editor summary")).to_be_focused()
                 form = page.locator("#birthday-form")
                 recipient = "Sam" if viewport["width"] == 1440 else "Alex"
                 form.locator("[name=recipient]").fill(recipient)
@@ -115,6 +127,13 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(page.locator("#occasion-heading")).to_be_focused()
                 expect(page.locator("#occasion-heading")).to_be_in_viewport()
                 expect(page.locator("#calendar-day")).to_contain_text("From your birthday plan")
+                birthday_reminder = page.locator("#tasks .task").filter(
+                    has_text=f"Call or message: {recipient}"
+                )
+                if not birthday_reminder.is_visible():
+                    page.locator("#show-all-reminders").click()
+                expect(birthday_reminder).to_be_visible()
+                page.locator("#planning-settings > summary").click()
                 page.locator("#open-holiday-preferences").click()
                 expect(page.locator("#holiday-preferences-heading")).to_be_focused()
                 expect(page.locator("#holiday-preferences-heading")).to_be_in_viewport()
@@ -162,6 +181,14 @@ with tempfile.TemporaryDirectory() as temporary:
                 page.reload()
                 expect(page.locator("#birthdays")).to_contain_text("ready")
                 expect(page.locator("#events-panel")).to_be_visible()
+                expect(page.locator("#occasion-panel")).to_be_hidden()
+                page.locator("#planning-settings > summary").click()
+                page.locator("#browse-birthday-plans").click()
+                picker = page.locator("#occasion-picker")
+                if picker.is_visible():
+                    option = picker.locator("option").filter(has_text=recipient)
+                    picker.select_option(value=option.get_attribute("value"))
+                expect(card).to_be_visible()
                 page.locator("#people-setup").click()
                 expect(page.locator("#people-heading")).to_be_focused()
                 expect(page.locator("#people-heading")).to_be_in_viewport()
@@ -239,9 +266,12 @@ with tempfile.TemporaryDirectory() as temporary:
                 page.screenshot(
                     path=str(output / f"events-{viewport['width']}.png"), full_page=True
                 )
-                page.locator("#tasks").get_by_role(
+                complete_reminder = page.locator("#tasks").get_by_role(
                     "button", name="Complete Book a birthday lunch", exact=True
-                ).click()
+                )
+                if not complete_reminder.is_visible():
+                    page.locator("#show-all-reminders").click()
+                complete_reminder.click()
                 expect(page.locator("#tasks")).not_to_contain_text("Book a birthday lunch")
                 page.locator("[data-view=assistant]").click()
                 page.evaluate("window.scrollTo(0, 0)")

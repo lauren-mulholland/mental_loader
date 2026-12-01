@@ -58,8 +58,6 @@
 .sync-person input{width:17px;height:17px;accent-color:var(--green);flex-shrink:0}
 .sync-person small{display:block;margin-top:2px}
 
-.events-toolbar{justify-content:flex-end;margin:0 0 20px}
-.events-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:20px;align-items:start}
 .events-calendar,.occasion-panel{min-width:0}
 .occasion-panel{background:#f7f9f4;border:1px solid var(--line);border-radius:14px;padding:17px;overflow-wrap:anywhere}
 #occasion-picker{width:100%;font:inherit;background:white;color:#263c35;border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:4px}
@@ -78,12 +76,8 @@
 .calendar-entry-link:hover{text-decoration:underline}
 .calendar-more{display:block;font-size:10px}
 #people-progress{font-weight:600;color:var(--green);margin-bottom:6px}
-#view-grid.events-with-assistant .events-columns{grid-template-columns:minmax(0,1fr)}
-@media(max-width:950px){.events-columns{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.events-toolbar{justify-content:flex-start}.occasion-panel{padding:14px}.calendar-legend{gap:8px;flex-wrap:wrap}.calendar-more{display:none}}
+@media(max-width:600px){.occasion-panel{padding:14px}.calendar-legend{gap:8px;flex-wrap:wrap}.calendar-more{display:none}}
 
-.holiday-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-block:1px solid var(--line);padding:12px 0;margin:0 0 19px;font-size:13px}
-.holiday-banner .secondary{width:auto}.holiday-banner p{margin:3px 0 0}
 #holiday-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin:15px 0}
 .holiday-option{min-width:0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px}
 .holiday-option legend{font-size:13px;font-weight:600;padding:0 4px}
@@ -93,3 +87,96 @@
 .calendar-cell-title.calendar-holiday{background:#f3eedf;color:#65572e}
 #holiday-plan h3{font:24px Georgia,serif;margin:14px 0 7px}
 #holiday-plan p{margin:5px 0}
+
+/* Events landing page */
+#events-panel {
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+main:has(#events-workspace:not([hidden])) .page-header { margin-bottom: 8px; }
+main:has(#events-workspace:not([hidden])) .scope-note {
+  background: transparent;
+  padding: 0;
+  margin-bottom: 16px;
+}
+.events-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, .43fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "controls reminders" "calendar reminders";
+  column-gap: 18px;
+  align-items: start;
+}
+.events-calendar-controls, .events-calendar { background: #fff; border: 1px solid var(--line); }
+.events-calendar-controls {
+  grid-area: controls;
+  padding: 12px 16px 4px;
+  border-radius: 16px 16px 0 0;
+  border-bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.events-calendar-controls :is(.calendar-controls, .calendar-views) { margin: 0; }
+.events-calendar {
+  grid-area: calendar;
+  padding: 0 16px 12px;
+  border-radius: 0 0 16px 16px;
+  border-top: 0;
+}
+.events-calendar .calendar-day { margin-bottom: 0; }
+#upcoming-panel { grid-area: reminders; padding: 16px; min-width: 0; }
+#upcoming-panel .task { padding: 9px 0; }
+#upcoming-panel .reminder-due { margin: 0; color: var(--green); }
+#upcoming-panel .reminder-plan-link {
+  width: auto;
+  height: auto;
+  border: 0;
+  padding: 2px 0;
+  text-align: left;
+  font-size: 11px;
+  text-decoration: underline;
+}
+#reminder-editor { margin-bottom: 8px; }
+#reminder-editor > summary { padding-top: 7px; }
+#occasion-panel { margin-top: 14px; }
+.events-management {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  align-items: start;
+  margin-top: 12px;
+}
+.events-management > details { min-width: 0; }
+.events-management > details[open] {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 14px 12px;
+}
+.events-management > details > summary { padding: 9px 0; font-weight: 600; }
+.events-management .calendar-source { margin: 6px 0 0; }
+.events-management #holiday-summary { margin: 9px 0 0; }
+#birthday-editor { max-width: 640px; }
+@container (min-width: 621px) {
+  #show-all-reminders.extra-reminder { display: none; }
+}
+@container (max-width: 620px) {
+  .events-overview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "controls" "reminders" "calendar";
+    row-gap: 9px;
+  }
+  .events-calendar-controls, .events-calendar {
+    border: 1px solid var(--line);
+    padding: 9px;
+    border-radius: 12px;
+  }
+  #tasks:not(.expanded) .task:nth-child(n+3) { display: none; }
+  .events-management { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

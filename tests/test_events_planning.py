@@ -438,3 +438,14 @@ def test_weekly_sync_surfaces_new_birthdays_without_importing_until_selected(con
     assert set(imported) == {"Alex", "Jo"}
     assert imported["Alex"]["id"] == original["id"]
     assert imported["Alex"]["task_id"] == original["task_id"]
+
+    assert client.put("/api/events/sync", json={**scope, "enabled": False}).status_code == 200
+    paused = client.get(status_url).json()
+    assert paused["paused"] is True
+    assert paused["enabled"] is False
+    assert paused["selected_count"] == 2
+    selection = discover()
+    selected = {person["name"] for person in selection["people"] if person["selected"]}
+    assert selected == {"Alex", "Jo"}
+    assert save(selection, {"Alex", "Jo"}).status_code == 200
+    assert client.get(status_url).json()["paused"] is False

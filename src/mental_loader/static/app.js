@@ -164,7 +164,7 @@ async function refreshOnce() {
   if (conversation !== selectedConversation || $('#workspace').hidden) return;
   const isPrivate = data.visibility === 'private';
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
-  $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat · shared with your household'} — birthdays and new reminders belong to the selected chat. The calendar shows preparations for this chat. Timezone: ${me.timezone}.`;
+  $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat'} · ${me.timezone}`;
   $('#chat-heading').textContent = isPrivate ? 'Private chat' : 'Household chat';
   $('#chat-visibility').textContent = isPrivate ? 'Only chat participants' : 'Shared with your household';
   $('#chat-guidance').textContent = isPrivate && !data.ai_available
@@ -199,30 +199,6 @@ async function refreshOnce() {
   }
   activeRuns = data.active_runs.length > 0;
   $('#run-status').textContent = activeRuns ? 'Working… You can close this page and return later.' : '';
-  const open = tasks.filter(task =>
-    task.status === 'open' && ((!task.birthday_id && !task.holiday_occurrence) || task.conversation_id !== selectedConversation)
-  );
-  $('#task-count').textContent = open.length;
-  $('#tasks').replaceChildren();
-  if (!open.length) $('#tasks').append(textElement('p', 'Nothing to carry here yet.', 'empty'));
-  open.forEach((task) => {
-    const item = textElement('div', '', 'task');
-    const complete = textElement('button', '✓');
-    complete.setAttribute('aria-label', `Complete ${task.title}`);
-    complete.onclick = async () => {
-      complete.disabled = true;
-      try { await api(`/api/tasks/${task.id}/complete`, { method: 'POST' }); await refresh(); }
-      catch (error) { notice(error.message); complete.disabled = false; }
-    };
-    const description = document.createElement('div');
-    description.append(textElement('strong', task.title), textElement('small',
-      new Date(task.due_at).toLocaleString([], { timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short' })));
-    const delivery = task.push_status.length ? `Push: ${task.push_status.join(', ')}`
-      : task.notified_at ? 'Added to chat · no subscribed devices at due time' : 'Reminder scheduled';
-    description.append(textElement('small', delivery));
-    item.append(complete, description);
-    $('#tasks').append(item);
-  });
 }
 
 async function enter() {
@@ -597,6 +573,7 @@ $('#birthday-form').onsubmit = async (event) => {
     calendarMonth = calendarDay.slice(0, 7);
     resetBirthday();
     $('#birthday-editor').open = false;
+    $('#occasion-panel').hidden = false;
     await refresh();
     notice('Birthday saved.');
   } catch (error) { $('#birthday-feedback').textContent = `${error.message} Your draft is still here.`; }
@@ -604,7 +581,7 @@ $('#birthday-form').onsubmit = async (event) => {
 };
 
 const viewCopy = {
-  events: ['Remember. Prepare. Enjoy.', 'Room for the good things.', 'Birthdays, holidays and the steps you choose to prepare.'],
+  events: ['', 'Events', ''],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
   meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
   shopping: ['Ready for the week', 'One less forgotten thing.', 'A shared shopping list is coming next.'],
@@ -624,8 +601,10 @@ function setView(view, focus = false) {
   if (conversation) history.replaceState(null, '', `/?conversation=${encodeURIComponent(conversation)}&view=${view}`);
   const [eyebrow, title, description] = viewCopy[view];
   $('#view-eyebrow').textContent = eyebrow;
+  $('#view-eyebrow').hidden = !eyebrow;
   $('#view-title').textContent = title;
   $('#view-description').textContent = description;
+  $('#view-description').hidden = !description;
   document.querySelectorAll('[data-view]').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === view);
     if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
@@ -635,6 +614,7 @@ function setView(view, focus = false) {
   $('#events-panel').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
+  $('#event-add-birthday').hidden = view !== 'events';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
   $('#upcoming-panel').hidden = view !== 'events';
   $('#assistant-panel').hidden = view !== 'assistant' && !(view === 'events' && assistantOpen);
@@ -667,7 +647,6 @@ $('#assistant-close').onclick = () => {
   setView('events');
   $('#assistant-toggle').focus();
 };
-$('#horizon-slot').append($('#upcoming-panel'));
 bindEvents();
 resetBirthday();
 $('#future-assistant').onclick = () => setView('assistant', true);

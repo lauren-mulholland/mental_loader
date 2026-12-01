@@ -33,6 +33,7 @@ function renderHolidaySummary() {
 
 function focusHoliday(id, reveal = false) {
   focusedHoliday = id;
+  $('#occasion-panel').hidden = false;
   renderSelectedHoliday();
   renderOccasionSteps();
   if (reveal) revealSection($('#occasion-heading'));
@@ -114,6 +115,7 @@ function openHolidayPreferences(holidayId) {
   const groups = settings.catalog.map(holiday => holidayOption(holiday, holidayDraft));
   fields.replaceChildren(...groups);
   $('#holiday-feedback').textContent = '';
+  $('#planning-settings').open = true;
   $('#holiday-preferences').hidden = false;
   $('#open-holiday-preferences').setAttribute('aria-expanded', 'true');
   const index = settings.catalog.findIndex(holiday => holiday.id === holidayId);

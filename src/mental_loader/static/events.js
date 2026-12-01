@@ -10,6 +10,8 @@ let calendarMonth = null;
 let calendarDay = null;
 let focusedBirthday = null;
 let calendarSignature = '';
+let reminderSignature = '';
+let showAllReminders = false;
 let agenda = false;
 let peopleDraft = null;
 const previewRequests = new Map();
@@ -74,11 +76,53 @@ function completeEventTask(button, taskId) {
     .finally(() => { button.disabled = false; });
 }
 
+function renderUpcomingReminders() {
+  const open = eventTasks.filter(task => task.status === 'open');
+  const signature = JSON.stringify([showAllReminders, conversation, me.timezone, open]);
+  if (signature === reminderSignature) return;
+  reminderSignature = signature;
+  $('#task-count').textContent = open.length;
+  const expand = $('#show-all-reminders');
+  expand.hidden = open.length <= 2;
+  expand.classList.toggle('extra-reminder', open.length === 3);
+  expand.textContent = showAllReminders ? 'Show fewer reminders' : 'Show all reminders';
+  expand.setAttribute('aria-expanded', String(showAllReminders));
+  const list = $('#tasks');
+  list.classList.toggle('expanded', showAllReminders);
+  list.replaceChildren();
+  if (!open.length) list.append(element('p', 'No upcoming reminders.', 'empty'));
+  for (const task of showAllReminders ? open : open.slice(0, 3)) {
+    const item = element('div', '', 'task');
+    const complete = actionButton('✓', () => completeEventTask(complete, task.id));
+    complete.setAttribute('aria-label', 'Complete ' + task.title);
+    const description = element('div', '');
+    const due = new Date(task.due_at).toLocaleString([], {
+      timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short',
+    });
+    description.append(element('small', due, 'reminder-due'), element('strong', task.title));
+    if (task.conversation_id !== conversation) {
+      description.append(element('small', 'From another chat'));
+    } else if (task.birthday_id || task.holiday_occurrence) {
+      const link = task.birthday_id
+        ? actionButton('Birthday plan', () => focusBirthday(task.birthday_id, true))
+        : actionButton('Holiday plan', () => focusHoliday(task.holiday_occurrence, true));
+      link.classList.add('reminder-plan-link');
+      description.append(link);
+    }
+    const delivery = task.push_status.length ? 'Push: ' + task.push_status.join(', ')
+      : task.notified_at ? 'Added to chat · no subscribed devices at due time' : 'Reminder scheduled';
+    description.append(element('small', delivery));
+    item.append(complete, description);
+    list.append(item);
+  }
+}
+
 function focusBirthday(id, reveal = false) {
   const card = document.getElementById('birthday-' + id);
   if (!card) return;
   focusedBirthday = id;
   focusedHoliday = null;
+  $('#occasion-panel').hidden = false;
   renderSelectedHoliday();
   $('#occasion-picker').value = id;
   for (const item of $('#birthdays').querySelectorAll('.birthday-card')) {
@@ -169,9 +213,6 @@ function renderCalendar() {
     const dayEvents = entries.filter(item => item.day === day);
     const button = actionButton(String(date.getUTCDate()), () => {
       calendarDay = day;
-      const entry = dayEvents.find(item => item.holiday || item.birthday);
-      if (entry?.holiday) focusHoliday(entry.holiday);
-      else if (entry?.birthday) focusBirthday(entry.birthday);
       renderCalendar();
       grid.querySelector('[aria-pressed="true"]')?.focus();
     }, 'calendar-cell');
@@ -218,6 +259,7 @@ async function openBirthdayPicker() {
   const scope = conversation;
   const button = $('#birthday-sync-toggle');
   button.disabled = true;
+  $('#calendar-sources').open = true;
   $('#birthday-sync-picker').hidden = false;
   revealSection($('#birthday-sync-heading'));
   $('#birthday-selection-error').textContent = 'Reading birthday names and dates…';
@@ -261,13 +303,15 @@ function renderSync(data, privateChat) {
     synced: data.last_success ? 'Last synced ' + new Date(data.last_success).toLocaleString() : 'Synced',
     unavailable: 'Calendar unavailable. Check your Google connection in Settings.',
   };
-  const status = descriptions[data.state] || descriptions.off;
+  const status = data.paused ? 'Weekly sync paused.' : descriptions[data.state] || descriptions.off;
+  $('#calendar-sources-summary').textContent = owner && data.new_count
+    ? 'Manage calendar sources · ' + data.new_count + ' new' : 'Manage calendar sources';
   $('#birthday-sync-status').textContent = status +
     (data.enabled ? ' · ' + (data.selected_count || 0) + ' selected · Weekly resync' : '');
   const toggle = $('#birthday-sync-toggle');
   toggle.hidden = !owner;
   toggle.textContent = data.new_count ? 'Review ' + data.new_count + ' new' :
-    data.enabled ? 'Edit synced people' : 'Choose birthdays';
+    data.enabled ? 'Edit synced people' : data.paused ? 'Resume weekly sync' : 'Choose birthdays';
   toggle.onclick = openBirthdayPicker;
   $('#birthday-sync-now').hidden = !owner || !data.enabled;
   $('#birthday-pause-sync').hidden = !owner || !data.enabled;
@@ -405,6 +449,7 @@ function populatePeopleSelect(select, fallback, existing = []) {
 function openGiftIdeas(personId) {
   const person = $('#gift-idea-form').elements.person;
   if (personId !== undefined) person.value = personId;
+  $('#planning-settings').open = true;
   $('#gift-idea-panel').hidden = false;
   renderSavedIdeas();
   revealSection($('#gift-idea-heading'), person);
@@ -499,6 +544,14 @@ function clearEventState() {
   calendarMonth = calendarDay = focusedBirthday = null;
   clearHolidayState();
   calendarSignature = '';
+  reminderSignature = '';
+  showAllReminders = false;
+  $('#tasks').replaceChildren();
+  $('#task-count').textContent = '0';
+  $('#show-all-reminders').hidden = true;
+  $('#occasion-panel').hidden = true;
+  $('#calendar-sources').open = $('#planning-settings').open = false;
+  $('#calendar-sources-summary').textContent = 'Manage calendar sources';
   $('#occasion-picker').replaceChildren();
   $('#occasion-picker').hidden = true;
   $('#occasion-picker-label').hidden = true;
@@ -515,7 +568,7 @@ function clearEventState() {
   $('#birthday-selection-count').textContent = '';
   $('#assistant-calendar-review').hidden = true;
   $('#birthday-sync-status').textContent = '';
-  $('#birthday-sync-toggle').hidden = $('#birthday-sync-now').hidden = true;
+  $('#birthday-sync-toggle').hidden = $('#birthday-sync-now').hidden = $('#birthday-pause-sync').hidden = true;
   populatePeopleSelect($('#birthday-form').elements.person, 'New person');
   $('#assistant-receipt').replaceChildren();
   renderAssistantPreviews([]);
@@ -554,12 +607,29 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
   populatePeopleSelect($('#birthday-form').elements.person, 'New person', board?.people);
   renderSavedIdeas();
   renderCalendar();
+  renderUpcomingReminders();
   renderAssistantPreviews(previews);
   renderSync(sync, privateChat);
 }
 
 function bindEvents() {
   bindHolidays();
+  $('#event-add-birthday').onclick = () => {
+    if (birthdayDraft && !birthdayDraft.newRecord) resetBirthday();
+    $('#birthday-editor').open = true;
+    revealSection($('#birthday-editor summary'));
+  };
+  $('#show-all-reminders').onclick = () => {
+    showAllReminders = !showAllReminders;
+    renderUpcomingReminders();
+  };
+  $('#browse-birthday-plans').onclick = () => {
+    if (focusedBirthday) focusBirthday(focusedBirthday, true);
+    else {
+      $('#occasion-panel').hidden = false;
+      revealSection($('#occasion-heading'));
+    }
+  };
   $('#calendar-prev').onclick = () => shiftCalendar(-1);
   $('#calendar-next').onclick = () => shiftCalendar(1);
   $('#calendar-view').onclick = () => { agenda = true; renderCalendar(); };
