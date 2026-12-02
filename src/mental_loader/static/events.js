@@ -3,6 +3,7 @@ const eventActions = {
   gift: 'Gift', call: 'Call or message', card: 'Birthday card', meal: 'Plan a meal',
   flowers: 'Flowers', experience: 'An experience', delivery: 'Post or deliver', cake: 'Cake or treats',
 };
+const calendarMarkers = {appointment: '+', holiday: '◆', birthday: '●', reminder: '▪'};
 let eventBoard = null;
 let eventTasks = [];
 let eventBirthdays = [];
@@ -90,7 +91,6 @@ function renderUpcomingReminders() {
   const signature = JSON.stringify([showAllReminders, conversation, today, me.timezone, open, rechecks]);
   if (signature === reminderSignature) return;
   reminderSignature = signature;
-  $('#task-count').textContent = open.length;
   const expand = $('#show-all-reminders');
   expand.hidden = open.length <= 2;
   expand.classList.toggle('extra-reminder', open.length === 3);
@@ -247,10 +247,11 @@ function renderCalendar() {
     button.setAttribute('aria-label', dateLabel(day, {month: 'long', day: 'numeric'}) +
       (dayEvents.length ? ', ' + dayEvents.map(item => item.title).join(', ') : ''));
     if (dayEvents.length) {
-      const symbol = dayEvents.some(item => item.appointment) ? '+' :
-        dayEvents.some(item => item.holiday && !item.task) ? '◆' :
-        dayEvents.some(item => !item.task) ? '●' : '▪';
-      const marker = element('span', symbol, 'calendar-mark');
+      const kind = dayEvents.some(item => item.appointment) ? 'appointment' :
+        dayEvents.some(item => item.holiday && !item.task) ? 'holiday' :
+        dayEvents.some(item => !item.task) ? 'birthday' : 'reminder';
+      const marker = element('span', calendarMarkers[kind], 'calendar-mark');
+      marker.dataset.kind = kind;
       marker.setAttribute('aria-hidden', 'true');
       button.append(marker);
       for (const item of dayEvents.slice(0, 2)) {
@@ -582,7 +583,6 @@ function clearEventState() {
   reminderSignature = '';
   showAllReminders = false;
   $('#tasks').replaceChildren();
-  $('#task-count').textContent = '0';
   $('#show-all-reminders').hidden = true;
   $('#occasion-panel').hidden = true;
   $('#calendar-sources').open = $('#planning-settings').open = false;
@@ -649,6 +649,12 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
 
 function bindEvents() {
   bindHolidays();
+  $('#add-event-reminder').onclick = () => {
+    $('#reminder-feedback').textContent = '';
+    $('#reminder-editor').showModal();
+    $('#reminder-form').elements.title.focus();
+  };
+  $('#close-event-reminder').onclick = () => $('#reminder-editor').close();
   $('#birthday-editor').ontoggle = event => {
     const editor = event.currentTarget;
     editor.hidden = !editor.open;

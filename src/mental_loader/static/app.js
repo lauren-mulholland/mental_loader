@@ -57,6 +57,7 @@ function signedOut() {
   me = null;
   $('#new-private-chat').disabled = true;
   reminderRequest = null;
+  $('#reminder-editor').close();
   $('#reminder-form').reset();
   $('#reminder-feedback').textContent = '';
   setView('events');
@@ -684,8 +685,9 @@ $('#reminder-form').onsubmit = async (event) => {
   try {
     await api('/api/reminders', {method: 'POST', body: JSON.stringify(attempt.body)});
     if (reminderRequest === attempt) { reminderRequest = null; form.reset(); }
-    $('#reminder-feedback').textContent = 'Reminder saved.';
-    await refresh();
+    $('#reminder-editor').close();
+    notice('Reminder saved.');
+    await refresh().catch(error => notice(error.message));
   } catch (error) { $('#reminder-feedback').textContent = `${error.message} Your draft is still here.`; }
   finally { button.disabled = false; }
 };

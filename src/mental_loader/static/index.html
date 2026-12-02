@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#245c50">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#245c50" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171e1b" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Mental Loader</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
@@ -226,20 +228,27 @@
             <div class="events-overview">
               <div class="events-calendar-controls">
                 <div class="calendar-controls">
-                  <button type="button" id="calendar-prev" class="quiet" aria-label="Previous month">←</button>
-                  <h3 id="calendar-month"></h3>
-                  <button type="button" id="calendar-next" class="quiet" aria-label="Next month">→</button>
+                  <h3 id="calendar-month" aria-live="polite"></h3>
+                  <button type="button" id="calendar-prev" class="quiet" aria-label="Previous month">‹</button>
+                  <button type="button" id="calendar-next" class="quiet" aria-label="Next month">›</button>
                   <button type="button" id="calendar-today" class="quiet">Today</button>
                 </div>
                 <div class="calendar-views" role="group" aria-label="Events display">
-                  <button type="button" id="calendar-month-view" class="quiet" aria-pressed="true">Calendar</button>
+                  <button type="button" id="calendar-month-view" class="quiet" aria-pressed="true">Month</button>
                   <button type="button" id="calendar-view" class="quiet" aria-pressed="false">Agenda</button>
                 </div>
               </div>
               <div class="event-side">
               <section id="upcoming-panel" class="task-panel" aria-labelledby="upcoming-heading">
-                <div class="panel-heading"><h2 id="upcoming-heading">Upcoming reminders</h2><span id="task-count" class="count">0</span></div>
-                <details id="reminder-editor"><summary>Add a reminder</summary>
+                <div class="panel-heading">
+                  <h2 id="upcoming-heading">Upcoming reminders</h2>
+                  <button type="button" id="add-event-reminder" class="quiet" aria-haspopup="dialog">+ Add reminder</button>
+                </div>
+                <dialog id="reminder-editor" aria-labelledby="reminder-editor-title">
+                  <div class="panel-heading">
+                    <h2 id="reminder-editor-title">Add reminder</h2>
+                    <button type="button" id="close-event-reminder" class="quiet" aria-label="Close reminder form">×</button>
+                  </div>
                   <form id="reminder-form" class="record-form">
                     <label>What needs doing?<input name="title" required maxlength="240"></label>
                     <label>When<input name="due_at" type="datetime-local" required></label>
@@ -247,7 +256,7 @@
                     <button type="submit">Save reminder</button>
                     <p id="reminder-feedback" role="status" class="fine"></p>
                   </form>
-                </details>
+                </dialog>
                 <div id="tasks"></div>
                 <button id="show-all-reminders" type="button" class="quiet" aria-controls="tasks" aria-expanded="false" hidden>Show all reminders</button>
               </section>

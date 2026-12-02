@@ -64,6 +64,13 @@ its manual entry point for this read-only increment. The live mobile
 navigation still takes more room than the compact mockup because it includes
 category navigation and conversation switching.
 
+The app follows the system colour scheme and uses the light and dark palettes
+from the approved mockups. Their Desktop preview still reflows when the
+available width is narrow. Compare the app and mockup at the same width and
+colour scheme. Events uses the mockup's month controls, calendar and reminder
+styling, and **Add reminder** dialog. It retains the actual household or private
+chat label, the shared app navigation, and the **Add birthday** entry point.
+
 ### Family profile and Care
 
 See [Family Care](family-care.md) for the approved mockup and implementation scope.
