@@ -1,18 +1,46 @@
 # Development handoff
 
-## Accepted MCP direction — implement after design review
+## Latest local implementation — 3 December 2026
 
-On 27 November 2026 (Pacific/Honolulu), the user chose an application-owned MCP server consumed by our Hermes agent. When implementation resumes after the main chat's design review, use this approach for agent-facing application actions, including person/gift settings and bulk edits. Direct UI actions and MCP tools must invoke the same scoped application operations. This is a documented future implementation decision; it does not resume code changes or replace the current working native plugin/cron today. Read [MCP application interface](mcp-application-interface.md) before implementing the agent/application connection.
+Local commit `393b442` implements Planner with Calendar, Tasks, and Reminders. Events holds
+birthday, holiday, and calendar settings. Care shows private tasks in context, and Planner
+brings them together for the signed-in owner. Migration 013 adds Planner records while
+preserving the schedules and permissions of existing reminders. The change passed 123
+application tests and desktop and mobile Chrome checks with temporary households.
+See the [Planner design and review](planner-design.md) for the mockups and implementation details.
 
-Updated 27 November 2026 (Pacific/Honolulu); earlier evidence dated Australia/Sydney. Read this first when continuing in a fresh conversation, then consult [implementation plan](implementation-plan.md), [architecture](architecture.md), [design decisions](design-decisions.md) and [local setup](local-setup.md). The latest local implementation below takes precedence over the original brief, older delivery orders and historical evidence. Inspect the working tree and running services before changing anything.
+## Production Calendar verification
 
-## Latest local implementation — 27 November 2026
+Railway reported successful Web and Hermes deployments for commit `a868a86` on 27 November
+2026 (Pacific/Honolulu). The production Web OAuth client initiated read-only Google Calendar
+consent using its registered callback. The 30 November 2026 resync (Australia/Sydney) reported
+zero selected and zero imported birthdays. The public health endpoint returned HTTP 200 on
+3 December 2026 (Australia/Sydney). A nonempty production import still needs verification.
+See [Production Google Calendar](deployment.md#production-google-calendar) for setup and checks.
 
-The UI/boundary brief below has now been implemented as a first Events slice in this checkout. See [UI and application boundary](ui-and-application-boundary.md) for the design, operation contract, preference/correction ownership and proposal acceptance contract. Events is the default category with direct birthday/reminder editing; Assistant and Settings have dedicated screens. Meals/Shopping/Stock are explicit planned screens. `application.HouseholdOperations` now owns shared birthday/task/reminder operations and transactions; browser and tool adapters call it. Native plugin completion uses the same domain transition. No database migration, preference mirror, new scheduler, runtime upgrade, paid model call, commit, push or deployment was performed for this slice. Existing local services were left running; isolated browser fixtures use temporary databases. Verification: 98 application tests pass on SQLite, lint and whitespace checks pass, and isolated desktop/phone browser checks pass for birthday/reminder editing and retry, category navigation, chat drafts, adaptive polling, private-chat sharing/revocation and account recovery. Provider/session assertions use mocks; no live model call or real-device notification check was run. Screenshots contain synthetic data in `.local/screenshots/categories/`. Restart local development services to load the new backend and native tool registration; hosted source remains unchanged.
+## Application MCP
 
-## Next thread: UI design and Hermes/application boundary
+The app serves scoped MCP tools for Hermes. Browser and tool adapters share application
+operations for people, gifts, and reviewed bulk changes. The separate Care MCP endpoint
+uses account-scoped credentials. The native cron job triggers deterministic reminder
+delivery. See [MCP application interface](mcp-application-interface.md) for the original
+decision and the Care tool contract.
 
-The user confirmed that the hosted personal sign-in works. Their next request is to design the UI and implement a logical boundary between Hermes and custom code. The following is the original starting brief; the latest local implementation above supersedes its unimplemented status. Do not resume the old deployment-first, onboarding-first or birthday-expansion order automatically.
+## Historical local implementation — 27 November 2026
+
+The first Events slice added direct birthday and reminder editing alongside dedicated
+Assistant and Settings screens. Browser and tool adapters used the same
+`application.HouseholdOperations` methods for birthday, task, and reminder operations.
+The slice passed 98 SQLite tests and browser checks for editing and retry, navigation,
+chat drafts, adaptive polling, private-chat sharing and revocation, and account recovery.
+Provider checks used mocks and browser fixtures used temporary databases.
+See the [UI and application boundary](ui-and-application-boundary.md) for the original
+design and operation contract.
+
+## Original brief — UI design and Hermes/application boundary
+
+After confirming hosted personal sign-in, the user requested a UI design and a clear
+boundary between Hermes and application code. The brief below records the starting point.
 
 ### Product direction to preserve
 

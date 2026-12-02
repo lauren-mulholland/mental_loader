@@ -5,7 +5,7 @@ model usage and tax. The user explicitly accepts service shutdown at a US$10 har
 **Do not push Git changes without permission.** The user will publish the changes; Railway
 can then build both app services from GitHub main.
 
-## Current deployment status — 26 November 2026
+## Production deployment record
 
 Production Web is https://web-production-3bf4f1ba.up.railway.app. Both app services build
 GitHub main. At the user's request this was initialized fresh, with no existing app/native
@@ -13,8 +13,8 @@ state transferred. Shared readiness flags are now true; do not re-import the ini
 file over live settings. Owner sign-in/recovery credentials are private in
 `.local/railway-owner.json` (also Web `/data/owner.json`).
 
-The workspace currently reports Trial. CLI verification found **no hard cap**; attempting
-the requested US$8 alert / US$10 cap returned "Usage limits require an active subscription."
+At the 26 November 2026 Railway CLI check, the workspace was on Trial with **no hard cap**.
+Setting the requested US$8 alert and US$10 cap returned "Usage limits require an active subscription."
 The user must activate Hobby on the actual hosting workspace (or identify the subscribed
 workspace), then set and verify the cap. No subscription change was made by the assistant.
 The remaining numbered instructions describe an initial deployment or state-transfer route;
@@ -238,14 +238,11 @@ a new budget before raising the US$10 hard limit.
 
 The explicit PaaS route serves only the configured household's shared chats. Private-chat AI
 needs separately provisioned scoped runtimes; it never falls back to this household service.
-Accounts, privacy rules, migrations and encrypted backups remain unchanged. No Docker socket
-is mounted into the public app. This is not a verified multi-household hosting platform.
+Web applies the app’s ordered database migrations on startup. The public app runs without a
+Docker socket and serves the configured household.
 
-Google web OAuth is optional. Later, transfer its client file privately to the Web volume,
-set `GOOGLE_WEB_CLIENT_PATH` to that file and register the exact HTTPS callback
-`/api/integrations/google/callback` with Google. Read-only connection code exists; live hosted
-consent, automatic sync and selected-event birthday import are not established by deployment.
-AnyList remains deferred.
+See [Production Google Calendar](#production-google-calendar) for the separate Calendar
+connection. AnyList remains deferred.
 
 Preserve the app encryption key separately from encrypted backups. Use the existing operator
 backup/restore tools with stopped native writers and a fresh test destination to verify
@@ -253,6 +250,61 @@ recovery. Setting a cap is not a backup policy. No live Railway backup/restore d
 phone test has been performed by preparing these files. To roll back to the laptop, first
 set both hosted readiness flags false and deploy/stop the services, then reconcile any hosted
 writes before starting the local scheduler. Keep the original snapshot.
+
+## Production Google Calendar
+
+On 27 November 2026 (Pacific/Honolulu), Railway reported successful Web and Hermes
+deployments for commit `a868a86`. The production health check and owner sign-in passed.
+The production OAuth flow used a separate Web client installed on the persistent Web
+volume at `/data/google-web-client.json` with mode `0600`. The Web service used
+`GOOGLE_WEB_CLIENT_PATH` to load that file and initiated consent with the production
+callback and read-only Calendar events scope. Earlier laptop testing used a Desktop client.
+
+On 30 November 2026 (Australia/Sydney), production showed a connected owner and a successful
+resync with zero selected and zero imported birthdays. This is the latest recorded sync result.
+On 3 December 2026 (Australia/Sydney), the public `/healthz` endpoint returned HTTP 200.
+A production import with a nonempty selection still needs verification.
+
+### Configure once, then reuse
+
+1. Open [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients?project=mental-loader-513621)
+   in your personal Google Cloud project. Use a **Web application** client for the
+   server-side flow. You can reuse a Web client if you have its JSON and register the
+   production callback.
+2. Register the following **Authorized redirect URI**. If the public domain changes,
+   register the new callback before reconnecting.
+   [Google’s Web OAuth setup guide](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+   ```text
+   https://web-production-3bf4f1ba.up.railway.app/api/integrations/google/callback
+   ```
+
+3. Transfer the Web client JSON over Railway SSH to the persistent Web volume at
+   `/data/google-web-client.json` with mode `0600`. Keep the local copy private and out
+   of Git. Set `GOOGLE_WEB_CLIENT_PATH=/data/google-web-client.json` on the Web service,
+   apply the change, and verify Web is healthy. Preserve the app encryption key.
+4. In the [production app](https://web-production-3bf4f1ba.up.railway.app/), sign in as
+   owner and open **Settings → Connect Google Calendar**. Grant read-only access with
+   your personal Google account. Add that account as a test user if the Google app
+   is in Testing mode. Keep the Web client, callback, and persistent file across
+   releases. Reconnect in Settings if access expires or is revoked.
+
+### Verify selective import
+
+1. Open **Events** in the shared chat where you want birthdays to appear. On versions with
+   Planner, open **Manage calendar sources**. Choose **Choose birthdays** or **Edit synced
+   people**, depending on whether sync is already active. Keep any existing selections and
+   choose one birthday you intend to track. If there is another unselected birthday, leave
+   it unchecked so you can verify that it stays out of the import.
+2. Click **Save selection and resync**. Verify the selected birthday appears in **Planner →
+   Calendar** on versions with Planner, or in the **Events** calendar on earlier versions.
+   Check the permitted birthday preparation steps in the birthday plan and, on versions with
+   Planner, the **Reminders** tab. Use **Resync now** to check for duplicates. Record counts
+   and outcomes without people’s names, dates of birth, or credentials.
+3. The weekly refresh follows the saved selection. Newly discovered birthdays start unchecked.
+   Review prompts appear in Events and Assistant. Birthday sync reads events that Google
+   identifies as birthdays on the primary calendar. Appointment sync uses a separately
+   selected read-only calendar.
 
 ## Cost evidence and local checks
 
