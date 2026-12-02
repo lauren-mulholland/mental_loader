@@ -266,7 +266,7 @@ def test_real_google_library_generates_pkce_and_fixed_readonly_scope(secured, tm
 
     query = parse_qs(urlparse(result.json()["authorization_url"]).query)
     assert query["code_challenge_method"] == ["S256"]
-    assert query["scope"] == integrations.SCOPES
+    assert set(query["scope"][0].split()) == set(integrations.SCOPES)
     assert query["redirect_uri"] == ["http://localhost:8000/api/integrations/google/callback"]
     with app.state.sessions() as db:
         assert query["state"][0] not in db.scalar(select(OAuthAttempt)).encrypted_verifier
@@ -425,3 +425,157 @@ def test_account_switch_and_session_expiry_stop_old_device_notifications(secured
     sign_in(client, b_code)
     with app.state.sessions() as db:
         assert list(db.scalars(select(PushSubscription))) == []
+
+
+def test_appointment_calendar_and_follow_ups_stay_with_the_connected_account(secured, monkeypatch):
+    app, client, households, settings = secured
+    household_id, tool_code = households[0]
+    user_id, owner_code = account(app, household_id)
+    member_id, member_code = account(app, household_id, "Another member", "member")
+    credentials = {
+        "token": "appointment-fixture",
+        "refresh_token": "synthetic-refresh",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "client_id": "synthetic-client",
+        "client_secret": "synthetic-secret",
+        "expiry": "2099-01-01T00:00:00Z",
+        "scopes": [integrations.EVENT_SCOPE],
+    }
+    integrations.save_connection(app.state.sessions, settings, household_id, user_id, credentials)
+    calls = []
+    clock = now()
+    vet_day = (clock - timedelta(days=3)).date().isoformat()
+    booking_day = (clock + timedelta(days=10)).date().isoformat()
+    booking_end = (clock + timedelta(days=11)).date().isoformat()
+
+    class Resource:
+        def __init__(self, kind):
+            self.kind = kind
+
+        def list(self, **params):
+            calls.append((self.kind, params))
+            if self.kind == "calendars":
+                payload = {
+                    "items": [
+                        {"id": "primary", "summary": "Personal"},
+                        {"id": "appointments", "summary": "Family appointments"},
+                    ]
+                }
+            else:
+                assert params["calendarId"] == "appointments"
+                if "pageToken" not in params:
+                    payload = {
+                        "items": [
+                            {
+                                "id": "vet",
+                                "summary": "Pepper vet dental cleaning",
+                                "start": {"date": vet_day},
+                                "end": {"date": vet_day},
+                                "description": "Private email and medical details",
+                            },
+                            {"id": "cancelled", "status": "cancelled"},
+                        ],
+                        "nextPageToken": "next",
+                    }
+                else:
+                    payload = {
+                        "items": [
+                            {
+                                "id": "dentist",
+                                "summary": "Alex’s dental check-up",
+                                "start": {"date": booking_day},
+                                "end": {"date": booking_end},
+                            }
+                        ]
+                    }
+            return SimpleNamespace(execute=lambda: payload)
+
+    class Service:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def events(self):
+            return Resource("events")
+
+        def calendarList(self):
+            return Resource("calendars")
+
+    monkeypatch.setattr("googleapiclient.discovery.build", lambda *args, **kwargs: Service())
+    sign_in(client, owner_code)
+    assert client.get("/api/appointments/calendars").status_code == 409
+    credentials["scopes"] = integrations.SCOPES
+    integrations.save_connection(app.state.sessions, settings, household_id, user_id, credentials)
+    assert client.get("/api/appointments/calendars").status_code == 200
+    chat_id = client.post("/api/conversations").json()["id"]
+    remind_at = (clock + timedelta(days=1)).isoformat()
+    booking = client.post(
+        "/api/reminders",
+        json={
+            "title": "Book Alex's dental check-up",
+            "due_at": remind_at,
+            "request_id": "0d6d1327-94ca-4864-aa35-acfb0f97630f",
+            "conversation_id": chat_id,
+        },
+    ).json()
+    selection = {"calendar_id": "appointments"}
+    assert (
+        client.put("/api/appointments/calendar", json={"calendar_id": "missing"}).status_code == 422
+    )
+    sync = client.put("/api/appointments/calendar", json=selection)
+    assert sync.status_code == 200
+    result = sync.json()
+    assert result["calendar"]["name"] == "Family appointments"
+    assert [item["id"] for item in result["events"]] == ["vet", "dentist"]
+    assert "Private email" not in sync.text
+    assert [params.get("pageToken") for kind, params in calls if kind == "events"] == [None, "next"]
+    assert client.post("/api/appointments/refresh").json() == result
+    assert len([kind for kind, _ in calls if kind == "events"]) == 2
+    suggestions = {item["kind"]: item for item in result["suggestions"]}
+    confirm = "/api/appointments/suggestions/" + suggestions["booking"]["id"]
+    recheck = "/api/appointments/suggestions/" + suggestions["recheck"]["id"]
+
+    sign_in(client, member_code)
+    assert client.get("/api/appointments").json()["events"] == []
+    assert client.post(confirm, json={"action": "confirm"}).status_code == 404
+
+    sign_in(client, owner_code)
+    assert client.post(confirm, json={"action": "confirm"}).status_code == 200
+    booking_task = next(
+        item for item in client.get("/api/tasks").json() if item["id"] == booking["task_id"]
+    )
+    assert booking_task["status"] == "done"
+    due = (clock + timedelta(days=5)).date().isoformat()
+    action = {"action": "remind", "reminder_day": due, "recheck_month": due[:7]}
+    saved = client.post(recheck, json=action)
+    assert saved.status_code == 200
+    assert client.post(recheck, json=action).json() == saved.json()
+    task_id = saved.json()["task_id"]
+    task = next(item for item in client.get("/api/tasks").json() if item["id"] == task_id)
+    private_chat = task["conversation_id"]
+    assert task["personal"]
+    assert private_chat not in {item["id"] for item in client.get("/api/conversations").json()}
+    share = client.post(
+        f"/api/conversations/{private_chat}/participants", json={"user_id": member_id}
+    )
+    assert share.status_code == 403
+    assert client.get("/api/appointments").json()["reminder_details"] == {task_id: due[:7]}
+    assert client.get("/api/appointments").json()["suggestions"] == []
+
+    sign_in(client, member_code)
+    assert task_id not in {item["id"] for item in client.get("/api/tasks").json()}
+    assert client.get(f"/api/conversations/{private_chat}/messages").status_code == 404
+    assert client.post(f"/api/tasks/{task_id}/complete").status_code == 404
+    tick = client.post(
+        "/api/tool/dispatch-reminders", headers={"Authorization": f"Bearer {tool_code}"}
+    )
+    assert tick.status_code == 200
+
+    sign_in(client, owner_code)
+    assert client.delete("/api/integrations/google").status_code == 200
+    disconnected = client.get("/api/appointments").json()
+    assert disconnected["events"] == []
+    assert disconnected["reminder_details"] == {task_id: due[:7]}
+    assert any(item["id"] == task_id for item in client.get("/api/tasks").json())

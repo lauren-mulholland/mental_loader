@@ -54,6 +54,12 @@ function calendarEntries() {
     source: row.calendar_id ? 'Google Calendar' : 'Added manually',
   }));
   const holidays = holidayEntries();
+  const appointments = upcomingAppointments().map(appointment => ({
+    day: appointment.day,
+    title: appointment.title,
+    appointment,
+    source: appointmentTime(appointment) + ' · Google Calendar · Only me',
+  }));
   const tasks = eventTasks.filter(task =>
     task.status === 'open' && task.conversation_id === conversation
   ).map(task => ({
@@ -65,7 +71,8 @@ function calendarEntries() {
     source: task.holiday_occurrence ? 'From your holiday plan' :
       task.birthday_id ? 'From your birthday plan' : 'Reminder',
   }));
-  return [...birthdays, ...holidays, ...tasks].sort((a, b) => a.day.localeCompare(b.day));
+  return [...birthdays, ...holidays, ...appointments, ...tasks]
+    .sort((a, b) => a.day.localeCompare(b.day));
 }
 
 function completeEventTask(button, taskId) {
@@ -78,7 +85,9 @@ function completeEventTask(button, taskId) {
 
 function renderUpcomingReminders() {
   const open = eventTasks.filter(task => task.status === 'open');
-  const signature = JSON.stringify([showAllReminders, conversation, me.timezone, open]);
+  const rechecks = appointmentState?.reminder_details || {};
+  const today = inHouseholdDay();
+  const signature = JSON.stringify([showAllReminders, conversation, today, me.timezone, open, rechecks]);
   if (signature === reminderSignature) return;
   reminderSignature = signature;
   $('#task-count').textContent = open.length;
@@ -93,14 +102,25 @@ function renderUpcomingReminders() {
   if (!open.length) list.append(element('p', 'No upcoming reminders.', 'empty'));
   for (const task of showAllReminders ? open : open.slice(0, 3)) {
     const item = element('div', '', 'task');
-    const complete = actionButton('✓', () => completeEventTask(complete, task.id));
+    const complete = actionButton('', () => completeEventTask(complete, task.id), 'reminder-check');
     complete.setAttribute('aria-label', 'Complete ' + task.title);
     const description = element('div', '');
-    const due = new Date(task.due_at).toLocaleString([], {
-      timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short',
+    const date = new Date(task.due_at);
+    const taskDay = inHouseholdDay(date);
+    const when = date.toLocaleTimeString([], {
+      timeZone: me.timezone, hour: 'numeric', minute: '2-digit',
     });
+    const due = (taskDay === today ? 'Today' : dateLabel(taskDay, {
+      weekday: 'short', day: 'numeric', month: 'short',
+    })) + ' · ' + when;
     description.append(element('small', due, 'reminder-due'), element('strong', task.title));
-    if (task.conversation_id !== conversation) {
+    if (task.personal) {
+      const recheck = rechecks[task.id];
+      const details = recheck ? 'Recheck in ' + dateLabel(recheck + '-01', {
+        month: 'long', year: 'numeric',
+      }) + ' · Only me' : 'Only me';
+      description.append(element('small', details));
+    } else if (task.conversation_id !== conversation) {
       description.append(element('small', 'From another chat'));
     } else if (task.birthday_id || task.holiday_occurrence) {
       const link = task.birthday_id
@@ -109,9 +129,6 @@ function renderUpcomingReminders() {
       link.classList.add('reminder-plan-link');
       description.append(link);
     }
-    const delivery = task.push_status.length ? 'Push: ' + task.push_status.join(', ')
-      : task.notified_at ? 'Added to chat · no subscribed devices at due time' : 'Reminder scheduled';
-    description.append(element('small', delivery));
     item.append(complete, description);
     list.append(item);
   }
@@ -134,7 +151,9 @@ function focusBirthday(id, reveal = false) {
 
 function showCalendarEntries(list, entries, showSource = true) {
   list.replaceChildren();
-  if (!entries.length) list.append(element('p', 'Nothing planned here.', 'fine'));
+  if (!entries.length) {
+    list.append(element('p', showSource ? 'No events on this date.' : 'No open steps.', 'fine'));
+  }
   for (const item of entries) {
     const row = element('div', '', 'calendar-entry');
     if (item.task) {
@@ -143,7 +162,9 @@ function showCalendarEntries(list, entries, showSource = true) {
       row.append(done);
     }
     const text = element('div', '', 'calendar-entry-copy');
-    if (item.holiday && showSource) {
+    if (item.appointment) {
+      text.append(actionButton(item.title, () => openAppointment(item.appointment), 'calendar-entry-link'));
+    } else if (item.holiday && showSource) {
       text.append(actionButton(item.title, () => focusHoliday(item.holiday, true), 'calendar-entry-link'));
     } else if (item.birthday && showSource) {
       text.append(actionButton(item.title, () => focusBirthday(item.birthday, true), 'calendar-entry-link'));
@@ -180,7 +201,7 @@ function renderCalendar() {
   const grid = $('#calendar-grid');
   const selected = $('#calendar-day');
   const entries = calendarEntries();
-  const signature = JSON.stringify([calendarMonth, activeDay, agenda, entries]);
+  const signature = JSON.stringify([calendarMonth, activeDay, today, agenda, entries]);
   if (signature === calendarSignature) return;
   calendarSignature = signature;
   $('#calendar-month').textContent = dateLabel(firstDay, {month: 'long', year: 'numeric'});
@@ -211,17 +232,20 @@ function renderCalendar() {
     date.setUTCDate(index - start + 1);
     const day = date.toISOString().slice(0, 10);
     const dayEvents = entries.filter(item => item.day === day);
-    const button = actionButton(String(date.getUTCDate()), () => {
+    const button = actionButton('', () => {
       calendarDay = day;
       renderCalendar();
       grid.querySelector('[aria-pressed="true"]')?.focus();
     }, 'calendar-cell');
+    button.append(element('span', String(date.getUTCDate()), 'calendar-date-number'));
     button.classList.toggle('other-month', !day.startsWith(calendarMonth));
+    if (day === today) button.setAttribute('aria-current', 'date');
     button.setAttribute('aria-pressed', String(day === activeDay));
     button.setAttribute('aria-label', dateLabel(day, {month: 'long', day: 'numeric'}) +
       (dayEvents.length ? ', ' + dayEvents.map(item => item.title).join(', ') : ''));
     if (dayEvents.length) {
-      const symbol = dayEvents.some(item => item.holiday && !item.task) ? '◆' :
+      const symbol = dayEvents.some(item => item.appointment) ? '+' :
+        dayEvents.some(item => item.holiday && !item.task) ? '◆' :
         dayEvents.some(item => !item.task) ? '●' : '▪';
       const marker = element('span', symbol, 'calendar-mark');
       marker.setAttribute('aria-hidden', 'true');
@@ -230,6 +254,7 @@ function renderCalendar() {
         const line = element('span', item.title, 'calendar-cell-title');
         line.classList.toggle('calendar-occasion', !item.task);
         line.classList.toggle('calendar-holiday', Boolean(item.holiday) && !item.task);
+        line.classList.toggle('calendar-appointment', Boolean(item.appointment));
         button.append(line);
       }
       if (dayEvents.length > 2) button.append(element('small', '+' + (dayEvents.length - 2), 'calendar-more'));
@@ -246,6 +271,13 @@ function shiftCalendar(months) {
   calendarMonth = month.toISOString().slice(0, 7);
   calendarDay = null;
   renderCalendar();
+}
+
+function openBirthdayEditor() {
+  const editor = $('#birthday-editor');
+  editor.hidden = false;
+  editor.open = true;
+  revealSection($('#birthday-editor summary'));
 }
 
 let birthdayReview = null;
@@ -614,10 +646,13 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
 
 function bindEvents() {
   bindHolidays();
+  $('#birthday-editor').ontoggle = event => {
+    const editor = event.currentTarget;
+    editor.hidden = !editor.open;
+  };
   $('#event-add-birthday').onclick = () => {
     if (birthdayDraft && !birthdayDraft.newRecord) resetBirthday();
-    $('#birthday-editor').open = true;
-    revealSection($('#birthday-editor summary'));
+    openBirthdayEditor();
   };
   $('#show-all-reminders').onclick = () => {
     showAllReminders = !showAllReminders;

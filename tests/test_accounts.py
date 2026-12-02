@@ -112,6 +112,7 @@ def test_phase1_upgrade_preserves_credentials_sessions_and_history(database_url)
             "007",
             "008",
             "009",
+            "010",
         ]
     engine.dispose()
 
@@ -383,4 +384,4 @@ def test_concurrent_migration_starts_are_serialized(database_url):
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(lambda _: start(), range(3)))
-    assert results == [["001", "002", "003", "004", "005", "006", "007", "008", "009"]] * 3
+    assert results == [[f"{index:03d}" for index in range(1, 11)]] * 3

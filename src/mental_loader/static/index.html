@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/holidays.js"></script>
   <script defer src="/static/events.js"></script>
+  <script defer src="/static/appointments.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -98,6 +99,7 @@
                   <button type="button" id="calendar-view" class="quiet" aria-pressed="false">Agenda</button>
                 </div>
               </div>
+              <div class="event-side">
               <section id="upcoming-panel" class="task-panel" aria-labelledby="upcoming-heading">
                 <div class="panel-heading"><h2 id="upcoming-heading">Upcoming reminders</h2><span id="task-count" class="count">0</span></div>
                 <details id="reminder-editor"><summary>Add a reminder</summary>
@@ -112,9 +114,20 @@
                 <div id="tasks"></div>
                 <button id="show-all-reminders" type="button" class="quiet" aria-controls="tasks" aria-expanded="false" hidden>Show all reminders</button>
               </section>
+              <section id="appointment-follow-ups" class="task-panel" aria-labelledby="follow-ups-heading" hidden>
+                <div class="panel-heading">
+                  <h2 id="follow-ups-heading" tabindex="-1">Suggested follow-ups</h2>
+                  <span id="follow-ups-count" class="count"></span>
+                </div>
+                <p class="fine">Only you can see these.</p>
+                <ul id="follow-ups-list"></ul>
+                <button id="follow-ups-more" type="button" class="quiet" aria-controls="follow-ups-list"
+                  aria-expanded="false" hidden>Review all</button>
+              </section>
+              </div>
               <section class="events-calendar" aria-label="Calendar and agenda">
-                <p class="calendar-legend fine"><span>● Birthday</span><span>◆ Holiday</span><span>▪ Preparation or reminder</span></p>
-                <div id="calendar-grid" aria-label="Birthdays and preparation by date"></div>
+                <p class="calendar-legend fine"><span id="appointments-legend" hidden>+ Appointment (only you)</span><span>● Birthday</span><span>◆ Holiday</span><span>▪ Preparation or reminder</span></p>
+                <div id="calendar-grid" aria-label="Events by date"></div>
                 <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
               </section>
             </div>
@@ -129,6 +142,22 @@
             <div class="events-management">
               <details id="calendar-sources">
                 <summary id="calendar-sources-summary">Manage calendar sources</summary>
+                <section id="appointment-source" class="appointment-source" aria-labelledby="appointment-source-heading" hidden>
+                  <h3 id="appointment-source-heading">Google appointments calendar</h3>
+                  <p id="appointment-source-status" class="fine" role="status"></p>
+                  <div class="events-actions">
+                    <button type="button" id="appointment-choose" class="secondary">Choose calendar</button>
+                    <button type="button" id="appointment-sync" class="quiet" hidden>Sync now</button>
+                    <button type="button" id="appointment-stop" class="quiet" hidden>Stop appointment sync</button>
+                    <button type="button" id="appointment-reconnect" class="quiet" hidden>Connect Google Calendar</button>
+                  </div>
+                  <form id="appointment-calendar-form" class="record-form" hidden>
+                    <label>Calendar to sync<select id="appointment-calendar-choice" required></select></label>
+                    <p class="fine">Appointments from this calendar are visible only to you in Mental Loader.</p>
+                    <button type="submit">Sync this calendar</button>
+                  </form>
+                  <p id="appointment-source-feedback" class="fine" role="status"></p>
+                </section>
                 <div class="calendar-source">
                   <div><strong>Google Calendar birthdays</strong><p id="birthday-sync-status" class="fine" role="status"></p></div>
                   <button type="button" id="birthday-sync-toggle" class="quiet" hidden>Choose birthdays</button>
@@ -210,7 +239,7 @@
                 </details>
               </details>
             </div>
-            <details id="birthday-editor"><summary>Add a birthday manually</summary>
+            <details id="birthday-editor" hidden><summary>Birthday details</summary>
               <form id="birthday-form" class="birthday-form record-form">
                 <label id="birthday-person-label" hidden>Use an existing person<select name="person"></select></label>
                 <label>Recipient<input name="recipient" required maxlength="100"></label>
@@ -229,6 +258,13 @@
               </form>
             </details>
           </section>
+          <dialog id="appointment-dialog" aria-labelledby="appointment-dialog-title">
+            <div class="panel-heading">
+              <h2 id="appointment-dialog-title"></h2>
+              <button id="appointment-dialog-close" class="quiet" type="button" aria-label="Close appointment details">×</button>
+            </div>
+            <div id="appointment-dialog-content"></div>
+          </dialog>
         </div>
         <section id="assistant-panel" class="chat-panel" hidden aria-labelledby="chat-heading">
           <div class="panel-heading"><div><span class="status-dot"></span><h2 id="chat-heading" tabindex="-1">Household chat</h2></div><span id="chat-visibility" class="muted">Shared with your household</span><button id="assistant-close" type="button" class="quiet" aria-label="Close assistant">×</button></div>
@@ -291,7 +327,7 @@
             <p class="eyebrow">Your household, your way</p><h2>Setup at your pace.</h2>
             <p class="muted">Events is ready for birthdays and reminders. Meals, shopping and supplies are next.</p>
             <p class="fine">Guided category setup, skip/resume and editable answers are planned. No setup answers are being collected yet.</p>
-            <p class="fine">Calendar access is read-only. Events are not automatically synced.</p>
+            <p class="fine">Calendar access is read-only. Choose which calendar to sync from Events.</p>
           </section>
       </div>
     </main>

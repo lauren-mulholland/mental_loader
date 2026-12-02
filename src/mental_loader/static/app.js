@@ -51,6 +51,7 @@ function signedOut() {
   $('#message-input').value = '';
   drafts.clear();
   clearEventState();
+  clearAppointments();
   assistantOpen = false;
   me = null;
   $('#new-private-chat').disabled = true;
@@ -164,6 +165,7 @@ async function refreshOnce() {
   if (conversation !== selectedConversation || $('#workspace').hidden) return;
   const isPrivate = data.visibility === 'private';
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
+  void loadAppointments();
   $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat'} · ${me.timezone}`;
   $('#chat-heading').textContent = isPrivate ? 'Private chat' : 'Household chat';
   $('#chat-visibility').textContent = isPrivate ? 'Only chat participants' : 'Shared with your household';
@@ -362,6 +364,9 @@ $('#participant-form').onsubmit = async (event) => {
 async function loadConnections() {
   const data = await api('/api/integrations');
   const connected = data.connected.includes('google-calendar');
+  appointmentConnected = connected;
+  if (!connected) clearAppointments();
+  renderAppointmentState();
   $('#calendar-status').textContent = connected ? 'Your calendar is connected with read-only access.'
     : me.google_available ? 'Calendar not connected.' : 'Google connection needs local OAuth client setup.';
   $('#connect-calendar').disabled = !me.google_available;
@@ -370,14 +375,15 @@ async function loadConnections() {
   $('#read-calendar').hidden = !connected;
   if (!connected) $('#calendar-events').replaceChildren();
 }
-$('#connect-calendar').onclick = async () => {
+async function beginGoogleConnection() {
   try {
     const data = await api('/api/integrations/google/connect', { method: 'POST' });
     const url = new URL(data.authorization_url);
     if (url.protocol !== 'https:' || url.hostname !== 'accounts.google.com') throw new Error('Invalid authorization destination.');
     location.assign(url.href);
   } catch (error) { notice(error.message); }
-};
+}
+$('#connect-calendar').onclick = beginGoogleConnection;
 $('#disconnect-calendar').onclick = async () => {
   try {
     await api('/api/integrations/google', { method: 'DELETE' });
@@ -533,8 +539,7 @@ function renderBirthdays(rows) {
       form.elements.recipient.readOnly = Boolean(row.calendar_id || row.person_id);
       $('#birthday-person-label').hidden = true;
       $('#birthday-legacy-fields').hidden = Boolean(row.plan);
-      $('#birthday-editor').open = true;
-      revealSection($('#birthday-editor summary'));
+      openBirthdayEditor();
     };
     const ideas = actionButton('Gift ideas', () => {
       openGiftIdeas(row.person_id || '');
@@ -614,6 +619,7 @@ function setView(view, focus = false) {
   $('#events-panel').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
+  $('#ai-badge').hidden = view === 'events';
   $('#event-add-birthday').hidden = view !== 'events';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
   $('#upcoming-panel').hidden = view !== 'events';
@@ -634,6 +640,7 @@ function setView(view, focus = false) {
     }[view];
   }
   if (focus) $('#view-title').focus();
+  if (conversation) void loadAppointments();
 }
 document.querySelectorAll('[data-view]').forEach((button) => {
   button.onclick = () => {
@@ -648,6 +655,7 @@ $('#assistant-close').onclick = () => {
   $('#assistant-toggle').focus();
 };
 bindEvents();
+bindAppointments();
 resetBirthday();
 $('#future-assistant').onclick = () => setView('assistant', true);
 setView(new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation') ? 'assistant' : 'events'));

@@ -22,8 +22,9 @@ def validate_endpoint(endpoint: str) -> str:
     return endpoint
 
 
-def send_push(subscription: dict, task_id: str, conversation_id: str, settings):
+def send_push(subscription: dict, task_id: str, conversation_id: str | None, settings):
     validate_endpoint(subscription["endpoint"])
+    url = f"/?conversation={conversation_id}" if conversation_id else "/?view=events"
     try:
         webpush(
             subscription_info=subscription,
@@ -31,7 +32,7 @@ def send_push(subscription: dict, task_id: str, conversation_id: str, settings):
                 {
                     "title": "Mental Loader",
                     "body": "A household reminder is ready. Open to view it.",
-                    "url": f"/?conversation={conversation_id}",
+                    "url": url,
                     "tag": task_id,
                 }
             ),

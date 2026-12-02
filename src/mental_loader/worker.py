@@ -13,6 +13,7 @@ from sqlalchemy.orm import aliased
 
 from mental_loader.accounts import subscription_authorized
 from mental_loader.agents import HermesResponseError
+from mental_loader.appointments import private_conversation
 from mental_loader.birthdays import birthday_age, birthday_suggestion_id, is_milestone
 from mental_loader.permissions import can_access
 from mental_loader.push import send_push
@@ -352,9 +353,10 @@ def deliver_pending(sessions, settings, sender=send_push, clock=None, household_
                 outcome = "cancelled"
             else:
                 try:
-                    outcome = sender(
-                        subscription.subscription, task.id, task.conversation_id, settings
+                    route = None if private_conversation(db, task.conversation_id) else (
+                        task.conversation_id
                     )
+                    outcome = sender(subscription.subscription, task.id, route, settings)
                 except Exception as error:
                     logger.warning("Push transport failed: %s", type(error).__name__)
                     outcome = "pending" if delivery.attempts < 3 else "failed"

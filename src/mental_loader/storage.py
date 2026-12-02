@@ -237,6 +237,23 @@ class IntegrationConnection(Base):
     encrypted_credentials: Mapped[str] = mapped_column(Text)
 
 
+class AppointmentAccount(Base):
+    __tablename__ = "appointment_accounts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    reminder_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id"), unique=True
+    )
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 class OAuthAttempt(Base):
     __tablename__ = "oauth_attempts"
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -18,6 +18,14 @@ from sqlalchemy.exc import IntegrityError
 from mental_loader.accounts import Principal, enrolled, remove_member, rotate_credentials
 from mental_loader.agents import build_agent
 from mental_loader.application import ApplicationError, HouseholdOperations, ReminderInput
+from mental_loader.appointments import (
+    Appointments,
+    CalendarSelection,
+    FollowUpAction,
+    account_lock,
+    clear_source,
+    private_conversation,
+)
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.config import Settings
@@ -40,6 +48,7 @@ from mental_loader.push import validate_endpoint
 from mental_loader.security import BodyLimit, rate_limit, validate_hosted
 from mental_loader.storage import (
     AIUsage,
+    AppointmentAccount,
     Conversation,
     ConversationParticipant,
     Household,
@@ -161,6 +170,7 @@ def create_app(settings=None, start_worker=True):
     app.add_middleware(BodyLimit)
     app.state.sessions = sessions
     app.state.agent = agent
+    appointments = Appointments(sessions, settings)
 
     @app.get("/healthz")
     def readiness():
@@ -313,6 +323,7 @@ def create_app(settings=None, start_worker=True):
         due_scope = planning.due(tenant.id)
         if due_scope:
             planning.run(tenant, Scope(conversation_id=due_scope))
+        appointments.refresh_due_account(tenant.household)
         return {"ok": True}
 
     @app.get("/api/tool/tasks")
@@ -559,6 +570,35 @@ def create_app(settings=None, start_worker=True):
             )
             return {"connected": providers}
 
+    @app.get("/api/appointments")
+    def read_appointments(tenant=Depends(personal)):
+        return appointments.read(tenant)
+
+    @app.get("/api/appointments/calendars")
+    def read_appointment_calendars(tenant=Depends(personal)):
+        quota(f"appointment-calendars:{tenant.user_id}", 10)
+        return appointments.calendars(tenant)
+
+    @app.put("/api/appointments/calendar")
+    def select_appointment_calendar(body: CalendarSelection, tenant=Depends(personal)):
+        quota(f"appointment-select:{tenant.user_id}", 6, 300)
+        return appointments.select_calendar(tenant, body)
+
+    @app.delete("/api/appointments/calendar")
+    def stop_appointment_sync(tenant=Depends(personal)):
+        return appointments.stop(tenant)
+
+    @app.post("/api/appointments/refresh")
+    def refresh_appointments(force: bool = False, tenant=Depends(personal)):
+        quota(f"appointment-refresh:{tenant.user_id}", 6, 300)
+        return appointments.refresh(tenant, force=force)
+
+    @app.post("/api/appointments/suggestions/{suggestion_id}")
+    def resolve_appointment_follow_up(
+        suggestion_id: str, body: FollowUpAction, tenant=Depends(personal)
+    ):
+        return appointments.resolve(tenant, suggestion_id, body)
+
     @app.delete("/api/integrations/google")
     def disconnect_google(tenant=Depends(personal)):
         from sqlalchemy import delete
@@ -566,6 +606,8 @@ def create_app(settings=None, start_worker=True):
         from mental_loader.storage import OAuthAttempt
 
         with sessions.begin() as db:
+            account_lock(db, tenant)
+            clear_source(appointments.account(db, tenant))
             db.execute(
                 delete(IntegrationConnection).where(
                     IntegrationConnection.household_id == tenant.id,
@@ -679,7 +721,7 @@ def create_app(settings=None, start_worker=True):
             "ai_enabled": settings.ai_enabled,
             "push_configured": bool(settings.vapid_public_key),
             "vapid_public_key": settings.vapid_public_key,
-            "calendar": "Google Calendar — OAuth probe via CLI; sync not enabled",
+            "calendar": "Google Calendar · read-only",
             "google_available": (
                 settings.google_web_client_path.is_file() and settings.secret_key_path.is_file()
             ),
@@ -716,6 +758,11 @@ def create_app(settings=None, start_worker=True):
             rows = db.scalars(
                 select(Conversation)
                 .where(visible_conversations(tenant.id, tenant.user_id))
+                .where(
+                    ~select(AppointmentAccount.reminder_conversation_id)
+                    .where(AppointmentAccount.reminder_conversation_id == Conversation.id)
+                    .exists()
+                )
                 .order_by(Conversation.created_at.desc())
             )
             return [
@@ -744,7 +791,11 @@ def create_app(settings=None, start_worker=True):
 
     def managed_conversation(db, tenant, conversation_id):
         row = conversation_for(db, tenant.id, conversation_id, tenant.user_id)
-        if row.visibility != "private" or row.owner_id != tenant.user_id:
+        if (
+            row.visibility != "private"
+            or row.owner_id != tenant.user_id
+            or private_conversation(db, row.id)
+        ):
             raise HTTPException(403, "Only the private chat creator can manage participants")
         return row
 
@@ -843,6 +894,7 @@ def create_app(settings=None, start_worker=True):
                 ),
                 "can_manage_participants": (
                     conversation.visibility == "private" and conversation.owner_id == tenant.user_id
+                    and not private_conversation(db, conversation.id)
                 ),
                 "messages": [
                     {"id": r.id, "role": r.role, "content": r.content, "created_at": r.created_at}
@@ -859,6 +911,8 @@ def create_app(settings=None, start_worker=True):
         try:
             with sessions.begin() as db:
                 conversation_for(db, tenant.id, conversation_id, tenant.user_id)
+                if private_conversation(db, conversation_id):
+                    raise HTTPException(403, "Use Events to manage your personal reminders")
                 from sqlalchemy import update
 
                 db.execute(

@@ -1,6 +1,7 @@
 """Read-only Google Calendar, authorized and encrypted per account/membership."""
 
 import secrets
+from contextlib import contextmanager
 from datetime import UTC, timedelta
 
 from sqlalchemy import delete, select, update
@@ -8,7 +9,13 @@ from sqlalchemy import delete, select, update
 from mental_loader.security import Vault
 from mental_loader.storage import IntegrationConnection, Membership, OAuthAttempt, digest, now
 
-SCOPES = ["https://www.googleapis.com/auth/calendar.events.readonly"]
+EVENT_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
+CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+SCOPES = [EVENT_SCOPE, CALENDAR_LIST_SCOPE]
+
+
+class CalendarConsentRequired(Exception):
+    pass
 
 
 def utc(value):
@@ -97,6 +104,9 @@ def finish_google(sessions, settings, tenant, session_hash, state, code):
 def save_connection(sessions, settings, household_id, user_id, credentials, attempt_hash=None):
     encrypted = Vault(settings.secret_key_path).seal(credentials, scope(household_id, user_id))
     with sessions.begin() as db:
+        from mental_loader.appointments import clear_source
+        from mental_loader.storage import AppointmentAccount
+
         if db.get(Membership, (household_id, user_id)) is None:
             raise ValueError("Membership no longer active")
         if attempt_hash:
@@ -114,6 +124,7 @@ def save_connection(sessions, settings, household_id, user_id, credentials, atte
             if attempt is None:
                 raise ValueError("Authorization was cancelled or expired during exchange")
             db.delete(attempt)
+            clear_source(db.get(AppointmentAccount, (household_id, user_id)))
         key = (household_id, user_id, "google-calendar")
         row = db.get(IntegrationConnection, key)
         if row is None:
@@ -128,7 +139,8 @@ def save_connection(sessions, settings, household_id, user_id, credentials, atte
             row.encrypted_credentials = encrypted
 
 
-def calendar_events(sessions, settings, household_id, user_id, *, birthdays=False):
+@contextmanager
+def calendar_service(sessions, settings, household_id, user_id, *, list_calendars=False):
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_httplib2 import AuthorizedHttp
@@ -150,10 +162,11 @@ def calendar_events(sessions, settings, household_id, user_id, *, birthdays=Fals
         )
         if row is None:
             raise LookupError("Connect your Google Calendar first")
-        credentials = Credentials.from_authorized_user_info(
-            vault.open(row.encrypted_credentials, scope(household_id, user_id)),
-            SCOPES,
-        )
+        info = vault.open(row.encrypted_credentials, scope(household_id, user_id))
+        granted = info.get("scopes") or [EVENT_SCOPE]
+        if list_calendars and CALENDAR_LIST_SCOPE not in granted:
+            raise CalendarConsentRequired("Reconnect Google Calendar to choose a calendar.")
+        credentials = Credentials.from_authorized_user_info(info, granted)
         if credentials.expired and credentials.refresh_token:
             credentials.refresh(Request())
             import json
@@ -163,28 +176,71 @@ def calendar_events(sessions, settings, household_id, user_id, *, birthdays=Fals
             )
         client = AuthorizedHttp(credentials, http=Http(timeout=10))
         with build("calendar", "v3", http=client, cache_discovery=False) as service:
-            params = {
-                "calendarId": "primary",
-                "timeMin": now().isoformat(),
-                "maxResults": 50,
-                "singleEvents": True,
-                "orderBy": "startTime",
-            }
-            if not birthdays:
-                return service.events().list(**params).execute().get("items", [])
-            params.update(
-                timeMin=(now() - timedelta(days=2)).isoformat(),
-                timeMax=(now() + timedelta(days=366)).isoformat(),
-                eventTypes="birthday",
-                showDeleted=True,
-                maxResults=250,
+            yield service
+
+
+def calendar_events(sessions, settings, household_id, user_id, *, birthdays=False):
+    with calendar_service(sessions, settings, household_id, user_id) as service:
+        params = {
+            "calendarId": "primary",
+            "timeMin": now().isoformat(),
+            "maxResults": 50,
+            "singleEvents": True,
+            "orderBy": "startTime",
+        }
+        if not birthdays:
+            return service.events().list(**params).execute().get("items", [])
+        params.update(
+            timeMin=(now() - timedelta(days=2)).isoformat(),
+            timeMax=(now() + timedelta(days=366)).isoformat(),
+            eventTypes="birthday",
+            showDeleted=True,
+            maxResults=250,
+        )
+        events = []
+        for _ in range(4):
+            result = service.events().list(**params).execute()
+            events.extend(result.get("items", []))
+            token = result.get("nextPageToken")
+            if not token:
+                return events
+            params["pageToken"] = token
+        raise ValueError("Birthday calendar exceeded the sync limit")
+
+
+def read_calendar_pages(resource, **params):
+    items = []
+    for _ in range(8):
+        result = resource.list(**params).execute()
+        items.extend(result.get("items", []))
+        token = result.get("nextPageToken")
+        if not token:
+            return items
+        params["pageToken"] = token
+    raise ValueError("Calendar exceeded the sync limit")
+
+
+def appointment_calendars(sessions, settings, household_id, user_id):
+    with calendar_service(sessions, settings, household_id, user_id, list_calendars=True) as api:
+        return [
+            {"id": item["id"], "name": item.get("summaryOverride") or item["summary"]}
+            for item in read_calendar_pages(
+                api.calendarList(), minAccessRole="reader", maxResults=250
             )
-            events = []
-            for _ in range(4):
-                result = service.events().list(**params).execute()
-                events.extend(result.get("items", []))
-                token = result.get("nextPageToken")
-                if not token:
-                    return events
-                params["pageToken"] = token
-            raise ValueError("Birthday calendar exceeded the sync limit")
+            if item.get("id") and item.get("summary")
+        ]
+
+
+def appointment_events(sessions, settings, household_id, user_id, calendar_id):
+    clock = now()
+    with calendar_service(sessions, settings, household_id, user_id) as api:
+        return read_calendar_pages(
+            api.events(),
+            calendarId=calendar_id,
+            timeMin=(clock - timedelta(days=90)).isoformat(),
+            timeMax=(clock + timedelta(days=366)).isoformat(),
+            singleEvents=True,
+            orderBy="startTime",
+            maxResults=250,
+            fields="nextPageToken,items(id,summary,start,end,location,status,eventType)",
+        )

@@ -16,6 +16,7 @@ from mental_loader.birthdays import BirthdayInput, birthday_dict, save_birthday
 from mental_loader.domain import complete_task
 from mental_loader.permissions import can_access, visible_conversations
 from mental_loader.storage import (
+    AppointmentAccount,
     Birthday,
     Conversation,
     Delivery,
@@ -143,10 +144,14 @@ class HouseholdOperations:
         with self.sessions() as db:
             self.require_actor(db, tenant)
             query = (
-                select(Task, Run.input, Run.request_id, Birthday.id)
+                select(Task, Run.input, Run.request_id, Birthday.id, AppointmentAccount.user_id)
                 .join(Run, Run.id == Task.run_id)
                 .outerjoin(Birthday, Birthday.task_id == Task.id)
                 .join(Conversation, Task.conversation_id == Conversation.id)
+                .outerjoin(
+                    AppointmentAccount,
+                    AppointmentAccount.reminder_conversation_id == Task.conversation_id,
+                )
                 .where(
                     Task.household_id == tenant.id,
                     visible_conversations(tenant.id, getattr(tenant, "user_id", None)),
@@ -171,10 +176,11 @@ class HouseholdOperations:
                     "title": r.title,
                     "due_at": as_utc(r.due_at),
                     "status": r.status,
+                    "personal": personal_user is not None,
                     "push_status": statuses.get(r.id, []) if r.notified_at else [],
                     "notified_at": r.notified_at,
                 }
-                for r, run_input, request_id, birthday_id in rows
+                for r, run_input, request_id, birthday_id, personal_user in rows
             ]
 
     def remind(self, tenant: Principal, body: ReminderInput):

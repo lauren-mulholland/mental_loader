@@ -129,8 +129,10 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   border-top: 0;
 }
 .events-calendar .calendar-day { margin-bottom: 0; }
-#upcoming-panel { grid-area: reminders; padding: 16px; min-width: 0; }
+.event-side { grid-area: reminders; display: grid; min-width: 0; gap: 12px; }
+#upcoming-panel, #appointment-follow-ups { padding: 16px; min-width: 0; }
 #upcoming-panel .task { padding: 9px 0; }
+#upcoming-panel .reminder-check:is(:hover, :focus-visible)::before { content: '✓'; }
 #upcoming-panel .reminder-due { margin: 0; color: var(--green); }
 #upcoming-panel .reminder-plan-link {
   width: auto;
@@ -162,6 +164,39 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .events-management .calendar-source { margin: 6px 0 0; }
 .events-management #holiday-summary { margin: 9px 0 0; }
 #birthday-editor { max-width: 640px; }
+.calendar-cell-title.calendar-appointment { background: #e8f1f4; color: #35596b; }
+.calendar-date-number { display: inline-grid; place-items: center; min-width: 19px; min-height: 19px; }
+.calendar-cell[aria-current="date"] .calendar-date-number {
+  background: var(--green);
+  color: #fff;
+  border-radius: 50%;
+}
+.appointment-source { padding: 7px 0 12px; }
+.appointment-source > h3 { margin: 0 0 4px; font-size: 13px; }
+#appointment-dialog {
+  width: min(420px, calc(100% - 24px));
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  color: inherit;
+  padding: 18px;
+}
+#appointment-dialog::backdrop { background: #263c3570; }
+#appointment-dialog .panel-heading { margin-bottom: 10px; }
+#appointment-dialog .panel-heading h2 { font: 23px Georgia, serif; }
+.appointment-details { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.appointment-details p { margin: 0; }
+#appointment-follow-ups > p { margin: 5px 0; }
+#follow-ups-list { padding: 0; margin: 7px 0; list-style: none; }
+#follow-ups-list li { border-top: 1px solid var(--line); padding: 7px 0; }
+#follow-ups-list small { display: block; }
+.follow-up-link {
+  background: transparent;
+  color: var(--green);
+  text-align: left;
+  padding: 0;
+  font-size: 13px;
+}
+.follow-up-link:hover { text-decoration: underline; }
 @container (min-width: 621px) {
   #show-all-reminders.extra-reminder { display: none; }
 }
@@ -169,7 +204,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   .events-overview {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "controls" "reminders" "calendar";
+    grid-template-areas: "controls" "reminders" "calendar" "follow-ups";
     row-gap: 9px;
   }
   .events-calendar-controls, .events-calendar {
@@ -177,6 +212,9 @@ main:has(#events-workspace:not([hidden])) .scope-note {
     padding: 9px;
     border-radius: 12px;
   }
+  .event-side { display: contents; }
+  #upcoming-panel { grid-area: reminders; }
+  #appointment-follow-ups { grid-area: follow-ups; }
   #tasks:not(.expanded) .task:nth-child(n+3) { display: none; }
   .events-management { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
