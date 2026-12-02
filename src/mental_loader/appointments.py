@@ -54,6 +54,40 @@ def account_lock(db, tenant):
         raise ApplicationError(401, "Sign in to your household")
 
 
+def personal_reminder(db, tenant, day, title, request_id, clock=None):
+    """Reuse the account-only reminder conversation and delivery path."""
+    clock = clock or now()
+    due = datetime.combine(day, time(hour=9), ZoneInfo(tenant.timezone))
+    if due <= clock:
+        raise ApplicationError(422, "Choose a future day for your 9 am reminder.")
+    key = (tenant.id, tenant.user_id)
+    row = db.get(AppointmentAccount, key)
+    if not row:
+        row = AppointmentAccount(household_id=tenant.id, user_id=tenant.user_id, data={})
+        db.add(row)
+    if not row.reminder_conversation_id:
+        chat = Conversation(household_id=tenant.id, visibility="private", owner_id=tenant.user_id)
+        db.add(chat)
+        db.flush()
+        db.add(
+            ConversationParticipant(
+                conversation_id=chat.id, household_id=tenant.id, user_id=tenant.user_id
+            )
+        )
+        row.reminder_conversation_id = chat.id
+    run = Run(
+        household_id=tenant.id,
+        conversation_id=row.reminder_conversation_id,
+        request_id=str(uuid5(NAMESPACE_URL, f"{tenant.user_id}:{request_id}")),
+        requested_by=tenant.user_id,
+        input=f"/remind {due.astimezone(UTC).isoformat()} {title}",
+        status="completed",
+    )
+    db.add(run)
+    db.flush()
+    return create_reminder(db, run, tenant.timezone, clock)
+
+
 def clear_source(row):
     if row:
         row.data = {"resolutions": row.data.get("resolutions", {})}
@@ -332,42 +366,16 @@ class Appointments:
             if body.action == "remind":
                 if item["kind"] != "recheck":
                     raise ApplicationError(422, "Choose a recheck suggestion to set a reminder.")
-                result.update(self.reminder(db, row, tenant, item, body))
+                result.update(self.reminder(db, tenant, item, body))
             row.data = {**row.data, "resolutions": {**resolutions, suggestion_id: result}}
             return result
 
     @staticmethod
-    def reminder(db, row, tenant, item, body):
+    def reminder(db, tenant, item, body):
         if not body.reminder_day or not body.recheck_month:
             raise ApplicationError(422, "Enter the recheck month and when to remind you.")
         if body.reminder_day.isoformat()[:7] > body.recheck_month:
             raise ApplicationError(422, "Choose a reminder date in or before the recheck month.")
-        clock = now()
-        due = datetime.combine(body.reminder_day, time(hour=9), ZoneInfo(tenant.timezone))
-        if due <= clock:
-            raise ApplicationError(422, "Choose a future day for your 9 am reminder.")
-        if not row.reminder_conversation_id:
-            chat = Conversation(
-                household_id=tenant.id, visibility="private", owner_id=tenant.user_id
-            )
-            db.add(chat)
-            db.flush()
-            db.add(
-                ConversationParticipant(
-                    conversation_id=chat.id, household_id=tenant.id, user_id=tenant.user_id
-                )
-            )
-            row.reminder_conversation_id = chat.id
         title = ("Book vet recheck: " + item["event"]["title"])[:240]
-        run = Run(
-            household_id=tenant.id,
-            conversation_id=row.reminder_conversation_id,
-            request_id=str(uuid5(NAMESPACE_URL, "appointment:" + tenant.user_id + item["id"])),
-            requested_by=tenant.user_id,
-            input=f"/remind {due.astimezone(UTC).isoformat()} {title}",
-            status="completed",
-        )
-        db.add(run)
-        db.flush()
-        task = create_reminder(db, run, tenant.timezone, clock)
+        task = personal_reminder(db, tenant, body.reminder_day, title, "appointment:" + item["id"])
         return {"task_id": task.id, "recheck_month": body.recheck_month}

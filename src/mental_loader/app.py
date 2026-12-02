@@ -28,6 +28,7 @@ from mental_loader.appointments import (
 )
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
+from mental_loader.care import Care, CareDecision, CareSetting, Profile
 from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
@@ -171,6 +172,7 @@ def create_app(settings=None, start_worker=True):
     app.state.sessions = sessions
     app.state.agent = agent
     appointments = Appointments(sessions, settings)
+    care = Care(sessions, settings)
 
     @app.get("/healthz")
     def readiness():
@@ -573,6 +575,28 @@ def create_app(settings=None, start_worker=True):
     @app.get("/api/appointments")
     def read_appointments(tenant=Depends(personal)):
         return appointments.read(tenant)
+
+    @app.get("/api/care")
+    def read_care(tenant=Depends(personal)):
+        return care.read(tenant)
+
+    @app.put("/api/care/settings")
+    def set_care_settings(body: CareSetting, tenant=Depends(personal)):
+        return care.set_enabled(tenant, body.enabled)
+
+    @app.put("/api/care/profiles/{profile_id}")
+    def put_care_profile(profile_id: UUID, body: Profile, tenant=Depends(personal)):
+        return care.put_profile(tenant, profile_id, body)
+
+    @app.delete("/api/care/profiles/{profile_id}")
+    def delete_care_profile(profile_id: UUID, tenant=Depends(personal)):
+        return care.delete_profile(tenant, profile_id)
+
+    @app.post("/api/care/profiles/{profile_id}/suggestions/{suggestion_id}")
+    def resolve_care_suggestion(
+        profile_id: UUID, suggestion_id: str, body: CareDecision, tenant=Depends(personal)
+    ):
+        return care.resolve(tenant, profile_id, suggestion_id, body)
 
     @app.get("/api/appointments/calendars")
     def read_appointment_calendars(tenant=Depends(personal)):

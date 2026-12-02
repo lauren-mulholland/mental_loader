@@ -64,18 +64,40 @@ its manual entry point for this read-only increment. The live mobile
 navigation still takes more room than the compact mockup because it includes
 category navigation and conversation switching.
 
-### Proposed family profile
+### Family profile and Care
 
-Provide a separate **Family profile** under **Planning settings**, with one
-editable entry per child or pet and a clear account-only visibility label.
-For a child, suggest a nickname, date of birth and country or region, with a
-separate opt-in for routine schedule checks. For a pet, start with its name
-and confirmed provider timing where relevant. Let the user add aliases for
-calendar titles and see, edit or remove the details they supplied. Keep the
-profile separate from shared birthday settings. The vaccination card in the
-approved mockup illustrates the later profile-based flow. Agree on the profile
-entry design before implementing those fields or generating health schedule
-suggestions.
+See [Family Care](family-care.md) for the approved mockup and implementation scope.
+
+Propose a dedicated **Care** tab for profiles, preventive guidance, and
+ongoing care. Events continues to show bookings, appointment follow-ups and
+accepted reminders. The Care tab owns profile-based suggestions and the
+conditions and medication records that support them.
+
+Provide a private **Family profile** within Care. Start with
+**Me** and allow entries for other adults, children and pets. Ask for a name
+or nickname, age or date of birth, and region. For pets, capture species and
+optional breed or lifestyle details. Let the user add a calendar alias so
+bookings can be matched to the right profile.
+
+Offer one account-level setting to check **all applicable preventive care**
+across profiles. Enable it for this workflow after the user agrees to use the
+private profile for suggestions. Individuals can be paused. Use current
+Australian health guidance and relevant veterinary sources to assess which
+checks apply to the age, region and profile. The review list can include
+screening, skin checks, relevant blood tests, vaccines and routine vet care.
+Show what triggered each suggestion, which source was used, and any missing
+detail needed to tell whether it applies. A calendar entry is evidence of a
+booking. Record completion separately using information the user confirms.
+
+Ask each person or pet about existing conditions, current medications, and
+instructions from their GP, specialist or vet. Allow **None** and **Not sure**.
+Track the recorded medication, optional prescribed instructions, refill date,
+review date and provider-directed monitoring. Use explicit provider instructions
+to track agreed follow-ups. If clinical timing is unclear, create a suggestion
+to check with the provider. Leave prescribing and dose changes to the provider.
+
+Keep conditions and medications separate from shared birthday data. Make saved
+entries editable and removable.
 
 ## Future capability: add calendar events from email
 

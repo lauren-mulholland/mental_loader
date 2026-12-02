@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care | Approved mockup</title>
+<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+<style>
+  #family-care-mock {
+    color-scheme: light dark;
+    --ink: light-dark(#263c35, #e5eee6); --muted: light-dark(#52675d, #bacdc1);
+    --bg: light-dark(#f7f8f2, #171e1b); --paper: light-dark(#fff, #222d27);
+    --side: light-dark(#ebf0e6, #202b25); --rule: light-dark(#dce5d9, #3c4e43);
+    --green: light-dark(#245c50, #a3d7bd); --on-green: light-dark(#fff, #17342a);
+    --sage: light-dark(#e8f3eb, #30483a);
+    font: 14px/1.45 system-ui, sans-serif; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--rule); border-radius: 15px; overflow: clip;
+    container-type: inline-size;
+  }
+  #family-care-mock * { box-sizing: border-box; }
+  #family-care-mock [hidden] { display: none !important; }
+  #family-care-mock :is(h1,h2,h3,p) { margin: 0; }
+  #family-care-mock h1 { font: 37px/1.1 Georgia, serif; }
+  #family-care-mock h2 { font: 23px/1.2 Georgia, serif; }
+  #family-care-mock h3 { font-size: 14px; }
+  #family-care-mock button, #family-care-mock input, #family-care-mock select { font: inherit; }
+  #family-care-mock button {
+    color: var(--green); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px;
+    padding: 7px 10px; touch-action: manipulation; cursor: pointer; font-weight: 600;
+  }
+  #family-care-mock button:hover, #family-care-mock button[aria-pressed="true"] { background: var(--sage); }
+  #family-care-mock .primary { background: var(--green); color: var(--on-green); border-color: var(--green); }
+  #family-care-mock .primary:hover { background: var(--green); filter: brightness(.92); }
+  #family-care-mock .quiet { background: transparent; border-color: transparent; }
+  #family-care-mock :is(button,input,select,summary):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  #family-care-mock .chrome { display: flex; gap: 14px; align-items: center; padding: 10px 18px; background: var(--side); border-bottom: 1px solid var(--rule); }
+  #family-care-mock .brand { margin-right: auto; font-weight: 700; }
+  #family-care-mock .brand span { font: 28px Georgia, serif; color: var(--green); margin-right: 4px; }
+  #family-care-mock .nav-active { border-radius: 7px; background: var(--paper); color: var(--green); padding: 5px 8px; font-weight: 650; }
+  #family-care-mock .nav-item { color: var(--muted); font-size: 13px; }
+  #family-care-mock main { padding: 19px; }
+  #family-care-mock .head, #family-care-mock .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  #family-care-mock .context { color: var(--muted); font-size: 12px; }
+  #family-care-mock .workspace { display: grid; grid-template-columns: minmax(140px, .36fr) minmax(0, 1fr); gap: 13px; margin-top: 13px; align-items: start; }
+  #family-care-mock .profiles, #family-care-mock .panel { background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; padding: 13px; min-width: 0; }
+  #family-care-mock .profiles h2 { font: 650 13px system-ui, sans-serif; }
+  #family-care-mock .profiles-list { display: grid; gap: 5px; margin-top: 8px; }
+  #family-care-mock .person { text-align: left; }
+  #family-care-mock .person small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+  #family-care-mock .person-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  #family-care-mock .actions { display: flex; gap: 5px; flex-wrap: wrap; }
+  #family-care-mock .coverage { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 5px; padding: 9px 10px; background: var(--sage); border-radius: 8px; }
+  #family-care-mock .coverage div { min-width: 0; }
+  #family-care-mock .plan { display: grid; gap: 13px; margin-top: 10px; }
+  #family-care-mock .rows { list-style: none; padding: 0; margin: 4px 0 0; }
+  #family-care-mock .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--rule); }
+  #family-care-mock .rows li > div { min-width: 0; overflow-wrap: anywhere; }
+  #family-care-mock .rows strong { display: block; font-weight: 650; }
+  #family-care-mock .rows button { font-size: 12px; }
+  #family-care-mock .fields { display: grid; gap: 9px; margin-top: 11px; }
+  #family-care-mock .fields label { display: grid; gap: 3px; font-size: 12px; min-width: 0; }
+  #family-care-mock .fields :is(input,select) { width: 100%; min-width: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 7px; padding: 7px; }
+  #family-care-mock .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #family-care-mock details { border-top: 1px solid var(--rule); padding: 8px 0 0; }
+  #family-care-mock summary { cursor: pointer; color: var(--green); font-weight: 650; }
+  #family-care-mock dialog { color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; padding: 15px; width: min(410px,calc(100% - 26px)); }
+  #family-care-mock dialog::backdrop { background: #16271e75; }
+  #family-care-mock .dialog-body { display: grid; gap: 9px; margin-top: 9px; }
+  @container (max-width: 520px) {
+    #family-care-mock main { padding: 11px; }
+    #family-care-mock .chrome { padding: 7px 11px; gap: 8px; }
+    #family-care-mock .workspace { grid-template-columns: minmax(0, 1fr); }
+    #family-care-mock .profiles-list { display: flex; flex-wrap: wrap; }
+    #family-care-mock .person { flex: 1 1 85px; }
+  }
+  @media (pointer: coarse) {
+    #family-care-mock button { min-height: 44px; }
+    #family-care-mock .fields :is(input,select) { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="family-care-mock">
+  <header class="chrome">
+    <div class="brand"><span aria-hidden="true">m.</span> mental loader</div>
+    <span class="nav-item">Events</span>
+    <span class="nav-active" aria-current="page">Care</span>
+    <span class="nav-item">Settings</span>
+  </header>
+  <main>
+    <div class="head">
+      <div><h1>Care</h1><p class="context">Private · Only you can see these profiles</p></div>
+      <button type="button" class="primary" data-add>+ Add profile</button>
+    </div>
+    <div class="workspace">
+      <section class="profiles" aria-labelledby="care-profiles-heading">
+        <h2 id="care-profiles-heading">Family profiles</h2>
+        <div class="profiles-list" data-profiles></div>
+      </section>
+      <section class="panel" aria-label="Selected care profile">
+        <div data-content></div>
+        <p class="context" data-status role="status"></p>
+      </section>
+    </div>
+  </main>
+  <dialog data-dialog aria-labelledby="care-review-title">
+    <div class="section-head"><h2 id="care-review-title"></h2><button type="button" class="quiet" data-close aria-label="Close suggestion">×</button></div>
+    <div class="dialog-body" data-review></div>
+  </dialog>
+  <template data-profile-form>
+    <form class="fields">
+      <div class="pair">
+        <label>Profile type<select name="type"><option value="self">Me</option><option value="adult">Adult</option><option value="child">Child</option><option value="pet">Pet</option></select></label>
+        <label>Name or nickname<input name="name" maxlength="40" required></label>
+      </div>
+      <div class="pair">
+        <label>Date of birth<input name="birthdate" type="date"></label>
+        <label>Age in years, if birth date is unknown<input name="age" type="number" min="0" max="140"></label>
+      </div>
+      <div class="pair">
+        <label>Country or region<input name="region" placeholder="e.g. NSW, Australia" maxlength="80"></label>
+        <label>Calendar name or alias<input name="alias" maxlength="80"></label>
+      </div>
+      <div class="pair" data-pet-fields hidden>
+        <label>Species<input name="species" placeholder="e.g. Dog" maxlength="40"></label>
+        <label>Breed or lifestyle details<input name="lifestyle" placeholder="Optional" maxlength="100"></label>
+      </div>
+      <details open>
+        <summary>Conditions and medications</summary>
+        <div class="fields">
+          <label>Any existing conditions?<input name="conditions" placeholder="Name, none or not sure" maxlength="160"></label>
+          <label>What care or monitoring did your provider recommend?<input name="provider" placeholder="Optional" maxlength="160"></label>
+          <div data-medications></div>
+          <div class="actions"><button type="button" data-add-medication>+ Add medication</button>
+          <button type="button" class="quiet" data-no-medications>None</button>
+          <button type="button" class="quiet" data-unknown-medications>Not sure</button></div>
+          <p class="context" data-medication-status></p>
+        </div>
+      </details>
+      <div class="actions"><button type="submit" class="primary">Save profile</button><button type="button" class="quiet" data-cancel>Cancel</button></div>
+    </form>
+  </template>
+  <template data-medication-form>
+    <fieldset class="fields">
+      <legend>Medication</legend>
+      <label>Name<input name="medName" maxlength="80" required></label>
+      <label>Prescribed instructions<input name="instructions" placeholder="Optional" maxlength="160"></label>
+      <div class="pair">
+        <label>Refill date<input name="refill" type="date"></label>
+        <label>Provider review date<input name="review" type="date"></label>
+      </div>
+      <button type="button" class="quiet" data-remove-medication>Remove medication</button>
+    </fieldset>
+  </template>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('family-care-mock');
+  const get = name => root.querySelector('[data-' + name + ']');
+  const make = (tag, text, className) => {
+    const item = document.createElement(tag);
+    if (text) item.textContent = text;
+    if (className) item.className = className;
+    return item;
+  };
+  const button = (label, action, className) => {
+    const item = make('button', label, className);
+    item.type = 'button';
+    item.onclick = action;
+    return item;
+  };
+  const people = [
+    {id: 1, type: 'self', name: 'Me', age: '50', region: 'NSW, Australia', conditions: 'High blood pressure',
+      provider: 'GP requested a blood pressure review', medications: [{medName: 'Blood pressure medication', refill: '2026-12-19'}]},
+    {id: 2, type: 'child', name: 'Mia', age: '4', region: 'NSW, Australia', medications: []},
+    {id: 3, type: 'pet', name: 'Pepper', age: '7', species: 'Dog', region: 'NSW, Australia', medications: []}
+  ];
+  const suggestions = {
+    1: [{title: 'Check when your next breast screen is due', label: 'BreastScreen Australia · Confirm last completed screen',
+      reason: 'Your age falls within the routine invitation range. If the program applies to you, check your last completed screen or your provider’s plan.'}],
+    2: [{title: 'Check Mia’s vaccination record', label: 'National Immunisation Program · Check record',
+      reason: 'Mia’s age is near a routine schedule milestone. Check her immunisation history or ask the GP before setting a booking reminder.'}],
+    3: [{title: 'Ask the vet when Pepper’s vaccines are due', label: 'WSAVA guidance · Check with vet',
+      reason: 'The vet can check Pepper’s vaccination history, lifestyle and local risks to recommend the next date.'}]
+  };
+  let selected = 1;
+  let nextId = 4;
+  let paused = false;
+  const formatDate = date => new Date(date + 'T12:00:00').toLocaleDateString('en-AU', {day:'numeric',month:'short',year:'numeric'});
+  function drawProfiles() {
+    get('profiles').replaceChildren(...people.map(person => {
+      const item = button(person.name, () => {
+        selected = person.id;
+        get('status').textContent = '';
+        drawPlan();
+        get('profiles').querySelector('[aria-pressed="true"]').focus();
+      }, 'person');
+      const kind = {self: 'You', adult: 'Adult', child: 'Child', pet: 'Pet'};
+      item.setAttribute('aria-pressed', String(person.id === selected));
+      item.append(make('small', (person.species || kind[person.type]) + (person.age ? ' · ' + person.age + ' years' : '')));
+      return item;
+    }));
+  }
+  function drawPlan() {
+    drawProfiles();
+    const person = people.find(item => item.id === selected);
+    const head = make('div', '', 'section-head');
+    head.append(make('h2', person.name), button('Edit profile', () => editProfile(person)));
+    const plan = make('div', '', 'plan');
+    const coverage = make('div', '', 'coverage');
+    const mode = make('div');
+    mode.append(make('h3', paused ? 'Preventive suggestions paused' : 'All relevant checks on'),
+      make('p', 'Applies across family profiles', 'context'));
+    coverage.append(mode, button(paused ? 'Resume' : 'Pause', () => { paused = !paused; drawPlan(); }, 'quiet'));
+    plan.append(coverage);
+    const follow = make('section');
+    follow.append(make('h3', 'Suggested follow-ups'));
+    const list = make('ul', '', 'rows');
+    const entries = paused ? [] : (suggestions[person.id] || []);
+    for (const suggestion of entries) {
+      const row = make('li');
+      const info = make('div');
+      info.append(make('strong', suggestion.title), make('p', suggestion.label, 'context'));
+      row.append(info, button('Review', () => reviewSuggestion(suggestion)));
+      list.append(row);
+    }
+    if (entries.length) follow.append(list);
+    else follow.append(make('p', paused ? 'Suggestions are paused.' : 'No suggestions to review.', 'context'));
+    const tracking = make('section');
+    tracking.append(make('h3', 'Conditions and medications'));
+    const records = make('ul', '', 'rows');
+    const items = [
+      [person.conditions, person.provider],
+      ...person.medications.map(medication => [
+        medication.medName, [medication.refill && 'Refill ' + formatDate(medication.refill),
+          medication.review && 'Review ' + formatDate(medication.review)].filter(Boolean).join(' · ')
+          || medication.instructions
+      ])
+    ].filter(([title]) => title);
+    for (const [title, subtitle] of items) {
+      const row = make('li');
+      const info = make('div');
+      info.append(make('strong', title));
+      if (subtitle) info.append(make('p', subtitle, 'context'));
+      row.append(info);
+      records.append(row);
+    }
+    if (items.length) tracking.append(records);
+    else tracking.append(make('p', person.medicationStatus || 'Add these details in Edit profile.', 'context'));
+    plan.append(follow, tracking);
+    get('content').replaceChildren(head, plan);
+  }
+  function reviewSuggestion(suggestion) {
+    const content = get('review');
+    root.querySelector('#care-review-title').textContent = suggestion.title;
+    const done = (decision) => {
+      suggestions[selected] = (suggestions[selected] || []).filter(item => item !== suggestion);
+      get('dialog').close();
+      drawPlan();
+      get('status').textContent = decision;
+      get('content').querySelector('button').focus();
+    };
+    const actions = make('div', '', 'actions');
+    actions.append(button('Set reminder', () => {
+      const when = make('input');
+      when.type = 'date';
+      when.setAttribute('aria-label', 'Reminder date');
+      const save = button('Save reminder', () => {
+        if (!when.reportValidity()) return;
+        done('Reminder saved for ' + formatDate(when.value) + '.');
+      }, 'primary');
+      when.required = true;
+      actions.replaceChildren(when, save);
+      when.focus();
+    }, 'primary'));
+    actions.append(button('Already handled', () => done('Marked as handled.'), 'quiet'),
+      button('Dismiss', () => done('Suggestion dismissed.'), 'quiet'));
+    content.replaceChildren(make('p', suggestion.reason), make('p', suggestion.label, 'context'), actions);
+    get('dialog').showModal();
+  }
+  function editProfile(existing) {
+    const form = get('profile-form').content.firstElementChild.cloneNode(true);
+    const previous = existing || {type:'adult', medications: []};
+    const head = make('h2', existing ? 'Edit ' + existing.name : 'Add family profile');
+    get('status').textContent = '';
+    const medicationList = form.querySelector('[data-medications]');
+    const medicationStatus = form.querySelector('[data-medication-status]');
+    medicationStatus.textContent = previous.medicationStatus || '';
+    const addMedication = (data = {}) => {
+      medicationStatus.textContent = '';
+      const row = get('medication-form').content.firstElementChild.cloneNode(true);
+      row.querySelectorAll('input').forEach(input => { input.value = data[input.name] || ''; });
+      row.querySelector('[data-remove-medication]').onclick = () => row.remove();
+      medicationList.append(row);
+    };
+    for (const [key, value] of Object.entries(previous)) {
+      if (form.elements[key] && typeof value === 'string') form.elements[key].value = value;
+    }
+    previous.medications.forEach(addMedication);
+    const petFields = form.querySelector('[data-pet-fields]');
+    const updatePetFields = () => {
+      petFields.hidden = form.elements.type.value !== 'pet';
+      form.elements.species.required = !petFields.hidden;
+    };
+    form.elements.type.onchange = updatePetFields;
+    if (existing && existing.type === 'self') form.elements.type.disabled = true;
+    else form.elements.type.querySelector('[value="self"]').disabled = people.some(person => person.type === 'self');
+    updatePetFields();
+    form.querySelector('[data-add-medication]').onclick = () => {
+      addMedication();
+      medicationList.lastElementChild.querySelector('input').focus();
+    };
+    for (const [key, status] of [['no-medications', 'No current medications recorded'], ['unknown-medications', 'Current medications unknown']]) {
+      form.querySelector('[data-' + key + ']').onclick = () => {
+        medicationList.replaceChildren();
+        medicationStatus.textContent = status;
+      };
+    }
+    form.querySelector('[data-cancel]').onclick = drawPlan;
+    form.onsubmit = event => {
+      event.preventDefault();
+      const data = {};
+      for (const key of ['type','name','birthdate','age','region','alias','conditions','provider','species','lifestyle']) {
+        data[key] = form.elements[key].value.trim();
+      }
+      if (data.type !== 'pet') data.species = data.lifestyle = '';
+      data.medications = [...medicationList.children].map(row =>
+        Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name, input.value.trim()])));
+      data.medicationStatus = medicationStatus.textContent;
+      if (existing) Object.assign(existing, data);
+      else {
+        data.id = nextId++;
+        people.push(data);
+        selected = data.id;
+      }
+      drawPlan();
+      get('status').textContent = 'Profile saved in this preview.';
+    };
+    get('content').replaceChildren(head, form);
+    form.elements.name.focus();
+  }
+  get('add').onclick = () => editProfile();
+  get('close').onclick = () => get('dialog').close();
+  drawPlan();
+})();
+</script>
+</body>
+</html>

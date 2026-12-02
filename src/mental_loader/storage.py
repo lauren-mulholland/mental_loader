@@ -254,6 +254,20 @@ class AppointmentAccount(Base):
     data: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class CareAccount(Base):
+    __tablename__ = "care_accounts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    encrypted_data: Mapped[str] = mapped_column(Text)
+
+
 class OAuthAttempt(Base):
     __tablename__ = "oauth_attempts"
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

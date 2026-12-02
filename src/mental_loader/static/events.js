@@ -115,6 +115,9 @@ function renderUpcomingReminders() {
     })) + ' · ' + when;
     description.append(element('small', due, 'reminder-due'), element('strong', task.title));
     if (task.personal) {
+      if (task.title === 'Check your private care plan') {
+        description.append(actionButton('Open Care', () => setView('care', true), 'reminder-plan-link'));
+      }
       const recheck = rechecks[task.id];
       const details = recheck ? 'Recheck in ' + dateLabel(recheck + '-01', {
         month: 'long', year: 'numeric',

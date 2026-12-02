@@ -52,6 +52,7 @@ function signedOut() {
   drafts.clear();
   clearEventState();
   clearAppointments();
+  clearCare();
   assistantOpen = false;
   me = null;
   $('#new-private-chat').disabled = true;
@@ -587,6 +588,7 @@ $('#birthday-form').onsubmit = async (event) => {
 
 const viewCopy = {
   events: ['', 'Events', ''],
+  care: ['', 'Care', 'Private · Only you can see these profiles'],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
   meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
   shopping: ['Ready for the week', 'One less forgotten thing.', 'A shared shopping list is coming next.'],
@@ -619,8 +621,10 @@ function setView(view, focus = false) {
   $('#events-panel').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
-  $('#ai-badge').hidden = view === 'events';
+  $('#ai-badge').hidden = ['events', 'care'].includes(view);
   $('#event-add-birthday').hidden = view !== 'events';
+  $('#care-add').hidden = view !== 'care' || !me?.user_id;
+  $('#care-panel').hidden = view !== 'care';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
   $('#upcoming-panel').hidden = view !== 'events';
   $('#assistant-panel').hidden = view !== 'assistant' && !(view === 'events' && assistantOpen);
@@ -629,7 +633,7 @@ function setView(view, focus = false) {
   $('#setup-panel').hidden = view !== 'settings';
   const future = ['meals', 'shopping', 'stock'].includes(view);
   $('#future-panel').hidden = !future;
-  $('#view-grid').hidden = future;
+  $('#view-grid').hidden = future || view === 'care';
   $('#record-scope').hidden = !['events', 'assistant'].includes(view);
   if (future) {
     $('#future-heading').textContent = title;
@@ -640,6 +644,7 @@ function setView(view, focus = false) {
     }[view];
   }
   if (focus) $('#view-title').focus();
+  if (view === 'care' && me) void loadCare();
   if (conversation) void loadAppointments();
 }
 document.querySelectorAll('[data-view]').forEach((button) => {
@@ -656,6 +661,7 @@ $('#assistant-close').onclick = () => {
 };
 bindEvents();
 bindAppointments();
+bindCare();
 resetBirthday();
 $('#future-assistant').onclick = () => setView('assistant', true);
 setView(new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation') ? 'assistant' : 'events'));

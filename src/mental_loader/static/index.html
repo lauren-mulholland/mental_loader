@@ -13,6 +13,7 @@
   <script defer src="/static/holidays.js"></script>
   <script defer src="/static/events.js"></script>
   <script defer src="/static/appointments.js"></script>
+  <script defer src="/static/care.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -47,6 +48,7 @@
       <a class="wordmark" href="/">m. <span>mental loader</span></a>
       <nav id="category-nav" aria-label="Household sections">
         <button type="button" data-view="events" class="active" aria-current="page"><span aria-hidden="true">◷</span> Events</button>
+        <button type="button" data-view="care"><span aria-hidden="true">♡</span> Care</button>
         <button type="button" data-view="meals"><span aria-hidden="true">♧</span> Meals <small>Next</small></button>
         <button type="button" data-view="shopping"><span aria-hidden="true">▤</span> Shopping <small>Next</small></button>
         <button type="button" data-view="stock"><span aria-hidden="true">▦</span> Stock &amp; supplies <small>Next</small></button>
@@ -72,10 +74,92 @@
           <button type="button" id="assistant-toggle" class="secondary" aria-controls="assistant-panel"
             aria-expanded="false">✧ Assistant</button>
           <button type="button" id="event-add-birthday" aria-controls="birthday-editor">+ Add birthday</button>
+          <button type="button" id="care-add" aria-controls="care-content" hidden disabled>+ Add profile</button>
         </div>
       </header>
       <p id="view-description" class="view-description">Birthdays and the little steps that make them thoughtful.</p>
       <p id="record-scope" class="scope-note"></p>
+      <section id="care-panel" hidden aria-label="Private family care">
+        <p id="care-status" class="fine" role="status"></p>
+        <div id="care-workspace" hidden>
+          <section class="task-panel care-roster" aria-labelledby="care-profiles-heading">
+            <h2 id="care-profiles-heading">Family profiles</h2>
+            <div id="care-profiles"></div>
+          </section>
+          <section id="care-content" class="task-panel" aria-label="Care plan"></section>
+        </div>
+        <dialog id="care-dialog" aria-labelledby="care-dialog-title">
+          <div class="panel-heading"><h2 id="care-dialog-title"></h2>
+            <button type="button" id="care-dialog-close" class="quiet" aria-label="Close care details">×</button>
+          </div>
+          <div id="care-dialog-content"></div>
+        </dialog>
+        <template id="care-profile-template">
+          <form class="record-form care-fields">
+            <div class="care-pair">
+              <label>Profile type<select name="kind">
+                <option value="self">Me</option><option value="adult">Adult</option>
+                <option value="child">Child</option><option value="pet">Pet</option>
+              </select></label>
+              <label>Name or nickname<input name="name" maxlength="80" required></label>
+            </div>
+            <div class="care-pair">
+              <label>Date of birth<input name="birth_date" type="date"></label>
+              <label>Age in years, if birth date is unknown<input name="age" type="number" min="0" max="140"></label>
+            </div>
+            <div class="care-pair">
+              <label>Country<select name="country">
+                <option value="">Choose country</option><option value="AU">Australia</option>
+                <option value="other">Other</option>
+              </select></label>
+              <label>State or region<input name="region" maxlength="80"></label>
+            </div>
+            <label>Calendar name or alias<input name="alias" maxlength="80" placeholder="Optional"></label>
+            <div class="care-pair" data-pet-fields hidden>
+              <label>Species<input name="species" maxlength="40" placeholder="e.g. Dog"></label>
+              <label>Breed or lifestyle details<input name="lifestyle" maxlength="120"></label>
+            </div>
+            <section class="care-entry-editor" aria-label="Existing conditions">
+              <div class="care-entry-head"><h3>Any existing conditions?</h3>
+                <label>Conditions recorded<select name="condition_status">
+                  <option value="">Add details below</option><option value="none">None</option>
+                  <option value="unknown">Not sure</option>
+                </select></label>
+              </div>
+              <div data-conditions></div>
+              <button type="button" class="quiet" data-add-condition>+ Add condition</button>
+            </section>
+            <section class="care-entry-editor" aria-label="Current medications">
+              <div class="care-entry-head"><h3>Any current medications?</h3>
+                <label>Medications recorded<select name="medication_status">
+                  <option value="">Add details below</option><option value="none">None</option>
+                  <option value="unknown">Not sure</option>
+                </select></label>
+              </div>
+              <div data-medications></div>
+              <button type="button" class="quiet" data-add-medication>+ Add medication</button>
+            </section>
+            <div class="care-actions">
+              <button type="submit">Save profile</button>
+              <button type="button" class="quiet" data-cancel>Cancel</button>
+              <button type="button" class="quiet" data-delete hidden>Delete profile</button>
+            </div>
+            <p data-feedback class="fine" role="status"></p>
+          </form>
+        </template>
+        <template id="care-entry-template">
+          <fieldset class="care-entry">
+            <legend></legend>
+            <label>Name<input data-field="name" maxlength="80" required></label>
+            <label data-instructions>Provider instructions<input data-field="instructions" maxlength="240" placeholder="Optional"></label>
+            <div class="care-pair">
+              <label>Provider review date<input type="date" data-field="review_day"></label>
+              <label data-refill>Refill date<input type="date" data-field="refill_day"></label>
+            </div>
+            <button type="button" class="quiet" data-remove>Remove</button>
+          </fieldset>
+        </template>
+      </section>
       <section id="future-panel" class="future-panel" hidden aria-labelledby="future-heading">
         <span class="welcome-symbol" aria-hidden="true">♧</span><p class="eyebrow">Still taking shape</p>
         <h2 id="future-heading"></h2><p id="future-description"></p>
