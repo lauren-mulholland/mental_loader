@@ -160,6 +160,9 @@ def restore_backup(settings, source, target_url, homes_output):
                     continue
                 rows = payload["tables"][table.name]
                 for row in rows:
+                    if table.name == "care_mcp_access":
+                        # Keep the private chat seal, but never revive bearer credentials.
+                        row.update(token_hash=None, expires_at=None)
                     for column in table.columns:
                         if isinstance(column.type, DateTime) and row.get(column.name) is not None:
                             row[column.name] = datetime.fromisoformat(row[column.name])

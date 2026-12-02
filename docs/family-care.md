@@ -66,3 +66,25 @@ uses the existing personal reminder delivery path. Suggested care
 appears for review before a reminder is created. Notification and Events
 reminder titles can stay generic while the private Care record holds details.
 Email-to-calendar and Google Calendar writes are separate future work.
+
+### Assistant access and future appointment check-ins
+
+The personal Assistant can use [Care MCP](mcp-application-interface.md#care-mcp)
+to record medications and planned or completed tests after the user supplies
+the details. The tool returns a receipt with the saved record and a link to
+Care. Medications appear in the medication list. Open test follow-ups appear
+under Suggested follow-ups. The tools also list recorded tests, including
+completed tests. Shared household Assistant sessions have no Care access.
+
+In a future increment, an elapsed appointment on the selected calendar can prompt one private
+check-in, such as “Did you get a new or changed prescription at your GP
+appointment?” Let the user say the visit did not happen, report no change,
+or defer the question. If they report a prescription change, ask for the
+medication, the current instructions, and how many repeats the prescription
+allows after the first supply. Ask for collection details and provider review
+timing when they are relevant and known. Save unknown fields as unknown.
+
+Use the same Care record and refill calculations as the form. The calendar
+supplies the prompt. Medication changes come from the user's answer. Keep
+health details out of notification previews, deduplicate by calendar event
+and profile, and record the source of tool changes for review.

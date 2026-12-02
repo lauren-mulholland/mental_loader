@@ -1,6 +1,7 @@
 """Encrypted family profiles and reviewable, sourced Care suggestions."""
 
 import calendar
+import json
 from datetime import date, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
@@ -41,14 +42,17 @@ class CareInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-class Condition(CareInput):
-    id: UUID
+class RecordDetails(CareInput):
     name: Label
     instructions: str = Field(default="", max_length=240)
     review_day: date | None = None
 
 
-class Medication(Condition):
+class Condition(RecordDetails):
+    id: UUID
+
+
+class MedicationDetails(RecordDetails):
     refill_day: date | None = None
     last_reviewed: date | None = None
     review_mode: Literal["interval", "date", "unknown"] | None = None
@@ -58,6 +62,34 @@ class Medication(Condition):
     supply_unit: Literal["days", "weeks", "months"] = "days"
     repeats_allowed: int | None = Field(default=None, ge=0, le=99)
     repeats_collected: int | None = Field(default=None, ge=0, le=99)
+
+
+class Medication(MedicationDetails):
+    id: UUID
+
+
+class TestDetails(CareInput):
+    name: Label
+    status: Literal["planned", "completed"] = "planned"
+    day: date | None = Field(default=None, description="Booked or completed test date, if known.")
+    follow_up_day: date | None = None
+    notes: str = Field(default="", max_length=240)
+
+
+class ProfileRef(CareInput):
+    profile_id: UUID
+
+
+class CareCapture(ProfileRef):
+    request_id: UUID = Field(description="Reuse this UUID when retrying the same capture.")
+
+
+class AddMedication(CareCapture):
+    medication: MedicationDetails
+
+
+class AddTest(CareCapture):
+    test: TestDetails
 
 
 class Profile(CareInput):
@@ -74,6 +106,7 @@ class Profile(CareInput):
     medication_status: Literal["", "none", "unknown"] = ""
     conditions: list[Condition] = Field(default_factory=list, max_length=10)
     medications: list[Medication] = Field(default_factory=list, max_length=10)
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class CareSetting(CareInput):
@@ -139,6 +172,27 @@ def medication_plan(medication):
     used = medication.get("repeats_collected")
     remaining = allowed - used if allowed is not None and used is not None else None
     return {"supply_end": end, "next_review": review, "repeats_remaining": remaining}
+
+
+def validate_medication(medication, today):
+    if any(
+        day and (day > today or day.year < today.year - 140)
+        for day in (medication.last_reviewed, medication.last_collection)
+    ):
+        raise ApplicationError(422, "Enter a past or current review and collection date.")
+    if (
+        medication.repeats_allowed is not None
+        and medication.repeats_collected is not None
+        and medication.repeats_collected > medication.repeats_allowed
+    ):
+        raise ApplicationError(422, "Repeats collected cannot exceed repeats allowed.")
+
+
+def serialize_medication(medication):
+    value = medication.model_dump(mode="json")
+    if value["last_collection"] and value["supply_length"]:
+        value["refill_day"] = None
+    return value
 
 
 def proposal(key, title, reason, source, url=None, *, terms=(), due_on=None, interval=0):
@@ -291,6 +345,17 @@ def tracked(profile):
                     "Your medication record",
                     due_on=day,
                 )
+    for test in profile.get("tests", []):
+        if test["status"] == "completed" and not test["follow_up_day"]:
+            continue
+        day = test["follow_up_day"] or test["day"]
+        yield proposal(
+            f"test:{test['id']}:{test['status']}:{day}",
+            "Follow up on " + test["name"] if day else "Confirm timing for " + test["name"],
+            "A test you recorded in Care. Check the timing with your provider as needed.",
+            "Your test record",
+            due_on=day,
+        )
 
 
 class Care:
@@ -328,6 +393,89 @@ class Care:
         with self.sessions() as db:
             _, data, _, _ = self.load(db, tenant)
             return self.board(db, tenant, data)
+
+    @staticmethod
+    def find_profile(data, profile_id):
+        profile = data["profiles"].get(str(profile_id))
+        if profile is None:
+            raise ApplicationError(404, "Care profile not found.")
+        return profile
+
+    def list_mcp_profiles(self, tenant, _):
+        with self.sessions() as db:
+            _, data, _, _ = self.load(db, tenant)
+            return {
+                "profiles": [
+                    {key: profile[key] for key in ("id", "name", "kind")}
+                    for profile in data["profiles"].values()
+                ]
+            }
+
+    def list_mcp_records(self, tenant, body):
+        with self.sessions() as db:
+            _, data, _, _ = self.load(db, tenant)
+            profile = self.find_profile(data, body.profile_id)
+            return {
+                "profile": {"id": profile["id"], "name": profile["name"]},
+                "medications": [
+                    {**medication, "plan": medication_plan(medication)}
+                    for medication in profile["medications"]
+                ],
+                "tests": profile.get("tests", []),
+            }
+
+    def add_mcp_medication(self, tenant, body):
+        validate_medication(body.medication, self.today(tenant))
+        return self.capture_mcp_record(
+            tenant, body, "medications", serialize_medication(body.medication), 10
+        )
+
+    def add_mcp_test(self, tenant, body):
+        test = body.test
+        if test.status == "completed" and test.day and test.day > self.today(tenant):
+            raise ApplicationError(422, "A completed test date must be today or earlier.")
+        if test.day and test.follow_up_day and test.follow_up_day < test.day:
+            raise ApplicationError(422, "A follow-up date cannot be before the test date.")
+        return self.capture_mcp_record(tenant, body, "tests", test.model_dump(mode="json"), 50)
+
+    def capture_mcp_record(self, tenant, body, collection, value, capacity):
+        request = str(body.request_id)
+        signature = digest(json.dumps([str(body.profile_id), collection, value], sort_keys=True))
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, body.profile_id)
+            entries = profile.setdefault(collection, [])
+            requests = data.setdefault("mcp_requests", {})
+            entry = next((item for item in entries if item["id"] == request), None)
+            if request in requests:
+                if requests[request]["signature"] != signature or entry is None:
+                    raise ApplicationError(409, "This request ID has already been used.")
+            else:
+                if entry is not None:
+                    raise ApplicationError(409, "This request ID has already been used.")
+                if len(entries) >= capacity:
+                    raise ApplicationError(422, "This Care profile has reached its record limit.")
+                entry = {"id": request, **value}
+                entries.append(entry)
+                if collection == "medications":
+                    profile["medication_status"] = ""
+                profile["revision"] = profile.get("revision", 0) + 1
+                requests[request] = {
+                    "signature": signature,
+                    "profile_id": profile["id"],
+                    "source": "assistant",
+                    "created_at": now().isoformat(),
+                }
+                self.save(db, tenant, row, data, vault, scope)
+            return {
+                "profile": {"id": profile["id"], "name": profile["name"]},
+                "record": {**entry, "plan": medication_plan(entry)}
+                if collection == "medications"
+                else entry,
+                "source": "assistant",
+                "care_url": self.settings.public_origin.rstrip("/") + "/?view=care",
+            }
 
     def board(self, db, tenant, data):
         today = self.today(tenant)
@@ -391,6 +539,8 @@ class Care:
             profiles.append(
                 {
                     **profile,
+                    "revision": profile.get("revision", 0),
+                    "tests": profile.get("tests", []),
                     "country_name": country_name(profile["country"]),
                     "region_name": region_name(profile["country"], profile["region"]),
                     "medications": [
@@ -420,17 +570,7 @@ class Care:
         if body.country and not country_name(body.country):
             raise ApplicationError(422, "Choose a valid guidance country.")
         for medication in body.medications:
-            if any(
-                day and (day > today or day.year < today.year - 140)
-                for day in (medication.last_reviewed, medication.last_collection)
-            ):
-                raise ApplicationError(422, "Enter a past or current review and collection date.")
-            if (
-                medication.repeats_allowed is not None
-                and medication.repeats_collected is not None
-                and medication.repeats_collected > medication.repeats_allowed
-            ):
-                raise ApplicationError(422, "Repeats collected cannot exceed the repeats allowed.")
+            validate_medication(medication, today)
         if (body.conditions and body.condition_status) or (
             body.medications and body.medication_status
         ):
@@ -443,6 +583,9 @@ class Care:
             account_lock(db, tenant)
             row, data, vault, scope = self.load(db, tenant)
             previous = data["profiles"].get(profile_id, {})
+            revision = previous.get("revision", 0)
+            if body.expected_revision is not None and body.expected_revision != revision:
+                raise ApplicationError(409, "This profile changed. Reopen it before saving.")
             location_changed = (body.country, body.region) != (
                 previous.get("country"),
                 previous.get("region"),
@@ -457,10 +600,12 @@ class Care:
                 raise ApplicationError(409, "A Me profile already exists.")
             if not previous and len(data["profiles"]) >= 24:
                 raise ApplicationError(422, "You can save up to 24 profiles.")
-            value = body.model_dump(mode="json")
-            for medication in value["medications"]:
-                if medication["last_collection"] and medication["supply_length"]:
-                    medication["refill_day"] = None
+            value = body.model_dump(mode="json", exclude={"expected_revision", "medications"})
+            value["medications"] = [
+                serialize_medication(medication) for medication in body.medications
+            ]
+            value["tests"] = previous.get("tests", [])
+            value["revision"] = revision + 1
             if body.kind != "pet":
                 value.update(species="", lifestyle="")
             if "age" not in body.model_fields_set and not body.birth_date:
@@ -502,6 +647,12 @@ class Care:
                 for key, value in data["decisions"].items()
                 if value["profile_id"] != profile_id
             }
+            if "mcp_requests" in data:
+                data["mcp_requests"] = {
+                    key: value
+                    for key, value in data["mcp_requests"].items()
+                    if value["profile_id"] != profile_id
+                }
             self.save(db, tenant, row, data, vault, scope)
             return self.board(db, tenant, data)
 

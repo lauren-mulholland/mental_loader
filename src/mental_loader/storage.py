@@ -268,6 +268,24 @@ class CareAccount(Base):
     encrypted_data: Mapped[str] = mapped_column(Text)
 
 
+class CareMcpAccess(Base):
+    __tablename__ = "care_mcp_access"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    private_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id"), unique=True
+    )
+
+
 class OAuthAttempt(Base):
     __tablename__ = "oauth_attempts"
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

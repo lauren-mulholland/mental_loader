@@ -14,10 +14,12 @@ from test_accounts import account
 from test_feasibility import submit
 
 from mental_loader.backups import create_backup, restore_backup
+from mental_loader.care_mcp_access import issue_token
 from mental_loader.integrations import save_connection, scope
 from mental_loader.security import Vault
 from mental_loader.storage import (
     Birthday,
+    CareMcpAccess,
     IntegrationConnection,
     LoginSession,
     Message,
@@ -56,9 +58,16 @@ def test_encrypted_backup_restores_data_and_native_state_to_fresh_destination(
         user_id,
         {"refresh_token": "synthetic-secret"},
     )
+    private_chat = client.post("/api/conversations", json={"visibility": "private"}).json()["id"]
+    with app.state.sessions.begin() as db:
+        issue_token(db, households[0][0], user_id)
+        db.get(CareMcpAccess, (households[0][0], user_id)).private_conversation_id = private_chat
     birthday_id = str(uuid4())
     assert client.put(f"/api/birthdays/{birthday_id}", json={
-        "conversation_id": client.get("/api/conversations").json()[0]["id"],
+        "conversation_id": next(
+            row["id"] for row in client.get("/api/conversations").json()
+            if row["visibility"] == "household"
+        ),
         "recipient": "Synthetic birthday", "birth_date": "1987-02-20",
     }).status_code == 200
     home = tmp_path / "synthetic-home"
@@ -98,6 +107,9 @@ def test_encrypted_backup_restores_data_and_native_state_to_fresh_destination(
                 is not None
             )
             assert list(db.scalars(select(LoginSession))) == []
+            care_access = db.get(CareMcpAccess, (households[0][0], user_id))
+            assert care_access.private_conversation_id == private_chat
+            assert care_access.token_hash is None and care_access.expires_at is None
             connection = db.scalar(select(IntegrationConnection))
             assert (
                 Vault(key).open(connection.encrypted_credentials, scope(households[0][0], user_id))[

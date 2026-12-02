@@ -8,9 +8,10 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from mental_loader.storage import (
+    CareMcpAccess,
     Household,
     LoginSession,
     Membership,
@@ -159,4 +160,9 @@ def rotate_credentials(db, user):
         (OAuthAttempt, OAuthAttempt.user_id),
     ):
         db.execute(delete(model).where(column == user.id))
+    db.execute(
+        update(CareMcpAccess)
+        .where(CareMcpAccess.user_id == user.id)
+        .values(token_hash=None, expires_at=None)
+    )
     return {"access_code": access, "recovery_code": recovery}

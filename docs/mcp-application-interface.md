@@ -53,6 +53,50 @@ The single native no-agent reminder cron job, deterministic dispatch/outbox, app
 
 For the existing application boundary and memory ownership context, see [architecture](architecture.md), [design decisions](design-decisions.md) and [development handoff](handoff.md). Hermes' upstream [MCP documentation](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) describes its MCP client support; runtime-specific compatibility remains an implementation check.
 
+## Care MCP
+
+The Care tools list profile names, read medications and tests for a selected
+profile, and add a medication or test to the same encrypted account record
+used by Care. Writes require a stable request UUID and return a saved record
+receipt. Unknown dates and prescription details can stay blank. A planned
+test or a recorded follow-up appears in Care suggestions. The tool records a
+test as described by the user, including whether they already had it.
+
+For an external personal assistant that supports Streamable HTTP and bearer
+headers, an operator runs this command against the intended app database:
+
+```sh
+uv run python -m mental_loader.cli issue-care-mcp-token \
+  --household-id HOUSEHOLD_ID --user-id USER_ID \
+  --output .local/care-mcp.json
+```
+
+Use the URL from the private file, which is the app origin followed by
+`/mcp/care`. Put the token in the client's secret storage and send it as
+`Authorization: Bearer TOKEN`. The token is Care-only and expires after
+30 days. Issuing a new one replaces the previous token. Use
+`revoke-care-mcp-token` with the same IDs to revoke it. Account recovery
+also revokes active Care tokens.
+
+For the built-in Assistant, first register a separate isolated runtime for a
+private chat where the account holder is the sole participant. Then run:
+
+```sh
+uv run python -m mental_loader.cli enable-care-mcp-runtime \
+  --household-id HOUSEHOLD_ID --user-id USER_ID --conversation-id CHAT_ID
+```
+
+This enables Care tools on the existing `/mcp` connection for that runtime.
+Restart the private runtime if it has cached its tool list. The chat remains
+owner-only because its history may contain Care details. The shared Assistant
+and other private chats keep their existing tool scopes. Revoking that runtime
+through the existing `revoke-runtime` command stops its access.
+
+Example requests include “Add the prescription I collected yesterday to my
+Care profile” and “Record my blood test for Tuesday.” The assistant should
+ask for missing details that matter, such as which profile the user means,
+and then report the tool receipt. Proactive appointment check-ins are future work.
+
 ## Birthday implementation
 
 The application now serves stateless Streamable HTTP at `/mcp` under the existing runtime bearer scope. The pinned Hermes client discovers it as `mental_loader` via environment references for the origin and credential. Browser calls use sign-in cookies and the same planning operations. The MCP surface exposes people and settings reads, explicit gift idea capture, bulk preview, and edit receipts. The signed-in browser performs apply and undo. No model-provided flag can approve a write. Preview, apply and undo are scoped to the selected app conversation. Existing native task and reminder tools remain available and have no equivalent in this MCP tool set.

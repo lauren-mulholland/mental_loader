@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from mental_loader.application import ApplicationError
+from mental_loader.care import AddMedication, AddTest, CareInput, ProfileRef
 from mental_loader.planning import BulkInput, IdeaInput, PreviewInput, Scope
 
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
@@ -37,7 +38,34 @@ def tools_for(planning):
     }
 
 
-def dispatch(payload, tenant, planning):
+def care_tools(care):
+    return {
+        "list_care_profiles": (
+            CareInput,
+            care.list_mcp_profiles,
+            "List private Care profile names and IDs.",
+        ),
+        "list_care_records": (
+            ProfileRef,
+            care.list_mcp_records,
+            "Read medications and tests for one Care profile.",
+        ),
+        "add_care_medication": (
+            AddMedication,
+            care.add_mcp_medication,
+            "Record medication details supplied or confirmed by the user. Ask which profile if "
+            "unclear. Leave unknown inputs blank and reuse request_id for a retry.",
+        ),
+        "add_care_test": (
+            AddTest,
+            care.add_mcp_test,
+            "Record a planned or completed test explicitly reported by the user. Ask when its "
+            "status is unclear. Leave unknown dates blank and reuse request_id for a retry.",
+        ),
+    }
+
+
+def dispatch(payload, tenant, tools):
     if not isinstance(payload, dict):
         return rpc_error(None, -32600, "Invalid request")
     method, request_id = payload.get("method"), payload.get("id")
@@ -48,7 +76,6 @@ def dispatch(payload, tenant, planning):
         return Response(status_code=202)
     if "id" not in payload or not isinstance(params, dict):
         return rpc_error(request_id, -32600, "Invalid request")
-    tools = tools_for(planning)
     if method == "initialize":
         version = params.get("protocolVersion")
         result = {

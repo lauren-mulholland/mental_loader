@@ -458,6 +458,7 @@ function editCareProfile(previous) {
     event.preventDefault();
     const data = Object.fromEntries(textFields.map(key => [key, form.elements[key].value.trim()]));
     data.birth_date = form.elements.birth_date.value || null;
+    if (previous) data.expected_revision = previous.revision;
     for (const [kind, collection] of recordGroups) {
       const group = form.querySelector('[data-' + collection + ']');
       data[collection] = data[kind + '_status'] ? [] : Array.from(group.children, row => {

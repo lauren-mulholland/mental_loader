@@ -30,8 +30,11 @@ from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.care import Care, CareDecision, CareSetting, Profile
 from mental_loader.care_locations import countries, country_name, regions
+from mental_loader.care_mcp_access import authenticate as authenticate_care_mcp
+from mental_loader.care_mcp_access import is_care_conversation, lock_conversation, runtime_allowed
 from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
+from mental_loader.mcp_interface import care_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
 from mental_loader.permissions import visible_conversations
 from mental_loader.planning import (
@@ -187,7 +190,10 @@ def create_app(settings=None, start_worker=True):
     async def headers(request, call_next):
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             # Required on every browser mutation, including login/logout.
-            tool_request = request.url.path.startswith("/api/tool/") or request.url.path == "/mcp"
+            tool_request = request.url.path.startswith("/api/tool/") or request.url.path in (
+                "/mcp",
+                "/mcp/care",
+            )
             if not tool_request and request.headers.get("origin") != settings.public_origin.rstrip(
                 "/"
             ):
@@ -208,7 +214,7 @@ def create_app(settings=None, start_worker=True):
             "connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
             "form-action 'self'"
         )
-        if request.url.path.startswith("/api/") or request.url.path == "/mcp":
+        if request.url.path.startswith("/api/") or request.url.path in ("/mcp", "/mcp/care"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -353,16 +359,43 @@ def create_app(settings=None, start_worker=True):
     def birthday_save(birthday_id: UUID, body: BirthdayInput, request: Request):
         return operations.save_birthday(action_principal(request), str(birthday_id), body)
 
+    def mcp_request(request):
+        origin = request.headers.get("origin")
+        if origin and origin != settings.public_origin.rstrip("/"):
+            raise HTTPException(403, "Origin not allowed")
+        return request.method == "POST"
+
     @app.api_route("/mcp", methods=["POST", "GET", "DELETE"])
     def application_mcp(
         request: Request, payload: object = Body(default=None), tenant=Depends(tool_household)
     ):
-        origin = request.headers.get("origin")
-        if origin and origin != settings.public_origin.rstrip("/"):
-            raise HTTPException(403, "Origin not allowed")
-        if request.method != "POST":
+        if not mcp_request(request):
             return Response(status_code=405, headers={"Allow": "POST"})
-        return dispatch_mcp(payload, tenant, planning)
+        tools = tools_for(planning)
+        with sessions() as db:
+            if runtime_allowed(db, tenant):
+                tools.update(care_tools(care))
+        return dispatch_mcp(payload, tenant, tools)
+
+    @app.api_route("/mcp/care", methods=["POST", "GET", "DELETE"])
+    def personal_care_mcp(request: Request, payload: object = Body(default=None)):
+        if not mcp_request(request):
+            return Response(status_code=405, headers={"Allow": "POST"})
+        authorization = request.headers.get("authorization", "")
+        quota(f"care-mcp-auth:{request.client.host}", 120)
+        with sessions() as db:
+            tenant = (
+                authenticate_care_mcp(db, authorization.removeprefix("Bearer "))
+                if (authorization.startswith("Bearer "))
+                else None
+            )
+        if tenant is None:
+            raise HTTPException(
+                401,
+                "A personal Care credential is required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return dispatch_mcp(payload, tenant, care_tools(care))
 
     @app.get("/api/events/{conversation_id}")
     def event_board(conversation_id: UUID, tenant=Depends(household)):
@@ -828,6 +861,7 @@ def create_app(settings=None, start_worker=True):
             row.visibility != "private"
             or row.owner_id != tenant.user_id
             or private_conversation(db, row.id)
+            or is_care_conversation(db, row.id)
         ):
             raise HTTPException(403, "Only the private chat creator can manage participants")
         return row
@@ -864,6 +898,9 @@ def create_app(settings=None, start_worker=True):
     def add_participant(conversation_id: str, body: ParticipantInput, tenant=Depends(household)):
         with sessions.begin() as db:
             managed_conversation(db, tenant, conversation_id)
+            lock_conversation(db, conversation_id)
+            if is_care_conversation(db, conversation_id):
+                raise HTTPException(403, "Care conversations cannot be shared")
             user_id = str(body.user_id)
             if db.get(Membership, (tenant.id, user_id)) is None:
                 raise HTTPException(404, "Household member not found")
@@ -926,8 +963,10 @@ def create_app(settings=None, start_worker=True):
                     )
                 ),
                 "can_manage_participants": (
-                    conversation.visibility == "private" and conversation.owner_id == tenant.user_id
+                    conversation.visibility == "private"
+                    and conversation.owner_id == tenant.user_id
                     and not private_conversation(db, conversation.id)
+                    and not is_care_conversation(db, conversation.id)
                 ),
                 "messages": [
                     {"id": r.id, "role": r.role, "content": r.content, "created_at": r.created_at}
