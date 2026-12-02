@@ -58,6 +58,21 @@ Australia region selection, both review date modes, and matching supply
 estimates and repeat counts before and after a collection. The app retains
 its existing navigation and profile sections around the revised form.
 
+### Adding the first profile
+
+The [approved Add profile mockup](mockups/care-add-profile.html) shows one
+**Add profile** action in the empty state. The old **Add me** action opened the
+same editor. Choose **Me**, **Adult family member**, **Child**, or **Pet** using
+the existing profile type field. After the first save, Family profiles appears
+and **Add profile** moves to the page header. Cancel returns focus to the action
+that opened the editor. Deleting the last profile restores the empty state.
+
+The live screen uses the app's existing typography, controls and full editor.
+The mockup abbreviates the optional details and saved profile to illustrate
+the add flow. The review checked the live flow at desktop and mobile widths,
+including button size and styling, keyboard focus, save and reload, and the
+return to the empty state after deleting the last profile.
+
 ### Privacy and reminders
 
 Profiles are encrypted and visible only to the signed-in account that added

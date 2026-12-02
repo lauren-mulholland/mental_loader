@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a Care profile | Approved mockup</title>
+<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+</head>
+<body>
+<div id="care-add-profile-preview">
+  <header class="care-top">
+    <div>
+      <h1>Care</h1>
+      <p>Private · Only you can see these profiles</p>
+    </div>
+    <button class="care-primary" type="button" data-add-header hidden>Add profile</button>
+  </header>
+  <div class="care-layout">
+    <aside aria-labelledby="care-demo-family" hidden>
+      <h2 id="care-demo-family">Family profiles</h2>
+      <ul data-profiles></ul>
+    </aside>
+    <section class="care-panel" data-empty>
+      <h2>Who would you like to keep track of?</h2>
+      <p>Add yourself, a family member, or a pet. You can start with just a name.</p>
+      <button class="care-primary" type="button" data-add-first>Add profile</button>
+    </section>
+    <section class="care-panel" data-editor hidden>
+      <h2>Add family profile</h2>
+      <form>
+        <div class="care-fields">
+          <label>Profile type
+            <select name="kind">
+              <option value="self">Me</option>
+              <option value="adult">Adult family member</option>
+              <option value="child">Child</option>
+              <option value="pet">Pet</option>
+            </select>
+          </label>
+          <label>Name or nickname<input name="name" required maxlength="80"></label>
+          <label data-species hidden>Species<input name="species" placeholder="e.g. Dog"></label>
+        </div>
+        <details>
+          <summary>Optional care details</summary>
+          <div class="care-fields">
+            <label>Date of birth<input name="birth_date" type="date"></label>
+            <label>Calendar name or alias<input name="alias"></label>
+          </div>
+        </details>
+        <div class="care-actions">
+          <button class="care-primary" type="submit">Save profile</button>
+          <button class="care-secondary" type="button" data-cancel>Cancel</button>
+        </div>
+      </form>
+    </section>
+    <section class="care-panel" data-saved hidden>
+      <h2 data-name></h2>
+      <p data-kind></p>
+    </section>
+  </div>
+</div>
+<style>
+  #care-add-profile-preview {
+    color-scheme: light dark;
+    --care-background: light-dark(#f6f7f2, #182321);
+    --care-surface: light-dark(#fff, #24312e);
+    --care-text: light-dark(#233833, #edf4ef);
+    --care-muted: light-dark(#546e64, #afc2b9);
+    --care-border: light-dark(#dce5db, #455851);
+    --care-action: light-dark(#21584c, #a8dbca);
+    --care-action-text: light-dark(#fff, #152c25);
+    font: 15px/1.45 system-ui, sans-serif;
+    color: var(--care-text);
+    background: var(--care-background);
+    padding: clamp(16px, 3vw, 30px);
+    border-radius: 16px;
+  }
+  #care-add-profile-preview *, #care-add-profile-preview *::before { box-sizing: border-box; }
+  #care-add-profile-preview [hidden] { display: none !important; }
+  #care-add-profile-preview h1, #care-add-profile-preview h2, #care-add-profile-preview p { margin: 0; }
+  #care-add-profile-preview h1 { font: 500 40px/1.1 Georgia, serif; }
+  #care-add-profile-preview h2 { font: 500 26px/1.15 Georgia, serif; }
+  #care-add-profile-preview p { margin-top: 8px; color: var(--care-muted); }
+  #care-add-profile-preview .care-top {
+    display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 22px;
+  }
+  #care-add-profile-preview .care-layout { display: flex; align-items: flex-start; gap: 14px; }
+  #care-add-profile-preview .care-panel, #care-add-profile-preview aside {
+    background: var(--care-surface); border: 1px solid var(--care-border); border-radius: 17px;
+    padding: clamp(16px, 3vw, 23px);
+  }
+  #care-add-profile-preview .care-panel { flex: 1; min-width: 0; }
+  #care-add-profile-preview aside { width: 28%; }
+  #care-add-profile-preview aside h2 { font: 600 16px/1.3 system-ui, sans-serif; }
+  #care-add-profile-preview aside ul { padding: 0; margin: 10px 0 0; list-style: none; }
+  #care-add-profile-preview aside li + li { margin-top: 5px; }
+  #care-add-profile-preview aside button { width: 100%; text-align: left; }
+  #care-add-profile-preview button, #care-add-profile-preview input, #care-add-profile-preview select {
+    min-height: 44px; border: 1px solid var(--care-border); border-radius: 10px;
+    padding: 8px 12px; font: inherit; color: var(--care-text); background: var(--care-background);
+  }
+  #care-add-profile-preview button { font-weight: 600; }
+  #care-add-profile-preview .care-primary {
+    background: var(--care-action); color: var(--care-action-text); border-color: transparent;
+  }
+  #care-add-profile-preview [data-add-first] { margin-top: 18px; }
+  #care-add-profile-preview .care-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #care-add-profile-preview label { display: grid; gap: 4px; min-width: 0; }
+  #care-add-profile-preview input, #care-add-profile-preview select { width: 100%; min-width: 0; font-size: 16px; }
+  #care-add-profile-preview form, #care-add-profile-preview .care-actions,
+  #care-add-profile-preview details .care-fields { margin-top: 14px; }
+  #care-add-profile-preview details { margin-top: 14px; }
+  #care-add-profile-preview .care-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 535px) {
+    #care-add-profile-preview .care-layout { flex-direction: column; }
+    #care-add-profile-preview .care-panel, #care-add-profile-preview aside { width: 100%; }
+    #care-add-profile-preview .care-fields { grid-template-columns: 1fr; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('care-add-profile-preview');
+  const get = selector => root.querySelector(selector);
+  const empty = get('[data-empty]');
+  const editor = get('[data-editor]');
+  const saved = get('[data-saved]');
+  const roster = get('aside');
+  const first = get('[data-add-first]');
+  const header = get('[data-add-header]');
+  const form = get('form');
+  const {kind, name, species} = form.elements;
+  const profiles = [];
+  const show = (state, profile) => {
+    const editing = state === 'editing';
+    empty.hidden = state !== 'empty';
+    editor.hidden = !editing;
+    saved.hidden = state !== 'saved';
+    roster.hidden = profiles.length === 0;
+    header.hidden = state !== 'saved';
+    if (profile) {
+      get('[data-name]').textContent = profile.name;
+      get('[data-kind]').textContent = profile.kind;
+    }
+  };
+  const syncSpecies = () => {
+    const isPet = kind.value === 'pet';
+    get('[data-species]').hidden = !isPet;
+    species.required = isPet;
+  };
+  const open = () => {
+    form.reset();
+    if (profiles.some(profile => profile.isMe)) kind.value = 'adult';
+    syncSpecies();
+    show('editing');
+    name.focus();
+  };
+  const returnToCare = () => {
+    show(profiles.length ? 'saved' : 'empty');
+    (profiles.length ? header : first).focus();
+  };
+  first.onclick = header.onclick = open;
+  kind.onchange = syncSpecies;
+  get('[data-cancel]').onclick = returnToCare;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const displayName = name.value.trim();
+    if (!displayName) return;
+    const profile = {
+      name: displayName, kind: kind.selectedOptions[0].textContent, isMe: kind.value === 'self'
+    };
+    profiles.push(profile);
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = profile.name;
+    button.onclick = () => show('saved', profile);
+    item.append(button);
+    get('[data-profiles]').append(item);
+    show('saved', profile);
+    header.focus();
+  };
+})();
+</script>
+</body>
+</html>

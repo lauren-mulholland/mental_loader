@@ -3,11 +3,20 @@ let careBoard = null;
 let careProfile = null;
 let careLoading = false;
 
+function syncCareAddAction() {
+  $('#care-add').hidden = currentView !== 'care' || !careBoard?.profiles.length
+    || Boolean($('#care-content form'));
+}
+
+function focusCareAddAction() {
+  ($('#care-add').hidden ? $('.care-first-add') : $('#care-add'))?.focus();
+}
+
 function clearCare() {
   careBoard = careProfile = null;
   careLoading = false;
   $('#care-workspace').hidden = true;
-  $('#care-add').disabled = true;
+  syncCareAddAction();
   $('#care-profiles').replaceChildren();
   $('#care-content').replaceChildren();
   $('#care-status').textContent = '';
@@ -81,10 +90,11 @@ function careSection(title, rows, empty) {
 function renderCare(board, message = '') {
   careBoard = board;
   $('#care-workspace').hidden = false;
-  $('#care-add').disabled = false;
   $('#care-status').textContent = message;
   const host = $('#care-content');
   host.replaceChildren();
+  syncCareAddAction();
+  $('.care-roster').hidden = !board.profiles.length;
   const profile = board.profiles.find(item => item.id === careProfile) || board.profiles[0];
   careProfile = profile?.id || null;
   const types = {self: 'You', adult: 'Adult', child: 'Child', pet: 'Pet'};
@@ -99,12 +109,10 @@ function renderCare(board, message = '') {
     return button;
   }));
   if (!profile) {
-    const roster = $('#care-profiles');
-    roster.append(element('p', 'Your profiles will appear here.', 'fine'));
     host.append(
       element('h2', 'Who would you like to keep track of?'),
       element('p', 'Add yourself, a family member, or a pet. You can start with just a name.', 'muted'),
-      actionButton('Add me', () => editCareProfile(), 'secondary'),
+      actionButton('Add profile', () => editCareProfile(), 'care-first-add'),
     );
     return;
   }
@@ -476,12 +484,14 @@ function editCareProfile(previous) {
     changeCare(event.submitter, '/api/care/profiles/' + id, 'PUT', data, board => {
       careProfile = id;
       renderCare(board, 'Profile saved.');
-      $('#care-content button')?.focus();
+      if (previous) $('#care-content .care-heading button')?.focus();
+      else focusCareAddAction();
     }, feedback);
   };
   form.querySelector('[data-cancel]').onclick = () => {
     renderCare(careBoard);
-    $('#care-add').focus();
+    if (previous) $('#care-content .care-heading button')?.focus();
+    else focusCareAddAction();
   };
   const remove = form.querySelector('[data-delete]');
   remove.hidden = !previous;
@@ -493,12 +503,13 @@ function editCareProfile(previous) {
       changeCare(confirm, '/api/care/profiles/' + id, 'DELETE', null, board => {
         $('#care-dialog').close();
         renderCare(board, 'Profile deleted.');
-        $('#care-add').focus();
+        focusCareAddAction();
       }, error);
     }, '');
     careDialog('Delete ' + previous.name + '?', message, confirm, error);
   };
   host.replaceChildren(title, form);
+  syncCareAddAction();
   selectCareLocations(form, previous);
   form.elements.name.focus();
 }

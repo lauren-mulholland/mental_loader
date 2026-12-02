@@ -1096,7 +1096,7 @@ def create_app(settings=None, start_worker=True):
 
     index_html = (STATIC / "index.html").read_text(encoding="utf-8")
     # Browsers can retain assets from an earlier release even after refreshing the page.
-    for asset in ("style.css", "holidays.js", "events.js", "app.js"):
+    for asset in ("style.css", "holidays.js", "events.js", "appointments.js", "care.js", "app.js"):
         version = sha256((STATIC / asset).read_bytes()).hexdigest()[:16]
         index_html = index_html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={version}"')
 

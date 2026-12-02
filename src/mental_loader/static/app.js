@@ -623,7 +623,7 @@ function setView(view, focus = false) {
   $('#assistant-toggle').hidden = view !== 'events';
   $('#ai-badge').hidden = ['events', 'care'].includes(view);
   $('#event-add-birthday').hidden = view !== 'events';
-  $('#care-add').hidden = view !== 'care' || !me?.user_id;
+  syncCareAddAction();
   $('#care-panel').hidden = view !== 'care';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
   $('#upcoming-panel').hidden = view !== 'events';

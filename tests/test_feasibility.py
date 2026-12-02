@@ -291,7 +291,7 @@ def test_app_shell_requests_versioned_assets(context):
     _, client, _, _ = context
     shell = client.get("/")
     assert shell.headers["cache-control"] == "no-store"
-    for asset in ("style.css", "holidays.js", "events.js", "app.js"):
+    for asset in ("style.css", "holidays.js", "events.js", "appointments.js", "care.js", "app.js"):
         path = f"/static/{asset}"
         version = sha256(client.get(path).content).hexdigest()[:16]
         assert f'"{path}?v={version}"' in shell.text
