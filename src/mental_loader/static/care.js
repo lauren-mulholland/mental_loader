@@ -154,7 +154,6 @@ function renderCare(board, message = '') {
     item.instructions,
     item.plan.supply_end && 'Supply runs out ' + careDate(item.plan.supply_end),
     item.plan.repeats_remaining !== null && item.plan.repeats_remaining + ' repeats left',
-    item.plan.next_review && 'Review ' + careDate(item.plan.next_review),
   ].filter(Boolean).join(' · ')));
   const empty = status => ({none: 'None recorded.', unknown: 'Not sure yet.'}[status] || 'No details added.');
   const missingBasics = profile.kind !== 'pet' && !profile.birth_date && profile.age === null;
@@ -332,31 +331,20 @@ function bindMedication(row, record) {
   const part = name => row.querySelector('[data-' + name + ']');
   const today = inHouseholdDay();
   const collected = field('last_collection');
-  const reviewed = field('last_reviewed');
-  collected.max = reviewed.max = today;
+  collected.max = today;
   const used = field('repeats_collected');
   const allowed = field('repeats_allowed');
-  const mode = field('review_mode');
-  mode.value = record.review_mode || (record.review_day ? 'date' : 'interval');
   field('supply_unit').value = record.supply_unit || 'days';
   row.dataset.refillDay = record.refill_day || '';
   const sync = () => {
-    part('review-interval').hidden = mode.value !== 'interval';
-    part('review-exact').hidden = mode.value !== 'date';
-    field('review_months').disabled = mode.value !== 'interval';
-    field('review_day').disabled = mode.value !== 'date';
     const end = careDatePlus(collected.value, Number(field('supply_length').value),
       field('supply_unit').value);
-    const review = mode.value === 'interval'
-      ? careDatePlus(reviewed.value, Number(field('review_months').value), 'months')
-      : mode.value === 'date' ? field('review_day').value : '';
     const remaining = allowed.value !== '' && used.value !== '' ? Number(allowed.value) - Number(used.value) : null;
     used.setCustomValidity(remaining < 0 ? 'Repeats collected cannot exceed repeats allowed.' : '');
     const legacy = !end && row.dataset.refillDay;
     part('legacy-refill').hidden = !legacy;
     part('legacy-refill').textContent = legacy ? 'Saved refill date: ' + careDate(legacy) : '';
     part('supply-end').textContent = end ? careDate(end) : '—';
-    part('next-review').textContent = review ? careDate(review) : '—';
     part('remaining').textContent = remaining === null ? 'Unknown' : remaining < 0 ? 'Check repeat counts' : String(remaining);
     part('next-step').textContent = remaining === 0 ? 'Plan a prescription renewal'
       : remaining > 0 && end ? 'Plan the next refill' : 'Confirm repeats if you’re unsure';

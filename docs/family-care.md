@@ -43,20 +43,21 @@ future local catalogue, and Canadian human guidance is pending. The dropdowns
 use the ISO country and subdivision data distributed by
 [pycountry](https://github.com/pycountry/pycountry).
 
-Enter the last prescriber review and either the exact next date or the
-number of calendar months the prescriber specified. Enter the last collection,
-the days, weeks or months of supply, and the repeats allowed and collected.
-Care estimates the supply end date, next review and remaining repeats. Month-end
-calculations use the last valid day of the target month. Counts can stay
-unknown. **Log a collection** updates the draft's last collection and relevant
-repeat counts. **Save profile** applies the changes. Existing manually saved
-refill dates remain available until a supply-based estimate replaces them.
+The [approved repeats mockup](mockups/care-medication-repeats.html) replaces
+the medication editor's **Prescription and review** section with a single
+**Supply and repeats** section. Enter the last collection, days, weeks or
+months of supply, and repeats allowed and collected. Care estimates the supply
+end date and remaining repeats. Month-end calculations use the last valid day
+of the target month. Counts can stay unknown. **Log a collection** updates the
+draft. **Save profile** applies the changes.
 
-The product review compared the approved mockup with the running form at
-desktop and mobile widths. It checked birth-date-only entry, Canada and
-Australia region selection, both review date modes, and matching supply
-estimates and repeat counts before and after a collection. The app retains
-its existing navigation and profile sections around the revised form.
+At zero repeats the form shows **Plan a prescription renewal**. After save,
+the renewal appears under **Suggested follow-ups**. The estimated supply end
+is shown when known, and the user can choose a private reminder date. Existing
+manually saved refill dates remain available until a supply estimate replaces
+them. Earlier medication review details remain in the saved record and in the
+Care MCP interface. Existing reminders the user set and condition reviews
+continue through their established flows.
 
 ### Adding the first profile
 

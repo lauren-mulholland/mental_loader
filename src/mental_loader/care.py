@@ -188,8 +188,12 @@ def validate_medication(medication, today):
         raise ApplicationError(422, "Repeats collected cannot exceed repeats allowed.")
 
 
-def serialize_medication(medication):
+def serialize_medication(medication, previous=None):
     value = medication.model_dump(mode="json")
+    review_fields = ("review_day", "last_reviewed", "review_mode", "review_months")
+    # The Care editor no longer sends these fields. Preserve saved provider details.
+    if previous and medication.model_fields_set.isdisjoint(review_fields):
+        value.update({field: previous.get(field) for field in review_fields})
     if value["last_collection"] and value["supply_length"]:
         value["refill_day"] = None
     return value
@@ -328,23 +332,24 @@ def tracked(profile):
             )
     for medication in profile["medications"]:
         plan = medication_plan(medication)
-        action = (
-            ("renewal", "Plan a prescription renewal for ")
-            if plan["repeats_remaining"] == 0
-            else ("refill_day", "Refill ")
-        )
-        for field, prefix, day in (
-            (*action, plan["supply_end"]),
-            ("review_day", "Review ", plan["next_review"]),
-        ):
-            if day:
-                yield proposal(
-                    f"medication:{medication['id']}:{field}:{day}",
-                    prefix + medication["name"],
-                    "This date comes from the supply or review information you entered.",
-                    "Your medication record",
-                    due_on=day,
-                )
+        supply_end = plan["supply_end"]
+        if plan["repeats_remaining"] == 0:
+            cycle = supply_end or medication.get("last_collection") or "undated"
+            yield proposal(
+                f"medication:{medication['id']}:renewal:{cycle}",
+                "Plan a prescription renewal for " + medication["name"],
+                "You have no repeats left. Plan a renewal before your current supply runs out.",
+                "Your medication record",
+                due_on=supply_end,
+            )
+        elif supply_end:
+            yield proposal(
+                f"medication:{medication['id']}:refill_day:{supply_end}",
+                "Refill " + medication["name"],
+                "This date comes from the supply information you entered.",
+                "Your medication record",
+                due_on=supply_end,
+            )
     for test in profile.get("tests", []):
         if test["status"] == "completed" and not test["follow_up_day"]:
             continue
@@ -601,8 +606,10 @@ class Care:
             if not previous and len(data["profiles"]) >= 24:
                 raise ApplicationError(422, "You can save up to 24 profiles.")
             value = body.model_dump(mode="json", exclude={"expected_revision", "medications"})
+            medications_by_id = {item["id"]: item for item in previous.get("medications", [])}
             value["medications"] = [
-                serialize_medication(medication) for medication in body.medications
+                serialize_medication(medication, medications_by_id.get(str(medication.id)))
+                for medication in body.medications
             ]
             value["tests"] = previous.get("tests", [])
             value["revision"] = revision + 1

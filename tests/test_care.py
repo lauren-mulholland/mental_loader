@@ -182,10 +182,23 @@ def test_care_guidance_location_and_prescription_supply(secured):
         "repeats_remaining": 0,
     }
     assert saved["medications"][0]["refill_day"] is None
-    assert {item["title"] for item in saved["suggestions"]} == {
-        "Plan a prescription renewal for Test medication",
-        "Review Test medication",
+    (renewal,) = saved["suggestions"]
+    assert renewal["title"] == "Plan a prescription renewal for Test medication"
+    assert renewal["due_on"] == feb_end
+
+    without_review_fields = {
+        key: value
+        for key, value in medication.items()
+        if key not in {"review_day", "review_mode", "review_months", "last_reviewed"}
     }
+    without_review_fields.update(last_collection=None, supply_length=None, refill_day=None)
+    saved = client.put(path, json={**payload, "medications": [without_review_fields]}).json()[
+        "profiles"
+    ][0]
+    assert saved["medications"][0]["plan"]["next_review"] == feb_end
+    (undated_renewal,) = saved["suggestions"]
+    assert undated_renewal["title"] == renewal["title"]
+    assert undated_renewal["due_on"] is None
 
     medication.update(
         {
@@ -205,5 +218,7 @@ def test_care_guidance_location_and_prescription_supply(secured):
         "next_review": f"{year}-05-01",
         "repeats_remaining": None,
     }
+    (refill,) = saved["suggestions"]
+    assert refill["title"] == "Refill Test medication"
     medication["repeats_allowed"] = 0
     assert client.put(path, json=payload).status_code == 422

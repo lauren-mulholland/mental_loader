@@ -168,21 +168,6 @@
               <label>Name<input data-field="name" maxlength="80" required></label>
               <label>Prescribed instructions<input data-field="instructions" maxlength="240" placeholder="Optional"></label>
             </div>
-            <section class="care-medication-section" aria-label="Prescription and review">
-              <h3>Prescription and review</h3>
-              <div class="care-pair">
-                <label>Last reviewed by your prescriber<input type="date" data-field="last_reviewed"></label>
-                <label>How did they give you the next date?
-                  <select data-field="review_mode">
-                    <option value="interval">In a number of months</option>
-                    <option value="date">A specific date</option>
-                    <option value="unknown">I don’t know yet</option>
-                  </select>
-                </label>
-                <label data-review-interval>Months after last review<input type="number" data-field="review_months" min="1" max="120"></label>
-                <label data-review-exact hidden>Next review or renewal date<input type="date" data-field="review_day"></label>
-              </div>
-            </section>
             <section class="care-medication-section" aria-label="Supply and repeats">
               <h3>Supply and repeats</h3>
               <div class="care-pair">
@@ -204,7 +189,6 @@
                 <dl>
                   <div><dt>Current supply runs out</dt><dd data-supply-end></dd></div>
                   <div><dt>Repeats remaining</dt><dd data-remaining></dd></div>
-                  <div><dt>Next prescriber review</dt><dd data-next-review></dd></div>
                   <div><dt>Next step</dt><dd data-next-step></dd></div>
                 </dl>
               </div>
