@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care profile and medication supply | Approved mockup</title>
+<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+<style>
+  #care-details-mock {
+    color-scheme: light dark;
+    --ink: light-dark(#263c35,#e8efe9); --muted: light-dark(#53695d,#b4c5b9);
+    --bg: light-dark(#f7f8f2,#171e1b); --paper: light-dark(#fff,#222d27);
+    --rule: light-dark(#dce5d9,#3c4e43); --green: light-dark(#245c50,#a3d7bd);
+    --on-green: light-dark(#fff,#17342a); --sage: light-dark(#e8f3eb,#30483a);
+    color: var(--ink); background: var(--bg); border: 1px solid var(--rule);
+    border-radius: 14px; padding: 18px; font: 14px/1.45 system-ui,sans-serif;
+    container-type: inline-size; overflow: clip;
+  }
+  #care-details-mock * { box-sizing: border-box; }
+  #care-details-mock [hidden] { display: none !important; }
+  #care-details-mock :is(h1,h2,h3,p,dl,dd) { margin: 0; }
+  #care-details-mock h1 { font: 30px/1.15 Georgia,serif; }
+  #care-details-mock h2 { font-size: 15px; }
+  #care-details-mock h3 { font-size: 13px; }
+  #care-details-mock :is(button,select,input) { font: inherit; }
+  #care-details-mock :is(button,select,input):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  #care-details-mock :is(select,input:not([type=checkbox])) {
+    border: 1px solid var(--rule); border-radius: 8px; padding: 7px 8px; background: var(--paper);
+    color: var(--ink); width: 100%; min-width: 0;
+  }
+  #care-details-mock button {
+    color: var(--green); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px;
+    padding: 7px 10px; touch-action: manipulation; cursor: pointer; font-weight: 650;
+  }
+  #care-details-mock button:hover { background: var(--sage); }
+  #care-details-mock .primary { color: var(--on-green); background: var(--green); border-color: var(--green); }
+  #care-details-mock .primary:hover { filter: brightness(.92); }
+  #care-details-mock .muted { font-size: 12px; color: var(--muted); }
+  #care-details-mock .head { margin-bottom: 12px; }
+  #care-details-mock .fields { display: grid; gap: 10px; }
+  #care-details-mock .columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  #care-details-mock .duration { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap: 7px; }
+  #care-details-mock .box { background: var(--paper); border: 1px solid var(--rule); border-radius: 11px; padding: 13px; min-width: 0; }
+  #care-details-mock label:not(.check) { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 12px; }
+  #care-details-mock .check { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+  #care-details-mock .check input { accent-color: var(--green); }
+  #care-details-mock .divider { height: 1px; background: var(--rule); }
+  #care-details-mock .summary { background: var(--sage); border-radius: 8px; padding: 10px; }
+  #care-details-mock dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 5px; }
+  #care-details-mock dt { font-size: 11px; color: var(--muted); }
+  #care-details-mock dd { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+  #care-details-mock .actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  #care-details-mock .actions p:empty { display: none; }
+  #care-details-mock dialog { color: var(--ink); background: var(--paper); width: min(380px,calc(100% - 24px)); border: 1px solid var(--rule); border-radius: 12px; padding: 15px; }
+  #care-details-mock dialog::backdrop { background: #16271e72; }
+  @container (max-width: 490px) {
+    #care-details-mock .columns { grid-template-columns: 1fr; }
+  }
+  @media (pointer: coarse) {
+    #care-details-mock :is(button,select,input:not([type=checkbox])) { min-height: 44px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="care-details-mock">
+  <div class="head">
+    <p class="muted">Care › Family profiles</p>
+    <h1>Edit profile</h1>
+    <p class="muted">Private · Only you can see these details</p>
+  </div>
+  <form class="fields" data-profile>
+    <div class="columns">
+      <section class="box fields" aria-labelledby="care-update-age">
+        <h2 id="care-update-age">Age for recommendations</h2>
+        <label>Date of birth<input type="date" data-birth value="1976-04-18"></label>
+      </section>
+      <section class="box fields" aria-labelledby="care-update-location">
+        <h2 id="care-update-location">Which health guidance should Care use?</h2>
+        <div class="columns">
+          <label>Guidance country<select data-country><option value="AU">Australia</option><option value="CA">Canada</option></select></label>
+          <label><span data-region-label>State or territory</span><select data-region></select></label>
+        </div>
+        <p class="muted" data-guidance role="status"></p>
+      </section>
+    </div>
+    <section class="box fields" aria-labelledby="care-update-medication">
+      <h2 id="care-update-medication">Medication</h2>
+      <div class="columns">
+        <label>Name<input value="Example prescription"></label>
+        <label>Prescribed instructions<input value="As prescribed"></label>
+      </div>
+      <div class="divider" aria-hidden="true"></div>
+      <h3>Prescription and review</h3>
+      <div class="columns">
+        <label>Last reviewed by your prescriber<input type="date" data-reviewed value="2026-10-15"></label>
+        <label>How did they give you the next date?
+          <select data-review-mode><option value="interval">In a number of months</option><option value="date">A specific date</option><option value="unknown">I don’t know yet</option></select>
+        </label>
+        <label data-review-interval>Months after last review<input type="number" data-months min="1" max="120" value="6"></label>
+        <label data-review-exact hidden>Next review or renewal date<input type="date" data-review-date></label>
+      </div>
+      <div class="divider" aria-hidden="true"></div>
+      <h3>Supply and repeats</h3>
+      <div class="columns">
+        <label>When did you last collect a supply?<input type="date" data-collected value="2026-11-15"></label>
+        <div class="duration">
+          <label>Supply lasts<input type="number" min="1" max="365" data-length value="30"></label>
+          <label>Unit<select data-unit><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label>
+        </div>
+        <label>Repeats allowed after the first supply<input type="number" data-allowed min="0" max="99" value="2"></label>
+        <label>Repeats already collected<input type="number" data-used min="0" max="99" value="1"></label>
+      </div>
+      <p class="muted">Leave any unknown counts blank. A request counts once you collect it.</p>
+      <div class="summary" aria-live="polite">
+        <h3>Estimated plan</h3>
+        <dl>
+          <div><dt>Current supply runs out</dt><dd data-end></dd></div>
+          <div><dt>Repeats remaining</dt><dd data-remaining></dd></div>
+          <div><dt>Next prescriber review</dt><dd data-next-review></dd></div>
+          <div><dt>Next step</dt><dd data-next-step></dd></div>
+        </dl>
+      </div>
+      <div class="actions"><button type="button" data-log>Log a collection</button><p class="muted" data-log-status role="status"></p></div>
+    </section>
+  </form>
+  <dialog data-dialog aria-labelledby="care-update-log">
+    <div class="fields">
+      <h2 id="care-update-log">Log a collection</h2>
+      <label>Collection date<input type="date" data-new-day></label>
+      <label class="check"><input type="checkbox" data-repeat checked> This was a repeat</label>
+      <div class="actions"><button type="button" class="primary" data-record>Record collection</button><button type="button" data-cancel>Cancel</button></div>
+      <p class="muted" data-log-feedback role="status"></p>
+    </div>
+  </dialog>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('care-details-mock');
+  const get = name => root.querySelector('[data-' + name + ']');
+  const regions = {
+    AU: ['Australian Capital Territory','New South Wales','Northern Territory','Queensland','South Australia','Tasmania','Victoria','Western Australia'],
+    CA: ['Alberta','British Columbia','Manitoba','New Brunswick','Newfoundland and Labrador','Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island','Quebec','Saskatchewan','Yukon']
+  };
+  const readDate = value => value ? new Date(value + 'T12:00:00Z') : null;
+  const formatDate = date => date ? new Intl.DateTimeFormat('en-AU', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+  }).format(date) : '—';
+  function datePlus(date, amount, unit) {
+    if (!date || !Number.isInteger(amount) || amount < 1) return null;
+    const result = new Date(date);
+    if (unit === 'months') {
+      const day = result.getUTCDate();
+      result.setUTCDate(1);
+      result.setUTCMonth(result.getUTCMonth() + amount);
+      const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+      result.setUTCDate(Math.min(day, lastDay));
+    } else result.setUTCDate(result.getUTCDate() + amount * (unit === 'weeks' ? 7 : 1));
+    return result;
+  }
+  function updateCountry() {
+    const country = get('country').value;
+    const select = get('region');
+    select.replaceChildren(new Option('Choose a region', ''), ...regions[country].map(name => new Option(name, name)));
+    get('region-label').textContent = country === 'CA' ? 'Province or territory' : 'State or territory';
+    get('guidance').textContent = country === 'AU'
+      ? 'Care uses Australian guidance. Your state or territory is saved for future local guidance.'
+      : 'You can save Canada as your preference. Canadian guidance is not yet available.';
+  }
+  function recalculate() {
+    const mode = get('review-mode').value;
+    get('review-interval').hidden = mode !== 'interval';
+    get('review-exact').hidden = mode !== 'date';
+    const end = datePlus(readDate(get('collected').value), Number(get('length').value), get('unit').value);
+    const review = mode === 'interval' ? datePlus(readDate(get('reviewed').value), Number(get('months').value), 'months')
+      : mode === 'date' ? readDate(get('review-date').value) : null;
+    const allowed = get('allowed');
+    const used = get('used');
+    const known = allowed.value !== '' && used.value !== '';
+    const remaining = known ? Number(allowed.value) - Number(used.value) : null;
+    get('end').textContent = formatDate(end);
+    get('next-review').textContent = formatDate(review);
+    get('remaining').textContent = remaining === null ? 'Unknown' : remaining < 0 ? 'Check repeat counts' : String(remaining);
+    if (remaining === 0) get('next-step').textContent = 'Plan a prescription renewal';
+    else if (remaining > 0 && end) get('next-step').textContent = 'Plan the next refill';
+    else get('next-step').textContent = 'Confirm repeats if you’re unsure';
+  }
+  get('profile').addEventListener('submit', event => event.preventDefault());
+  get('profile').addEventListener('input', recalculate);
+  get('country').addEventListener('change', updateCountry);
+  get('log').addEventListener('click', () => {
+    get('new-day').value = '';
+    get('log-feedback').textContent = '';
+    get('dialog').showModal();
+  });
+  get('cancel').addEventListener('click', () => get('dialog').close());
+  get('record').addEventListener('click', () => {
+    const day = get('new-day').value;
+    const prior = get('collected').value;
+    if (!day || (prior && day <= prior)) {
+      get('log-feedback').textContent = 'Choose a date after the last recorded collection.';
+      return;
+    }
+    if (get('repeat').checked && get('used').value !== '') {
+      const used = Number(get('used').value);
+      const allowed = get('allowed').value;
+      if (allowed !== '' && used >= Number(allowed)) {
+        get('log-feedback').textContent = 'No repeats are recorded as remaining. Check the prescription details first.';
+        return;
+      }
+      get('used').value = used + 1;
+    } else if (!get('repeat').checked) {
+      get('used').value = '0';
+      if (prior) get('allowed').value = '';
+    }
+    get('collected').value = day;
+    get('dialog').close();
+    get('log-status').textContent = 'Collection recorded.';
+    recalculate();
+  });
+  updateCountry();
+  get('region').value = 'New South Wales';
+  recalculate();
+})();
+</script>
+</body>
+</html>

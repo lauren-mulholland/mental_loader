@@ -112,7 +112,8 @@ function renderCare(board, message = '') {
   const details = element('div', '');
   details.append(element('h2', profile.name));
   const demographics = [profile.age !== null ? profile.age + ' years' : '',
-    profile.birth_date ? 'Born ' + careDate(profile.birth_date) : '', profile.region].filter(Boolean);
+    profile.birth_date ? 'Born ' + careDate(profile.birth_date) : '',
+    profile.region_name, profile.country_name].filter(Boolean);
   if (demographics.length) details.append(element('p', demographics.join(' · '), 'fine'));
   header.append(details, actionButton('Edit profile', () => editCareProfile(profile), 'quiet'));
 
@@ -142,8 +143,10 @@ function renderCare(board, message = '') {
     item.instructions, item.review_day && 'Review ' + careDate(item.review_day),
   ].filter(Boolean).join(' · ')));
   const medications = profile.medications.map(item => careRow(item.name, [
-    item.instructions, item.refill_day && 'Refill ' + careDate(item.refill_day),
-    item.review_day && 'Review ' + careDate(item.review_day),
+    item.instructions,
+    item.plan.supply_end && 'Supply runs out ' + careDate(item.plan.supply_end),
+    item.plan.repeats_remaining !== null && item.plan.repeats_remaining + ' repeats left',
+    item.plan.next_review && 'Review ' + careDate(item.plan.next_review),
   ].filter(Boolean).join(' · ')));
   const empty = status => ({none: 'None recorded.', unknown: 'Not sure yet.'}[status] || 'No details added.');
   const missingBasics = profile.kind !== 'pet' && !profile.birth_date && profile.age === null;
@@ -233,13 +236,177 @@ function reviewCareSuggestion(profile, suggestion, accepted = false) {
   if (accepted) chooseDate('handled');
 }
 
+const careLocationChoices = new Map();
+
+function locationChoices(country = '') {
+  if (!careLocationChoices.has(country)) {
+    const path = '/api/care/locations' + (country ? '?country=' + encodeURIComponent(country) : '');
+    careLocationChoices.set(country, api(path).catch(error => {
+      careLocationChoices.delete(country);
+      throw error;
+    }));
+  }
+  return careLocationChoices.get(country);
+}
+
+function selectCareLocations(form, previous) {
+  const country = form.elements.country;
+  const region = form.elements.region;
+  const label = form.querySelector('[data-region-label]');
+  const guidance = form.querySelector('[data-guidance]');
+  const retained = previous?.country || '';
+  const retainOption = (field, value, display) => {
+    if (value && !Array.from(field.options).some(option => option.value === value)) {
+      field.add(new Option(display || value, value));
+    }
+    field.value = value;
+  };
+  retainOption(country, retained, previous?.country_name);
+  retainOption(region, previous?.region || '', previous?.region_name);
+  const chooseRegion = async (saved = '') => {
+    const code = country.value;
+    label.textContent = code === 'CA' ? 'Province or territory'
+      : code === 'AU' ? 'State or territory' : 'State, province or territory';
+    const guidanceMessage = code === 'AU'
+      ? 'Care uses Australian guidance. Your state or territory is saved for future local guidance.'
+      : code === 'CA' ? 'You can save Canada as your preference. Canadian guidance is not yet available.'
+        : code ? 'You can save this preference. Guidance for this country is not yet available.'
+        : 'Choose which country’s guidance you want Care to use.';
+    guidance.textContent = guidanceMessage;
+    region.replaceChildren(new Option('Choose a region', ''));
+    retainOption(region, saved, previous?.region_name);
+    region.disabled = true;
+    if (!code || code === 'other') return;
+    try {
+      const options = await locationChoices(code);
+      if (country.value !== code || !form.isConnected) return;
+      region.replaceChildren(new Option(options.length ? 'Choose a region' : 'No regions listed', ''));
+      for (const option of options) region.add(new Option(option.name, option.code));
+      const normalized = saved.toLowerCase();
+      const match = options.find(option => [option.code, option.code.split('-', 2)[1], option.name]
+        .some(value => value.toLowerCase() === normalized));
+      retainOption(region, match?.code || saved, previous?.region_name);
+      region.disabled = !options.length && !saved;
+    } catch (error) {
+      if (form.isConnected && country.value === code) guidance.textContent = error.message;
+    }
+  };
+  country.onchange = () => { void chooseRegion(); };
+  void chooseRegion(previous?.region || '');
+  locationChoices().then(options => {
+    if (!form.isConnected) return;
+    const value = country.value;
+    country.replaceChildren(new Option('Choose a country', ''));
+    for (const option of options) country.add(new Option(option.name, option.code));
+    retainOption(country, value, previous?.country_name);
+  }).catch(error => {
+    if (form.isConnected) guidance.textContent = error.message;
+  });
+}
+
+function careDatePlus(day, amount, unit) {
+  if (!day || !Number.isInteger(amount) || amount < 1) return '';
+  const date = new Date(day + 'T12:00:00Z');
+  if (unit === 'months') {
+    const originalDay = date.getUTCDate();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + amount);
+    const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    date.setUTCDate(Math.min(originalDay, lastDay));
+  } else {
+    date.setUTCDate(date.getUTCDate() + amount * (unit === 'weeks' ? 7 : 1));
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function bindMedication(row, record) {
+  const field = name => row.querySelector('[data-field="' + name + '"]');
+  const part = name => row.querySelector('[data-' + name + ']');
+  const today = inHouseholdDay();
+  const collected = field('last_collection');
+  const reviewed = field('last_reviewed');
+  collected.max = reviewed.max = today;
+  const used = field('repeats_collected');
+  const allowed = field('repeats_allowed');
+  const mode = field('review_mode');
+  mode.value = record.review_mode || (record.review_day ? 'date' : 'interval');
+  field('supply_unit').value = record.supply_unit || 'days';
+  row.dataset.refillDay = record.refill_day || '';
+  const sync = () => {
+    part('review-interval').hidden = mode.value !== 'interval';
+    part('review-exact').hidden = mode.value !== 'date';
+    field('review_months').disabled = mode.value !== 'interval';
+    field('review_day').disabled = mode.value !== 'date';
+    const end = careDatePlus(collected.value, Number(field('supply_length').value),
+      field('supply_unit').value);
+    const review = mode.value === 'interval'
+      ? careDatePlus(reviewed.value, Number(field('review_months').value), 'months')
+      : mode.value === 'date' ? field('review_day').value : '';
+    const remaining = allowed.value !== '' && used.value !== '' ? Number(allowed.value) - Number(used.value) : null;
+    used.setCustomValidity(remaining < 0 ? 'Repeats collected cannot exceed repeats allowed.' : '');
+    const legacy = !end && row.dataset.refillDay;
+    part('legacy-refill').hidden = !legacy;
+    part('legacy-refill').textContent = legacy ? 'Saved refill date: ' + careDate(legacy) : '';
+    part('supply-end').textContent = end ? careDate(end) : '—';
+    part('next-review').textContent = review ? careDate(review) : '—';
+    part('remaining').textContent = remaining === null ? 'Unknown' : remaining < 0 ? 'Check repeat counts' : String(remaining);
+    part('next-step').textContent = remaining === 0 ? 'Plan a prescription renewal'
+      : remaining > 0 && end ? 'Plan the next refill' : 'Confirm repeats if you’re unsure';
+  };
+  row.addEventListener('input', sync);
+  row.addEventListener('change', sync);
+  part('log').onclick = () => {
+    const day = document.createElement('input');
+    day.type = 'date';
+    day.required = true;
+    day.max = today;
+    const dateLabel = element('label', 'Collection date');
+    dateLabel.append(day);
+    const repeat = document.createElement('input');
+    repeat.type = 'checkbox';
+    repeat.checked = Boolean(collected.value);
+    const repeatLabel = element('label', '', 'care-checkbox');
+    repeatLabel.append(repeat, document.createTextNode(' This was a repeat'));
+    const feedback = element('p', '', 'fine');
+    feedback.setAttribute('role', 'status');
+    const actions = element('div', '', 'care-actions');
+    const recordCollection = actionButton('Record collection', () => {
+      if (!day.reportValidity()) return;
+      if (collected.value && day.value <= collected.value) {
+        feedback.textContent = 'Choose a date after the last recorded collection.';
+        return;
+      }
+      if (repeat.checked && used.value !== '') {
+        if (allowed.value !== '' && Number(used.value) >= Number(allowed.value)) {
+          feedback.textContent = 'No repeats are recorded as remaining. Check the prescription details first.';
+          return;
+        }
+        used.value = Number(used.value) + 1;
+      } else if (!repeat.checked) {
+        used.value = '0';
+        if (collected.value) allowed.value = '';
+      }
+      collected.value = day.value;
+      part('log-status').textContent = 'Collection recorded. Save profile to keep this change.';
+      sync();
+      $('#care-dialog').close();
+    }, '');
+    actions.append(recordCollection, actionButton('Cancel', () => $('#care-dialog').close(), 'quiet'));
+    const form = element('div', '', 'record-form care-decision');
+    form.append(dateLabel, repeatLabel, actions);
+    careDialog('Log a collection', form, feedback);
+    day.focus();
+  };
+  sync();
+}
+
 function editCareProfile(previous) {
   const host = $('#care-content');
   const form = $('#care-profile-template').content.firstElementChild.cloneNode(true);
   const id = previous?.id || crypto.randomUUID();
   const textFields = ['name', 'kind', 'country', 'region', 'alias', 'species', 'lifestyle',
     'condition_status', 'medication_status'];
-  for (const key of [...textFields, 'age', 'birth_date']) {
+  for (const key of [...textFields, 'birth_date']) {
     form.elements[key].value = previous?.[key] ?? '';
   }
   form.elements.kind.value = previous?.kind ||
@@ -260,12 +427,12 @@ function editCareProfile(previous) {
     const status = form.elements[kind + '_status'];
     const limit = () => { add.disabled = group.children.length >= 10; };
     const insert = (record = {}) => {
-      const row = $('#care-entry-template').content.firstElementChild.cloneNode(true);
+      const template = kind === 'condition' ? '#care-entry-template' : '#care-medication-template';
+      const row = $(template).content.firstElementChild.cloneNode(true);
       row.dataset.id = record.id || crypto.randomUUID();
-      row.querySelector('legend').textContent = kind === 'condition' ? 'Condition' : 'Medication';
-      if (kind === 'condition') row.querySelector('[data-refill]').remove();
-      else row.querySelector('[data-instructions]').firstChild.textContent = 'Prescribed instructions';
-      for (const input of row.querySelectorAll('input')) input.value = record[input.dataset.field] || '';
+      if (kind === 'condition') row.querySelector('legend').textContent = 'Condition';
+      for (const input of row.querySelectorAll('[data-field]')) input.value = record[input.dataset.field] ?? '';
+      if (kind === 'medication') bindMedication(row, record);
       row.querySelector('[data-remove]').onclick = () => {
         row.remove();
         limit();
@@ -280,7 +447,7 @@ function editCareProfile(previous) {
       // Keep entries in the form until Save in case this was an accidental choice.
       const skip = status.value !== '';
       group.hidden = add.hidden = skip;
-      for (const input of group.querySelectorAll('input')) input.disabled = skip;
+      for (const row of group.children) row.disabled = skip;
     };
     status.onchange();
     add.onclick = () => insert().querySelector('input').focus();
@@ -291,15 +458,17 @@ function editCareProfile(previous) {
     event.preventDefault();
     const data = Object.fromEntries(textFields.map(key => [key, form.elements[key].value.trim()]));
     data.birth_date = form.elements.birth_date.value || null;
-    data.age = form.elements.age.value === '' ? null : Number(form.elements.age.value);
-    if (data.birth_date) data.age = null;
     for (const [kind, collection] of recordGroups) {
       const group = form.querySelector('[data-' + collection + ']');
       data[collection] = data[kind + '_status'] ? [] : Array.from(group.children, row => {
         const entry = {id: row.dataset.id};
-        for (const input of row.querySelectorAll('input')) {
-          entry[input.dataset.field] = input.type === 'date' ? input.value || null : input.value.trim();
+        for (const input of row.querySelectorAll('[data-field]')) {
+          if (input.disabled) continue;
+          const value = input.value.trim();
+          entry[input.dataset.field] = input.type === 'number' ? (value === '' ? null : Number(value))
+            : input.type === 'date' ? value || null : value;
         }
+        if (row.dataset.refillDay) entry.refill_day = row.dataset.refillDay;
         return entry;
       });
     }
@@ -329,6 +498,7 @@ function editCareProfile(previous) {
     careDialog('Delete ' + previous.name + '?', message, confirm, error);
   };
   host.replaceChildren(title, form);
+  selectCareLocations(form, previous);
   form.elements.name.focus();
 }
 

@@ -246,12 +246,23 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .care-entry { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; margin: 7px 0; padding: 8px; min-width: 0; }
 .care-entry legend { font-size: 12px; color: var(--green); padding: 0 4px; }
 .care-entry button { justify-self: start; }
+.care-demographics { align-items: start; }
+.care-preview-section { display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 9px; padding: 10px; min-width: 0; }
+.care-medication-section { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.care-duration { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap: 7px; }
+.care-medication-plan { background: #e8f3eb; border-radius: 8px; padding: 10px; }
+.care-medication-plan dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin: 5px 0 0; }
+.care-medication-plan dt { color: #526b5b; font-size: 11px; }
+.care-medication-plan dd { font-size: 13px; font-weight: 600; margin: 0; }
+.care-entry .small-secondary { color: var(--green); background: #fff; border: 1px solid var(--line); font-size: 12px; padding: 8px 12px; }
 #care-dialog { width: min(440px,calc(100% - 26px)); padding: 16px; border-radius: 13px; border: 1px solid var(--line); color: inherit; }
 #care-dialog::backdrop { background: #263c3570; }
 #care-dialog-content { display: grid; gap: 8px; margin-top: 9px; }
 #care-dialog-content p { margin: 0; }
 #care-dialog a { color: var(--green); }
 .care-decision { padding-top: 0; width: 100%; }
+#care-dialog .care-checkbox { display: flex; align-items: center; gap: 5px; }
+#care-dialog .care-checkbox input { width: auto; accent-color: var(--green); }
 @media (max-width: 650px) {
   #care-workspace { grid-template-columns: minmax(0,1fr); }
   #care-profiles { display: flex; flex-wrap: wrap; }

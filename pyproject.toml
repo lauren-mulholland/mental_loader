@@ -14,6 +14,7 @@ dependencies = [
   "pywebpush>=2,<3",
   "google-api-python-client>=2,<3",
   "google-auth-oauthlib>=1,<2",
+  "pycountry>=24,<27",
 ]
 
 [dependency-groups]

@@ -12,6 +12,7 @@ from sqlalchemy import update
 
 from mental_loader.application import ApplicationError
 from mental_loader.appointments import account_lock, personal_reminder, words
+from mental_loader.care_locations import country_name, region_name, regions
 from mental_loader.domain import complete_task
 from mental_loader.storage import (
     AppointmentAccount,
@@ -49,6 +50,14 @@ class Condition(CareInput):
 
 class Medication(Condition):
     refill_day: date | None = None
+    last_reviewed: date | None = None
+    review_mode: Literal["interval", "date", "unknown"] | None = None
+    review_months: int | None = Field(default=None, ge=1, le=120)
+    last_collection: date | None = None
+    supply_length: int | None = Field(default=None, ge=1, le=365)
+    supply_unit: Literal["days", "weeks", "months"] = "days"
+    repeats_allowed: int | None = Field(default=None, ge=0, le=99)
+    repeats_collected: int | None = Field(default=None, ge=0, le=99)
 
 
 class Profile(CareInput):
@@ -56,7 +65,7 @@ class Profile(CareInput):
     kind: Literal["self", "adult", "child", "pet"]
     age: int | None = Field(default=None, ge=0, le=140)
     birth_date: date | None = None
-    country: Literal["AU", "other", ""] = ""
+    country: str = Field(default="", pattern=r"^(?:[A-Z]{2}|other)?$")
     region: str = Field(default="", max_length=80)
     alias: str = Field(default="", max_length=80)
     species: str = Field(default="", max_length=40)
@@ -96,6 +105,40 @@ def add_months(day, months):
     year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
     count = calendar.monthrange(year, month + 1)[1]
     return date(year, month + 1, min(day.day, count))
+
+
+def medication_plan(medication):
+    """Calculate date-only estimates from dates and quantities supplied by the user."""
+    review = medication.get("review_day")
+    mode = medication.get("review_mode")
+    if mode == "interval":
+        anchor = medication.get("last_reviewed")
+        months = medication.get("review_months")
+        review = (
+            add_months(date.fromisoformat(anchor), months).isoformat()
+            if anchor and months
+            else None
+        )
+    elif mode == "unknown":
+        review = None
+
+    end = medication.get("refill_day")
+    collected = medication.get("last_collection")
+    supply_length = medication.get("supply_length")
+    unit = medication.get("supply_unit", "days")
+    if collected and supply_length:
+        start = date.fromisoformat(collected)
+        end_date = (
+            add_months(start, supply_length)
+            if unit == "months"
+            else (start + timedelta(days=supply_length * (7 if unit == "weeks" else 1)))
+        )
+        end = end_date.isoformat()
+
+    allowed = medication.get("repeats_allowed")
+    used = medication.get("repeats_collected")
+    remaining = allowed - used if allowed is not None and used is not None else None
+    return {"supply_end": end, "next_review": review, "repeats_remaining": remaining}
 
 
 def proposal(key, title, reason, source, url=None, *, terms=(), due_on=None, interval=0):
@@ -230,12 +273,21 @@ def tracked(profile):
                 "Your care plan",
             )
     for medication in profile["medications"]:
-        for field, prefix in (("refill_day", "Refill "), ("review_day", "Review ")):
-            if day := medication[field]:
+        plan = medication_plan(medication)
+        action = (
+            ("renewal", "Plan a prescription renewal for ")
+            if plan["repeats_remaining"] == 0
+            else ("refill_day", "Refill ")
+        )
+        for field, prefix, day in (
+            (*action, plan["supply_end"]),
+            ("review_day", "Review ", plan["next_review"]),
+        ):
+            if day:
                 yield proposal(
                     f"medication:{medication['id']}:{field}:{day}",
                     prefix + medication["name"],
-                    "This date was recorded in the medication details.",
+                    "This date comes from the supply or review information you entered.",
                     "Your medication record",
                     due_on=day,
                 )
@@ -336,7 +388,19 @@ class Care:
                 for key, entry in data["decisions"].items()
                 if entry["profile_id"] == profile["id"] and entry["action"] == "remind"
             ]
-            profiles.append({**profile, "suggestions": suggestions, "reminders": reminders})
+            profiles.append(
+                {
+                    **profile,
+                    "country_name": country_name(profile["country"]),
+                    "region_name": region_name(profile["country"], profile["region"]),
+                    "medications": [
+                        {**medication, "plan": medication_plan(medication)}
+                        for medication in profile["medications"]
+                    ],
+                    "suggestions": suggestions,
+                    "reminders": reminders,
+                }
+            )
         return {"enabled": data["enabled"], "profiles": profiles}
 
     def set_enabled(self, tenant, enabled):
@@ -353,6 +417,20 @@ class Care:
             raise ApplicationError(422, "Enter a valid date of birth.")
         if body.kind == "pet" and not body.species:
             raise ApplicationError(422, "Enter the pet’s species.")
+        if body.country and not country_name(body.country):
+            raise ApplicationError(422, "Choose a valid guidance country.")
+        for medication in body.medications:
+            if any(
+                day and (day > today or day.year < today.year - 140)
+                for day in (medication.last_reviewed, medication.last_collection)
+            ):
+                raise ApplicationError(422, "Enter a past or current review and collection date.")
+            if (
+                medication.repeats_allowed is not None
+                and medication.repeats_collected is not None
+                and medication.repeats_collected > medication.repeats_allowed
+            ):
+                raise ApplicationError(422, "Repeats collected cannot exceed the repeats allowed.")
         if (body.conditions and body.condition_status) or (
             body.medications and body.medication_status
         ):
@@ -365,6 +443,13 @@ class Care:
             account_lock(db, tenant)
             row, data, vault, scope = self.load(db, tenant)
             previous = data["profiles"].get(profile_id, {})
+            location_changed = (body.country, body.region) != (
+                previous.get("country"),
+                previous.get("region"),
+            )
+            if location_changed and body.region[:2].isupper() and body.region[2:3] == "-":
+                if not any(item["code"] == body.region for item in regions(body.country)):
+                    raise ApplicationError(422, "Choose a region in the selected guidance country.")
             if body.kind == "self" and any(
                 item["kind"] == "self" and item["id"] != profile_id
                 for item in data["profiles"].values()
@@ -373,12 +458,19 @@ class Care:
             if not previous and len(data["profiles"]) >= 24:
                 raise ApplicationError(422, "You can save up to 24 profiles.")
             value = body.model_dump(mode="json")
+            for medication in value["medications"]:
+                if medication["last_collection"] and medication["supply_length"]:
+                    medication["refill_day"] = None
             if body.kind != "pet":
                 value.update(species="", lifestyle="")
+            if "age" not in body.model_fields_set and not body.birth_date:
+                value["age"] = previous.get("age")
+            if body.birth_date:
+                value["age"] = None
             value.update(
                 id=profile_id,
                 age_as_of=previous.get("age_as_of", today.isoformat())
-                if previous.get("age") == body.age
+                if previous.get("age") == value["age"]
                 else today.isoformat(),
             )
             data["profiles"][profile_id] = value

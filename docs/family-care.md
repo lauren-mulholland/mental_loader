@@ -5,8 +5,8 @@ The user approved the [interactive Care mockup](mockups/family-care.html) on
 ongoing care. **Events** remains the calendar for booked appointments and the
 list of accepted reminders.
 
-Add yourself, other adults, children and pets. Start with a name, age or date
-of birth and region. Pets also have species and optional breed or lifestyle
+Add yourself, other adults, children and pets. Start with a name, date of
+birth and guidance location. Pets also have species and optional breed or lifestyle
 details. A calendar name or alias helps relate bookings to the right profile.
 Record known conditions, prescribed medication instructions, refills and the
 monitoring or reviews a GP, specialist or vet recommended. Users can edit and
@@ -29,6 +29,34 @@ among its sources. It evaluates those curated rules when Care is opened.
 The set of supported rules will grow. Where eligibility, test choice or care
 timing needs professional judgment, the suggestion is a prompt to check with
 the provider. Medication instructions are saved as supplied.
+
+### Profile and medication tracking revision
+
+The user approved the [updated profile and refill mockup](mockups/care-profile-details.html)
+on 2 December 2026, with date of birth as the sole age input. Existing age-only
+records remain readable until a birth date is entered.
+
+Guidance country drives a linked ISO subdivision dropdown. Care saves any
+supported country or subdivision as a preference. The human guideline catalogue
+still uses Australian guidance. The selected state or territory is saved for a
+future local catalogue, and Canadian human guidance is pending. The dropdowns
+use the ISO country and subdivision data distributed by
+[pycountry](https://github.com/pycountry/pycountry).
+
+Enter the last prescriber review and either the exact next date or the
+number of calendar months the prescriber specified. Enter the last collection,
+the days, weeks or months of supply, and the repeats allowed and collected.
+Care estimates the supply end date, next review and remaining repeats. Month-end
+calculations use the last valid day of the target month. Counts can stay
+unknown. **Log a collection** updates the draft's last collection and relevant
+repeat counts. **Save profile** applies the changes. Existing manually saved
+refill dates remain available until a supply-based estimate replaces them.
+
+The product review compared the approved mockup with the running form at
+desktop and mobile widths. It checked birth-date-only entry, Canada and
+Australia region selection, both review date modes, and matching supply
+estimates and repeat counts before and after a collection. The app retains
+its existing navigation and profile sections around the revised form.
 
 ### Privacy and reminders
 

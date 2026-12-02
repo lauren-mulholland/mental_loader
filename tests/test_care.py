@@ -114,3 +114,96 @@ def test_care_profiles_suggestions_and_reminders_are_private(secured):
     sign_in(client, owner_code)
     assert client.delete(profile_path).status_code == 200
     assert {task["status"] for task in client.get("/api/tasks").json()} == {"cancelled", "done"}
+
+
+def test_care_guidance_location_and_prescription_supply(secured):
+    import calendar
+    from datetime import date
+
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    dates = now().astimezone(ZoneInfo("Australia/Sydney")).date()
+    year = dates.year - 1
+    feb_end = date(year, 2, calendar.monthrange(year, 2)[1]).isoformat()
+    countries = client.get("/api/care/locations").json()
+    assert len(countries) > 200 and {"code": "CA", "name": "Canada"} in countries
+    provinces = client.get("/api/care/locations?country=CA").json()
+    assert {"code": "CA-ON", "name": "Ontario"} in provinces
+    assert all(region["code"].startswith("CA-") for region in provinces)
+    assert client.get("/api/care/locations?country=ZZ").status_code == 422
+
+    path = "/api/care/profiles/" + str(uuid4())
+    payload = {
+        "name": "Fixture adult",
+        "kind": "self",
+        "age": 50,
+        "country": "AU",
+        "region": "NSW",
+        "medications": [
+            {
+                "id": str(uuid4()),
+                "name": "Test medication",
+                "refill_day": f"{year}-04-01",
+                "review_day": f"{year}-05-01",
+            }
+        ],
+    }
+    saved = client.put(path, json=payload).json()["profiles"][0]
+    assert saved["region_name"] == "New South Wales"
+    assert saved["medications"][0]["plan"]["supply_end"] == f"{year}-04-01"
+    del payload["age"]
+    saved = client.put(path, json=payload).json()["profiles"][0]
+    assert saved["age"] == 50
+
+    payload.update(country="CA", region="AU-NSW")
+    assert client.put(path, json=payload).status_code == 422
+    payload.update(country="CA", region="CA-ON", birth_date=f"{year - 48}-01-01")
+    medication = payload["medications"][0]
+    medication.update(
+        {
+            "last_reviewed": f"{year}-01-31",
+            "review_mode": "interval",
+            "review_months": 1,
+            "last_collection": f"{year}-01-31",
+            "supply_length": 1,
+            "supply_unit": "months",
+            "repeats_allowed": 2,
+            "repeats_collected": 2,
+        }
+    )
+    client.put("/api/care/settings", json={"enabled": True})
+    saved = client.put(path, json=payload).json()["profiles"][0]
+    assert saved["age"] is None
+    assert (saved["country_name"], saved["region_name"]) == ("Canada", "Ontario")
+    assert saved["medications"][0]["plan"] == {
+        "supply_end": feb_end,
+        "next_review": feb_end,
+        "repeats_remaining": 0,
+    }
+    assert saved["medications"][0]["refill_day"] is None
+    assert {item["title"] for item in saved["suggestions"]} == {
+        "Plan a prescription renewal for Test medication",
+        "Review Test medication",
+    }
+
+    medication.update(
+        {
+            "refill_day": None,
+            "review_mode": "date",
+            "review_day": f"{year}-05-01",
+            "last_collection": f"{year}-02-15",
+            "supply_length": 2,
+            "supply_unit": "weeks",
+            "repeats_allowed": None,
+            "repeats_collected": 1,
+        }
+    )
+    saved = client.put(path, json=payload).json()["profiles"][0]
+    assert saved["medications"][0]["plan"] == {
+        "supply_end": (date(year, 2, 15) + timedelta(weeks=2)).isoformat(),
+        "next_review": f"{year}-05-01",
+        "repeats_remaining": None,
+    }
+    medication["repeats_allowed"] = 0
+    assert client.put(path, json=payload).status_code == 422

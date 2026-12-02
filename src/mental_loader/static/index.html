@@ -103,16 +103,19 @@
               </select></label>
               <label>Name or nickname<input name="name" maxlength="80" required></label>
             </div>
-            <div class="care-pair">
-              <label>Date of birth<input name="birth_date" type="date"></label>
-              <label>Age in years, if birth date is unknown<input name="age" type="number" min="0" max="140"></label>
-            </div>
-            <div class="care-pair">
-              <label>Country<select name="country">
-                <option value="">Choose country</option><option value="AU">Australia</option>
-                <option value="other">Other</option>
-              </select></label>
-              <label>State or region<input name="region" maxlength="80"></label>
+            <div class="care-pair care-demographics">
+              <section class="care-preview-section" aria-label="Age for recommendations">
+                <h3>Age for recommendations</h3>
+                <label>Date of birth<input name="birth_date" type="date"></label>
+              </section>
+              <section class="care-preview-section" aria-label="Guidance location">
+                <h3>Which health guidance should Care use?</h3>
+                <div class="care-pair">
+                  <label>Guidance country<select name="country"><option value="">Choose a country</option></select></label>
+                  <label><span data-region-label>State, province or territory</span><select name="region" disabled><option value="">Choose a region</option></select></label>
+                </div>
+                <p class="fine" data-guidance role="status"></p>
+              </section>
             </div>
             <label>Calendar name or alias<input name="alias" maxlength="80" placeholder="Optional"></label>
             <div class="care-pair" data-pet-fields hidden>
@@ -151,11 +154,61 @@
           <fieldset class="care-entry">
             <legend></legend>
             <label>Name<input data-field="name" maxlength="80" required></label>
-            <label data-instructions>Provider instructions<input data-field="instructions" maxlength="240" placeholder="Optional"></label>
+            <label>Provider instructions<input data-field="instructions" maxlength="240" placeholder="Optional"></label>
+            <label>Provider review date<input type="date" data-field="review_day"></label>
+            <button type="button" class="quiet" data-remove>Remove</button>
+          </fieldset>
+        </template>
+        <template id="care-medication-template">
+          <fieldset class="care-entry">
+            <legend>Medication</legend>
             <div class="care-pair">
-              <label>Provider review date<input type="date" data-field="review_day"></label>
-              <label data-refill>Refill date<input type="date" data-field="refill_day"></label>
+              <label>Name<input data-field="name" maxlength="80" required></label>
+              <label>Prescribed instructions<input data-field="instructions" maxlength="240" placeholder="Optional"></label>
             </div>
+            <section class="care-medication-section" aria-label="Prescription and review">
+              <h3>Prescription and review</h3>
+              <div class="care-pair">
+                <label>Last reviewed by your prescriber<input type="date" data-field="last_reviewed"></label>
+                <label>How did they give you the next date?
+                  <select data-field="review_mode">
+                    <option value="interval">In a number of months</option>
+                    <option value="date">A specific date</option>
+                    <option value="unknown">I don’t know yet</option>
+                  </select>
+                </label>
+                <label data-review-interval>Months after last review<input type="number" data-field="review_months" min="1" max="120"></label>
+                <label data-review-exact hidden>Next review or renewal date<input type="date" data-field="review_day"></label>
+              </div>
+            </section>
+            <section class="care-medication-section" aria-label="Supply and repeats">
+              <h3>Supply and repeats</h3>
+              <div class="care-pair">
+                <label>When did you last collect a supply?<input type="date" data-field="last_collection"></label>
+                <div class="care-duration">
+                  <label>Supply lasts<input type="number" data-field="supply_length" min="1" max="365"></label>
+                  <label>Unit<select data-field="supply_unit">
+                    <option value="days">Days</option><option value="weeks">Weeks</option>
+                    <option value="months">Months</option>
+                  </select></label>
+                </div>
+                <label>Repeats allowed after the first supply<input type="number" data-field="repeats_allowed" min="0" max="99"></label>
+                <label>Repeats already collected<input type="number" data-field="repeats_collected" min="0" max="99"></label>
+              </div>
+              <p class="fine">Leave any unknown counts blank. A request counts once you collect it.</p>
+              <p class="fine" data-legacy-refill hidden></p>
+              <div class="care-medication-plan" aria-live="polite">
+                <h3>Estimated plan</h3>
+                <dl>
+                  <div><dt>Current supply runs out</dt><dd data-supply-end></dd></div>
+                  <div><dt>Repeats remaining</dt><dd data-remaining></dd></div>
+                  <div><dt>Next prescriber review</dt><dd data-next-review></dd></div>
+                  <div><dt>Next step</dt><dd data-next-step></dd></div>
+                </dl>
+              </div>
+              <div class="care-actions"><button type="button" class="small-secondary" data-log>Log a collection</button>
+                <p class="fine" data-log-status role="status"></p></div>
+            </section>
             <button type="button" class="quiet" data-remove>Remove</button>
           </fieldset>
         </template>

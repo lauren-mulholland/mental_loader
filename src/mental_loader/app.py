@@ -29,6 +29,7 @@ from mental_loader.appointments import (
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.care import Care, CareDecision, CareSetting, Profile
+from mental_loader.care_locations import countries, country_name, regions
 from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
@@ -579,6 +580,14 @@ def create_app(settings=None, start_worker=True):
     @app.get("/api/care")
     def read_care(tenant=Depends(personal)):
         return care.read(tenant)
+
+    @app.get("/api/care/locations")
+    def care_locations(country: str | None = None, tenant=Depends(personal)):
+        if country is None:
+            return countries()
+        if len(country) != 2 or not country_name(country):
+            raise HTTPException(422, "Choose a guidance country.")
+        return regions(country)
 
     @app.put("/api/care/settings")
     def set_care_settings(body: CareSetting, tenant=Depends(personal)):
