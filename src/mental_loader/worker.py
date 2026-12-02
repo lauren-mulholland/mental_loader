@@ -228,8 +228,12 @@ def queue_birthday_suggestions(db, task, clock):
 
 
 def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, suggest_gifts=False):
+    from mental_loader.planner import enqueue_planner_occurrences
+
     clock = clock or now()
     with sessions.begin() as db:
+        enqueue_planner_occurrences(db, clock, household_id)
+        db.flush()
         query = select(Task).where(
             Task.status == "open",
             Task.notified_at.is_(None),

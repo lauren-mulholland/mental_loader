@@ -115,6 +115,7 @@ def test_phase1_upgrade_preserves_credentials_sessions_and_history(database_url)
             "010",
             "011",
             "012",
+            "013",
         ]
     engine.dispose()
 
@@ -126,7 +127,7 @@ def test_migrations_fail_closed_and_roll_back(database_url, monkeypatch):
         connection.execute(text("CREATE TABLE incomplete (id INTEGER)"))
         raise RuntimeError("Simulated migration failure")
 
-    monkeypatch.setattr(migrations, "REVISIONS", (*migrations.REVISIONS, ("013", broken)))
+    monkeypatch.setattr(migrations, "REVISIONS", (*migrations.REVISIONS, ("014", broken)))
     with pytest.raises(RuntimeError, match="Simulated"):
         migrations.upgrade(engine)
     assert "incomplete" not in inspect(engine).get_table_names()
@@ -386,4 +387,4 @@ def test_concurrent_migration_starts_are_serialized(database_url):
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(lambda _: start(), range(3)))
-    assert results == [[f"{index:03d}" for index in range(1, 13)]] * 3
+    assert results == [[f"{index:03d}" for index in range(1, 14)]] * 3

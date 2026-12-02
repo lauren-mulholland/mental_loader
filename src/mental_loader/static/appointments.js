@@ -19,7 +19,6 @@ function clearAppointments() {
   $('#appointment-source-feedback').textContent = '';
   $('#appointment-source-status').textContent = '';
   $('#follow-ups-list').replaceChildren();
-  $('#appointments-legend').hidden = true;
   $('#appointment-dialog').close();
   $('#appointment-dialog-title').textContent = '';
   $('#appointment-dialog-content').replaceChildren();
@@ -48,7 +47,13 @@ function showAppointmentDialog(title, body) {
 }
 
 function openAppointment(event) {
-  showAppointmentDialog(event.title, appointmentDetails(event));
+  const details = appointmentDetails(event);
+  details.append(actionButton('Add linked task', () => {
+    $('#appointment-dialog').close();
+    openPlannerTaskEditor({section: 'care', private: true, eventKind: 'appointment',
+      eventId: event.id, eventDay: event.day, due: event.day});
+  }));
+  showAppointmentDialog(event.title, details);
 }
 
 function upcomingAppointments() {
@@ -59,7 +64,6 @@ function renderAppointmentState(data = appointmentState) {
   appointmentState = data;
   const calendar = data?.calendar;
   $('#appointment-source').hidden = !me?.user_id;
-  $('#appointments-legend').hidden = !calendar;
   $('#appointment-sync').hidden = $('#appointment-stop').hidden = !calendar;
   $('#appointment-choose').hidden = !appointmentConnected;
   $('#appointment-reconnect').hidden = appointmentConnected && !appointmentNeedsConsent;
@@ -85,12 +89,11 @@ function renderAppointmentState(data = appointmentState) {
   renderFollowUps();
   if (me && eventBoard) {
     renderCalendar();
-    renderUpcomingReminders();
   }
 }
 
 async function loadAppointments() {
-  if (!me?.user_id || currentView !== 'events' || appointmentBusy) return;
+  if (!me?.user_id || !['events', 'planner'].includes(currentView) || appointmentBusy) return;
   const version = ++appointmentRequest;
   appointmentBusy = true;
   try {
@@ -187,7 +190,7 @@ async function saveFollowUp(item, button, feedback, fields) {
     }
     $('#follow-ups-heading').focus({preventScroll: true});
     const messages = {
-      remind: 'Reminder added.', confirm: 'Booking confirmed. Reminder completed.',
+      remind: 'Reminder added.', confirm: 'Booking confirmed. Task completed and reminders stopped.',
       handled: 'Marked as handled.', dismiss: 'Suggestion dismissed.',
     };
     notice(messages[fields.action]);
@@ -247,14 +250,26 @@ function editRecheck(item) {
   day.min = inHouseholdDay();
   const feedback = element('p', '', 'fine');
   feedback.setAttribute('role', 'status');
-  const save = element('button', 'Save reminder');
+  const save = element('button', 'Continue to task');
   save.type = 'submit';
   form.append(element('p', '9 am in your household timezone · Only me', 'fine'), save, feedback);
   form.onsubmit = event => {
     event.preventDefault();
-    saveFollowUp(item, save, feedback, {
-      action: 'remind', reminder_day: day.value, recheck_month: month.value,
-    });
+    if (day.value.slice(0, 7) > month.value) {
+      feedback.textContent = 'Choose a reminder date in or before the recheck month.';
+      return;
+    }
+    $('#appointment-dialog').close();
+    openPlannerTaskEditor({section: 'care', private: true, appointmentSuggestion: item.id,
+      recheckMonth: month.value, title: ('Book vet recheck: ' + item.event.title).slice(0, 240),
+      eventKind: 'appointment', eventId: item.event.id, eventDay: item.event.day,
+      schedule: {first_at: day.value + 'T09:00', repeat: 'once'},
+      onSave: () => {
+        if (appointmentState) renderAppointmentState({...appointmentState,
+          suggestions: appointmentState.suggestions.filter(suggestion => suggestion.id !== item.id)});
+        void loadAppointments();
+      }});
+
   };
   showAppointmentDialog('Book a vet recheck', form);
   month.focus();

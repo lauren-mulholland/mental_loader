@@ -3,640 +3,247 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Household Events | Approved mockup</title>
-<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+<title>Events setup | Mental Loader mockup</title>
+<link rel="stylesheet" href="planner-shared.css">
 <style>
-  #household-events-mockup {
-    color-scheme: light dark;
-    --app-bg: light-dark(#f7f8f2, #171e1b);
-    --app-side: light-dark(#ebf0e6, #202b25);
-    --app-paper: light-dark(#fff, #222d27);
-    --app-ink: light-dark(#263c35, #e5eee6);
-    --app-muted: light-dark(#53695d, #b0c4b6);
-    --app-rule: light-dark(#dce5d9, #3c4e43);
-    --app-green: light-dark(#245c50, #a3d7bd);
-    --app-on-green: light-dark(#fff, #17342a);
-    --app-sage: light-dark(#e8f3eb, #30483a);
-    --app-lilac: light-dark(#f0eaf5, #42334c);
-    --app-plum: light-dark(#6b4b7a, #e6c8f2);
-    --app-sand: light-dark(#f4eddd, #473e2b);
-    --app-ochre: light-dark(#755626, #edd1a1);
-    --app-blue: light-dark(#e8f1f4, #2a4351);
-    --app-navy: light-dark(#35596b, #b6dfef);
-    font: 14px/1.45 system-ui, sans-serif;
-    color: var(--app-ink);
+  body { margin: 0; color-scheme: light dark; background: light-dark(#f7f8f2, #171e1b); }
+  .events-preview { max-width: 1120px; margin: auto; padding: clamp(12px, 4vw, 36px); }
+  .events-shell { display: grid; grid-template-columns: minmax(140px, .25fr) minmax(0, 1fr); gap: 24px; }
+  .events-nav { align-content: start; }
+  .events-nav a { justify-content: start; }
+  .events-title { font: 42px/1.05 Georgia, serif; letter-spacing: -.025em; }
+  .events-content { min-width: 0; align-content: start; }
+  .events-preview[data-device="phone"] { max-width: 400px; }
+  @media (max-width: 650px) {
+    .events-shell { grid-template-columns: 1fr; gap: 16px; }
+    .events-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    .events-title { font-size: 34px; }
   }
-  #household-events-mockup * { box-sizing: border-box; }
-  #household-events-mockup [hidden] { display: none !important; }
-  #household-events-mockup h1, #household-events-mockup h2, #household-events-mockup h3,
-  #household-events-mockup p { margin: 0; }
-  #household-events-mockup button, #household-events-mockup input, #household-events-mockup select { font: inherit; }
-  #household-events-mockup button {
-    touch-action: manipulation; cursor: pointer; color: inherit; background: var(--app-paper);
-    border: 1px solid var(--app-rule); border-radius: 9px; padding: 7px 10px; font-size: 13px; font-weight: 600;
-  }
-  #household-events-mockup button:hover { background: var(--app-sage); }
-  #household-events-mockup button:focus-visible, #household-events-mockup summary:focus-visible,
-  #household-events-mockup input:focus-visible, #household-events-mockup select:focus-visible {
-    outline: 2px solid var(--app-green); outline-offset: 2px;
-  }
-  #household-events-mockup .primary { color: var(--app-on-green); background: var(--app-green); border-color: var(--app-green); padding-inline: 14px; }
-  #household-events-mockup .primary:hover { filter: brightness(.91); }
-  #household-events-mockup .quiet { background: transparent; border-color: transparent; color: var(--app-green); }
-  #household-events-mockup .quiet:hover { background: var(--app-sage); }
-  #household-events-mockup .device-bar { display: flex; justify-content: center; gap: 4px; margin: 0 0 12px; }
-  #household-events-mockup .device-bar [aria-pressed="true"] { background: var(--app-sage); color: var(--app-green); }
-  #household-events-mockup .app-shell { container-type: inline-size; max-width: 100%; margin-inline: auto; }
-  #household-events-mockup .app-shell.phone { max-width: 390px; }
-  #household-events-mockup .app {
-    display: grid; grid-template-columns: 158px minmax(0, 1fr); overflow: clip;
-    background: var(--app-bg); border: 1px solid var(--app-rule); border-radius: 17px;
-  }
-  #household-events-mockup .side { background: var(--app-side); border-inline-end: 1px solid var(--app-rule); padding: 20px 15px; }
-  #household-events-mockup .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 23px; font-size: 12px; font-weight: 700; white-space: nowrap; }
-  #household-events-mockup .brand span { font: 31px/.85 Georgia, serif; color: var(--app-green); }
-  #household-events-mockup .side-list { display: grid; gap: 4px; list-style: none; padding: 0; margin: 0; }
-  #household-events-mockup .side-list li { padding: 8px; border-radius: 8px; font-size: 12px; color: var(--app-muted); white-space: nowrap; }
-  #household-events-mockup .side-list .active-nav { background: var(--app-paper); color: var(--app-green); font-weight: 700; }
-  #household-events-mockup .nav-icon { display: inline-block; width: 19px; text-align: center; margin-right: 4px; }
-  #household-events-mockup .main { min-width: 0; padding: 24px; }
-  #household-events-mockup .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-  #household-events-mockup h1 { font: 40px/1.05 Georgia, serif; letter-spacing: -.035em; }
-  #household-events-mockup .context { margin-top: 5px; color: var(--app-muted); font-size: 12px; }
-  #household-events-mockup .layout {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(196px, .46fr);
-    grid-template-areas: "tools reminders" "board reminders" "sources sources"; gap: 0 15px; align-items: start;
-  }
-  #household-events-mockup .cal-tools, #household-events-mockup .board, #household-events-mockup .reminders, #household-events-mockup .event-detail {
-    background: var(--app-paper); border: 1px solid var(--app-rule);
-  }
-  #household-events-mockup .cal-tools {
-    grid-area: tools; padding: 13px; border-bottom: 0; border-radius: 13px 13px 0 0; display: flex;
-    justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
-  }
-  #household-events-mockup .month-nav, #household-events-mockup .view-switch { display: flex; align-items: center; gap: 4px; }
-  #household-events-mockup .month-nav h2 { font: 22px/1.15 Georgia, serif; margin-right: 4px; }
-  #household-events-mockup .month-nav button { min-width: 29px; padding-inline: 6px; }
-  #household-events-mockup .view-switch { border: 1px solid var(--app-rule); border-radius: 9px; padding: 2px; }
-  #household-events-mockup .view-switch button { border: 0; background: transparent; font-size: 12px; padding: 5px 7px; border-radius: 6px; }
-  #household-events-mockup .view-switch [aria-pressed="true"] { background: var(--app-sage); color: var(--app-green); }
-  #household-events-mockup .board { grid-area: board; padding: 0 11px 11px; border-top: 0; border-radius: 0 0 13px 13px; min-width: 0; }
-  #household-events-mockup .month-grid, #household-events-mockup .weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  #household-events-mockup .weekdays { font-size: 11px; color: var(--app-muted); text-align: center; padding: 0 0 6px; }
-  #household-events-mockup .month-grid { gap: 3px; }
-  #household-events-mockup .day {
-    display: flex; min-height: 53px; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0;
-    padding: 4px; border-radius: 6px; text-align: left; font-weight: 500; font-size: 12px; background: var(--app-bg);
-  }
-  #household-events-mockup .day[aria-pressed="true"] { border-color: var(--app-green); background: var(--app-sage); }
-  #household-events-mockup .other-month { color: var(--app-muted); background: var(--app-paper); }
-  #household-events-mockup .date-number { display: inline-grid; place-items: center; min-width: 19px; min-height: 19px; }
-  #household-events-mockup .today .date-number { background: var(--app-green); color: var(--app-on-green); border-radius: 50%; }
-  #household-events-mockup .event-mark {
-    max-width: 100%; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    border-radius: 4px; padding: 2px 3px; font-size: 11px; font-weight: 600;
-  }
-  #household-events-mockup .appointment { background: var(--app-blue); color: var(--app-navy); }
-  #household-events-mockup .birthday { background: var(--app-lilac); color: var(--app-plum); }
-  #household-events-mockup .holiday { background: var(--app-sand); color: var(--app-ochre); }
-  #household-events-mockup .family { background: var(--app-sage); color: var(--app-green); }
-  #household-events-mockup .event-dot { display: none; }
-  #household-events-mockup .reminders { grid-area: reminders; padding: 14px; border-radius: 13px; }
-  #household-events-mockup h2.section-title { font-size: 15px; letter-spacing: -.025em; font-weight: 700; }
-  #household-events-mockup .reminder-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
-  #household-events-mockup .reminder-head button { font-size: 12px; padding: 5px 2px; }
-  #household-events-mockup .reminder-list { list-style: none; margin: 5px 0 0; padding: 0; }
-  #household-events-mockup .reminder-list li { display: grid; grid-template-columns: 26px 1fr; align-items: start; column-gap: 7px; padding: 11px 0; border-bottom: 1px solid var(--app-rule); }
-  #household-events-mockup .reminder-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
-  #household-events-mockup .check { width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--app-green); }
-  #household-events-mockup .check:is(:hover, :focus-visible)::before { content: '✓'; }
-  #household-events-mockup .reminder-date { color: var(--app-green); font-size: 11px; font-weight: 650; }
-  #household-events-mockup .reminder-name { font-size: 13px; font-weight: 650; }
-  #household-events-mockup .reminder-parent { padding: 0; border: 0; background: transparent; color: var(--app-muted); font-weight: 500; font-size: 11px; text-align: left; }
-  #household-events-mockup .reminder-parent:hover { text-decoration: underline; }
-  #household-events-mockup .event-status { font-size: 12px; color: var(--app-muted); }
-  #household-events-mockup .event-status:empty { display: none; }
-  #household-events-mockup .day-detail { margin-top: 12px; padding: 10px 3px 0; border-top: 1px solid var(--app-rule); }
-  #household-events-mockup .day-detail h3 { font-size: 13px; margin-bottom: 5px; }
-  #household-events-mockup .event-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin-top: 5px; }
-  #household-events-mockup .event-row span:last-child { margin-left: auto; text-align: right; color: var(--app-muted); font-size: 11px; font-weight: 500; }
-  #household-events-mockup .event-icon { display: grid; place-items: center; width: 21px; height: 21px; flex: 0 0 21px; border-radius: 5px; }
-  #household-events-mockup .management { grid-area: sources; display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 10px 15px; margin-top: 10px; }
-  #household-events-mockup .management > details { min-width: 0; }
-  #household-events-mockup .management summary { cursor: pointer; padding: 7px 2px; color: var(--app-green); font-size: 12px; font-weight: 650; }
-  #household-events-mockup .management > details[open] { background: var(--app-paper); border: 1px solid var(--app-rule); border-radius: 11px; padding: 6px 10px 10px; }
-  #household-events-mockup .management h3 { font-size: 13px; }
-  #household-events-mockup .management-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
-  #household-events-mockup .management-actions button { font-size: 12px; }
-  #household-events-mockup .planning-options { display: grid; gap: 5px; padding-top: 4px; }
-  #household-events-mockup .planning-options button { text-align: left; }
-  #household-events-mockup .source-state { color: var(--app-muted); font-size: 12px; padding: 3px 2px; }
-  #household-events-mockup dialog {
-    width: min(410px, calc(100% - 26px)); max-height: calc(100% - 20px); color: var(--app-ink);
-    background: var(--app-paper); border: 1px solid var(--app-rule); border-radius: 14px; padding: 18px;
-  }
-  #household-events-mockup dialog::backdrop { background: #16271e70; }
-  #household-events-mockup .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
-  #household-events-mockup .dialog-head h2 { font: 25px/1.15 Georgia, serif; }
-  #household-events-mockup .fields { display: grid; gap: 9px; }
-  #household-events-mockup .fields label { display: grid; gap: 3px; font-size: 12px; }
-  #household-events-mockup .fields input, #household-events-mockup .fields select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--app-rule); border-radius: 7px; background: var(--app-paper); color: var(--app-ink); font-size: 16px; }
-  #household-events-mockup .fields button { justify-self: start; margin-top: 5px; }
-  #household-events-mockup .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #household-events-mockup .field-pair > label { min-width: 0; }
-  #household-events-mockup .fields .check-label { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 13px; }
-  #household-events-mockup .check-label input { width: 16px; height: 16px; accent-color: var(--app-green); }
-  #household-events-mockup .details-lines { display: grid; gap: 9px; }
-  #household-events-mockup .details-lines small { display: block; color: var(--app-muted); }
-  @container (max-width: 840px) {
-    #household-events-mockup .app { grid-template-columns: 120px minmax(0, 1fr); }
-    #household-events-mockup .side { padding-inline: 9px; }
-    #household-events-mockup .main { padding: 17px; }
-    #household-events-mockup .layout { grid-template-columns: minmax(0, 1fr) minmax(175px, .55fr); gap: 0 9px; }
-  }
-  @container (max-width: 660px) {
-    #household-events-mockup .app { grid-template-columns: minmax(0, 1fr); }
-    #household-events-mockup .side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-inline-end: 0; border-bottom: 1px solid var(--app-rule); }
-    #household-events-mockup .brand { margin: 0 auto 0 0; }
-    #household-events-mockup .side-list { display: flex; flex-wrap: wrap; gap: 1px; }
-    #household-events-mockup .side-list li { padding: 5px 6px; }
-    #household-events-mockup .nav-icon, #household-events-mockup .desktop-nav { display: none; }
-    #household-events-mockup .main { padding: 12px; }
-    #household-events-mockup h1 { font-size: 34px; }
-    #household-events-mockup .page-head { margin-bottom: 12px; align-items: center; }
-    #household-events-mockup .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tools" "reminders" "board" "sources"; }
-    #household-events-mockup .cal-tools { border: 1px solid var(--app-rule); border-radius: 11px; padding: 7px; }
-    #household-events-mockup .month-nav h2 { font-size: 18px; }
-    #household-events-mockup .reminders { margin: 8px 0; padding: 7px 9px; }
-    #household-events-mockup .reminder-list { margin-top: 0; }
-    #household-events-mockup .reminder-list li { padding: 5px 0; }
-    #household-events-mockup .reminder-list li:nth-child(n+3) { display: none; }
-    #household-events-mockup .reminder-list.expanded li { display: grid; }
-    #household-events-mockup .board { border: 1px solid var(--app-rule); border-radius: 11px; padding: 8px; }
-    #household-events-mockup .day { min-height: 41px; }
-    #household-events-mockup .event-mark { display: none; }
-    #household-events-mockup .event-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 6px; }
-    #household-events-mockup .mobile-more { display: block; padding: 4px 0; }
-    #household-events-mockup .management { grid-template-columns: 1fr; gap: 1px; }
-  }
-  @container (min-width: 661px) {
-    #household-events-mockup .mobile-more { display: none; }
-  }
-  @media (pointer: coarse) {
-    #household-events-mockup button:not(.reminder-parent) { min-height: 44px; }
-    #household-events-mockup .check { width: 38px; }
-    #household-events-mockup .reminder-list li { grid-template-columns: 38px 1fr; }
-  }
+  .events-preview[data-device="phone"] .events-shell { grid-template-columns: 1fr; gap: 16px; }
+  .events-preview[data-device="phone"] .events-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>
 </head>
 <body>
-<div id="household-events-mockup">
-  <div class="device-bar" role="group" aria-label="Preview size">
+<div class="events-preview plan-ui plan-stack" id="events-configuration">
+  <div class="plan-actions" role="group" aria-label="Preview size">
     <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
     <button type="button" data-device="phone" aria-pressed="false">Mobile</button>
   </div>
-  <div class="app-shell">
-    <div class="app">
-      <aside class="side" aria-label="Mental Loader navigation">
-        <div class="brand"><span aria-hidden="true">m.</span> mental loader</div>
-        <ul class="side-list">
-          <li class="active-nav" aria-current="page"><span class="nav-icon" aria-hidden="true">◷</span>Events</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">♧</span>Meals</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">▤</span>Shopping</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">▦</span>Stock &amp; supplies</li>
-          <li><span class="nav-icon" aria-hidden="true">✧</span>Assistant</li>
-          <li><span class="nav-icon" aria-hidden="true">⚙</span>Settings</li>
-        </ul>
-      </aside>
-      <main class="main">
-        <header class="page-head">
-          <div><h1>Events</h1><p class="context">Household calendar · Australia/Sydney</p></div>
-          <button type="button" class="primary" data-open-form="event">+ Add event</button>
-        </header>
-
-        <div class="layout">
-          <div class="cal-tools">
-            <div class="month-nav">
-              <h2 data-month aria-live="polite">December 2026</h2>
-              <button type="button" class="quiet" data-shift="-1" aria-label="Previous month">‹</button>
-              <button type="button" class="quiet" data-shift="1" aria-label="Next month">›</button>
-              <button type="button" class="quiet" data-today>Today</button>
-            </div>
-            <div class="view-switch" role="group" aria-label="Calendar view">
-              <button type="button" data-view="month" aria-pressed="true">Month</button>
-              <button type="button" data-view="agenda" aria-pressed="false">Agenda</button>
-            </div>
-          </div>
-
-          <aside class="reminders" aria-labelledby="mock-reminders-title">
-            <div class="reminder-head">
-              <h2 class="section-title" id="mock-reminders-title">Upcoming reminders</h2>
-              <button type="button" class="quiet" data-open-form="reminder">+ Add reminder</button>
-            </div>
-            <ul class="reminder-list" data-reminders></ul>
-            <button type="button" class="quiet mobile-more" data-more aria-expanded="false">Show all reminders</button>
-            <p class="event-status" data-status role="status"></p>
-          </aside>
-
-          <section class="board" aria-label="Household events calendar">
-            <div data-month-panel>
-              <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-              <div class="month-grid" data-days></div>
-            </div>
-            <div data-agenda hidden></div>
-            <div class="day-detail" data-day-detail aria-live="polite"></div>
-          </section>
-
-          <div class="management">
-            <details>
-              <summary>Manage calendar sources</summary>
-              <h3>Google Calendar birthdays</h3>
-              <p class="source-state" data-source-state>Weekly sync on · 1 birthday selected</p>
-              <div class="management-actions">
-                <button type="button" data-source-people>Choose whose birthdays to sync</button>
-                <button type="button" class="quiet" data-source-refresh>Resync now</button>
-                <button type="button" class="quiet" data-source-pause>Pause weekly sync</button>
-              </div>
-              <p class="source-state" data-source-message role="status">Last synced 8 Dec at 9:00 am</p>
-            </details>
-            <details>
-              <summary>Planning settings</summary>
-              <div class="planning-options">
-                <button type="button" data-planning="people">People &amp; defaults</button>
-                <button type="button" data-planning="holidays">Holidays you celebrate</button>
-                <button type="button" data-planning="gift">Save a gift idea</button>
-                <button type="button" data-planning="bulk">Change gift settings for several people</button>
-              </div>
-              <p class="event-status" data-planning-status role="status"></p>
-            </details>
-          </div>
+  <div class="events-shell">
+    <nav class="events-nav plan-stack" aria-label="Mental Loader navigation">
+      <strong>m. mental loader</strong>
+      <a class="plan-button" href="appointment-follow-ups.html">Planner</a>
+      <a class="plan-button plan-primary" href="household-events.html" aria-current="page">Events</a>
+      <a class="plan-button" href="family-care.html">Care</a>
+    </nav>
+    <main class="events-content plan-stack">
+      <header class="plan-head">
+        <div><h1 class="events-title">Events</h1><p class="plan-muted">People, occasions and calendar sources</p></div>
+        <button type="button" class="plan-primary" data-add-person>Add birthday</button>
+      </header>
+      <p data-feedback role="status" class="plan-muted"></p>
+      <section class="plan-panel plan-stack" aria-labelledby="people-heading">
+        <div class="plan-head"><h2 id="people-heading">People</h2><div class="plan-actions"><button type="button" data-add-profile>Add person</button>
+          <button type="button" data-bulk>Bulk gift settings</button></div></div>
+        <div data-people></div>
+      </section>
+      <section class="plan-panel plan-stack" aria-labelledby="holiday-heading">
+        <div class="plan-head"><h2 id="holiday-heading">Holidays</h2><button type="button" data-holidays>Edit holidays</button></div>
+        <div data-holiday-summary class="plan-muted"></div>
+      </section>
+      <section class="plan-panel plan-stack" aria-labelledby="sources-heading">
+        <h2 id="sources-heading">Calendar sources</h2>
+        <div class="plan-stack plan-row">
+          <div><strong>Google birthdays</strong><p data-birthday-sync class="plan-muted"></p></div>
+          <div class="plan-actions"><button type="button" data-choose-birthdays>Choose birthdays</button>
+            <button type="button" data-refresh>Resync now</button><button type="button" data-pause></button></div>
         </div>
-      </main>
-    </div>
+        <div class="plan-stack plan-row">
+          <div><strong>Google appointments</strong><p data-appointment-sync class="plan-muted"></p></div>
+          <div class="plan-actions"><button type="button" data-appointment>Choose calendar</button></div>
+        </div>
+      </section>
+      <div data-event-work></div>
+    </main>
   </div>
-
-  <dialog data-dialog aria-labelledby="mock-dialog-title">
-    <div class="dialog-head">
-      <h2 id="mock-dialog-title"></h2>
-      <button type="button" class="quiet" data-close aria-label="Close dialog">×</button>
-    </div>
-    <div data-dialog-body></div>
-  </dialog>
-
-  <template data-event-form><form class="fields">
-    <label>Event name<input name="title" required maxlength="60" placeholder="e.g. Alex has an appointment"></label>
-    <label>Type<select name="kind"><option value="appointment">Appointment</option><option value="family">Family event</option><option value="birthday">Birthday</option><option value="holiday">Holiday</option></select></label>
-    <label>Who is it for?<input name="person" maxlength="40" placeholder="Optional"></label>
-    <div class="field-pair">
-      <label>Date<input type="date" name="date" required></label>
-      <label>Time<input type="time" name="time"></label>
-    </div>
-    <label>Location<input name="location" maxlength="60" placeholder="Optional"></label>
-    <label>Who can see this?<select name="visibility"><option>Only me</option><option>Household</option></select></label>
-    <button type="submit" class="primary">Add event</button>
-  </form></template>
-
-  <template data-reminder-form><form class="fields">
-    <label>Reminder<input name="title" required maxlength="60"></label>
-    <div class="field-pair">
-      <label>Due date<input type="date" name="date" required></label>
-      <label>Time<input type="time" name="time"></label>
-    </div>
-    <label>Related event<select name="event"><option value="">None</option></select></label>
-    <button type="submit" class="primary">Add reminder</button>
-  </form></template>
-
-  <template data-source-form><form class="fields">
-    <p class="source-state">Only selected birthdays are shared with the household and get reminders. New people start unchecked.</p>
-    <label class="check-label"><input name="person" type="checkbox" value="Sam">Sam · 13 December</label>
-    <label class="check-label"><input name="person" type="checkbox" value="Jess">Jess · 4 February · New</label>
-    <label class="check-label"><input name="person" type="checkbox" value="Priya">Priya · 19 March · New</label>
-    <button type="submit" class="primary">Save selection and resync</button>
-  </form></template>
-
-  <template data-planning-people><form class="fields">
-    <label>Apply to<select name="person"><option>Household defaults</option><option>Sam</option><option>Alex</option></select></label>
-    <label>Gift budget (AUD)<input name="budget" type="number" min="0" value="50"></label>
-    <label class="check-label"><input name="card" type="checkbox" checked>Include a birthday card</label>
-    <button type="submit" class="primary">Save defaults</button>
-  </form></template>
-
-  <template data-planning-holidays><form class="fields">
-    <label class="check-label"><input name="christmas" type="checkbox" checked>Celebrate Christmas Day</label>
-    <label class="check-label"><input name="newyear" type="checkbox" checked>Celebrate New Year’s Day</label>
-    <button type="submit" class="primary">Save holiday preferences</button>
-  </form></template>
-
-  <template data-planning-gift><form class="fields">
-    <label>Person<select name="person"><option>Sam</option><option>Alex</option></select></label>
-    <label>Gift idea<input name="idea" required maxlength="100"></label>
-    <button type="submit" class="primary">Save gift idea</button>
-  </form></template>
-
-  <template data-planning-bulk><form class="fields">
-    <label>Apply to<select name="scope"><option>Usual defaults</option><option>Upcoming birthdays</option><option>Both</option></select></label>
-    <label>Gift budget (AUD)<input name="budget" type="number" min="0" required></label>
-    <button type="submit" class="primary">Preview changes</button>
-  </form></template>
 </div>
-
+<script src="planner-shared.js"></script>
 <script>
 (() => {
-  const root = document.getElementById('household-events-mockup');
+  const {
+    state, today, el, button, field, formFor, submit, modal, save, editTask, prettyDate, shift, workPanel, findPerson,
+  } = PlannerMock;
+  const root = document.getElementById('events-configuration');
   const get = name => root.querySelector('[data-' + name + ']');
-  const today = '2026-12-08';
-  const events = [
-    {id: 'ap', date: today, title: 'Alex has an appointment', short: 'Alex appt.', kind: 'appointment', time: '3:00 pm', visibility: 'Household', person: 'Alex'},
-    {id: 'sc', date: '2026-12-11', title: 'School concert', short: 'Concert', kind: 'family', time: '6:00 pm', visibility: 'Household'},
-    {id: 'bi', date: '2026-12-13', title: 'Sam’s birthday', short: 'Sam bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Sam'},
-    {id: 'sw', date: '2026-12-17', title: 'Swimming lesson', short: 'Swim', kind: 'family', time: '4:00 pm', visibility: 'Household'},
-    {id: 'ch', date: '2026-12-25', title: 'Christmas Day', short: 'Christmas', kind: 'holiday', time: 'All day', visibility: 'Household'},
-    {id: 'ny', date: '2027-01-01', title: 'New Year’s Day', short: 'New Year', kind: 'holiday', time: 'All day', visibility: 'Household'}
+  const holidays = [['ch', 'Christmas Day'], ['ny', 'New Year’s Day']];
+  const imported = [
+    {id: 'sam', name: 'Sam', birthday: '1991-12-13'},
+    {id: 'jess', name: 'Jess', birthday: '1987-02-04'},
+    {id: 'priya', name: 'Priya', birthday: '1989-03-19'},
   ];
-  let reminders = [
-    {title: 'Bring the referral', date: today, time: '2:00 pm', event: 'ap'},
-    {title: 'Confirm who’s picking up', date: '2026-12-10', time: '6:00 pm', event: 'sc'},
-    {title: 'Pick up Sam’s card', date: '2026-12-12', time: '10:00 am', event: 'bi'}
-  ];
-  const types = {appointment: ['Appointment', '+'], family: ['Family event', '•'], birthday: ['Birthday', '✦'], holiday: ['Holiday', '◆']};
-  const sourceBirthdays = [
-    events.find(event => event.id === 'bi'),
-    {id: 'jess', date: '2027-02-04', title: 'Jess’s birthday', short: 'Jess bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Jess'},
-    {id: 'priya', date: '2027-03-19', title: 'Priya’s birthday', short: 'Priya bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Priya'}
-  ];
-  let selectedBirthdays = new Set(['Sam']);
-  let weeklySync = true;
-  const planningTitles = {people: 'People & defaults', holidays: 'Holidays you celebrate', gift: 'Save a gift idea', bulk: 'Change gift settings for several people'};
-  const planningValues = new Map();
-  const giftIdeas = new Map([['Sam', ['Gardening book']]]);
-  const fmt = (date, options) => new Intl.DateTimeFormat('en-AU', {...options, timeZone: 'UTC'}).format(new Date(date + 'T12:00:00Z'));
-  const iso = date => date.toISOString().slice(0, 10);
-  const timeLabel = time => new Date(today + 'T' + time + ':00').toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit'});
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    if (text) item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
-  const button = (text, className, click) => {
-    const item = node('button', text, className);
-    item.type = 'button';
-    item.addEventListener('click', click);
-    return item;
-  };
-  let date = today;
-  let month = date.slice(0, 7);
-  let mode = 'month';
-  let mobileExpanded = false;
-  const dialog = get('dialog');
-  const dialogBody = get('dialog-body');
-  const openDialog = (title, content) => {
-    dialog.querySelector('h2').textContent = title;
-    dialogBody.replaceChildren(content);
-    if (!dialog.open) dialog.showModal();
-  };
-  const renderSource = message => {
-    const count = selectedBirthdays.size;
-    get('source-state').textContent = (weeklySync ? 'Weekly sync on' : 'Weekly sync paused') +
-      ' · ' + count + (count === 1 ? ' birthday selected' : ' birthdays selected');
-    get('source-pause').textContent = weeklySync ? 'Pause weekly sync' : 'Resume weekly sync';
-    get('source-refresh').disabled = !weeklySync;
-    get('source-message').textContent = message;
-  };
-  const showSourcePeople = () => {
-    const form = get('source-form').content.firstElementChild.cloneNode(true);
-    for (const input of form.elements.person) input.checked = selectedBirthdays.has(input.value);
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      selectedBirthdays = new Set(new FormData(form).getAll('person'));
-      weeklySync = true;
-      for (const birthday of sourceBirthdays) {
-        const index = events.indexOf(birthday);
-        if (selectedBirthdays.has(birthday.person) && index === -1) events.push(birthday);
-        if (!selectedBirthdays.has(birthday.person) && index !== -1) events.splice(index, 1);
-      }
-      drawCalendar();
-      drawReminders();
-      dialog.close();
-      renderSource('Selection saved and resynced in this preview.');
+  const announce = message => { get('feedback').textContent = message; };
+
+  function nextBirthday(person) {
+    const day = today.slice(0, 4) + person.birthday.slice(4);
+    return day >= today ? day : (Number(today.slice(0, 4)) + 1) + person.birthday.slice(4);
+  }
+  function occasionTask(person, kind) {
+    const birthday = nextBirthday(person);
+    const gift = kind === 'gift';
+    editTask({
+      list: 'events', section: 'Events', person: person.id, event: 'birthday-' + person.id,
+      title: gift ? 'Buy a birthday gift for ' + person.name : 'Message ' + person.name + ' for their birthday',
+      due: birthday, scheduleLabel: 'From ' + person.name + '’s birthday defaults.',
+      schedule: {date: gift ? shift(birthday, -person.lead) : birthday, time: person.time, repeat: 'once'},
+      onSave: task => announce(task.title + ' added to Events and Planner.'),
     });
-    openDialog('Choose whose birthdays to sync', form);
-  };
-  const showPlanning = (kind, person) => {
-    const form = get('planning-' + kind).content.firstElementChild.cloneNode(true);
-    const saved = planningValues.get(kind);
-    if (saved) for (const field of form.elements) {
-      if (!field.name) continue;
-      if (field.type === 'checkbox') field.checked = saved.has(field.name);
-      else if (saved.has(field.name)) field.value = saved.get(field.name);
-    }
-    if (person && form.elements.person && [...form.elements.person.options].some(option => option.value === person)) {
-      form.elements.person.value = person;
-    }
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const values = new FormData(form);
-      if (kind === 'bulk') {
-        const review = node('div', '', 'details-lines');
-        review.append(node('p', 'Set the gift budget to AUD ' + values.get('budget') + ' for ' + values.get('scope').toLowerCase() + '.'));
-        review.append(button('Apply changes', 'primary', () => {
-          planningValues.set(kind, values);
-          dialog.close();
-          get('planning-status').textContent = 'Gift settings updated in this preview.';
-        }));
-        openDialog('Preview gift settings', review);
+  }
+  function editPerson(existing, requireBirthday = false) {
+    const form = formFor(data => {
+      const person = {
+        id: existing?.id || 'person-' + Date.now(), ...Object.fromEntries(data),
+        message: data.has('message'), gift: data.has('gift'), lead: Number(data.get('lead')),
+      };
+      if (existing) Object.assign(existing, person);
+      else state.people.push(person);
+      dialog.close();
+      save();
+      announce(person.name + ' saved.');
+    });
+    field(form, 'Name', 'name', 'text', existing?.name || '').required = true;
+    field(form, 'Birthday', 'birthday', 'date', existing?.birthday || '').required = requireBirthday;
+    field(form, 'Preferences and gift ideas', 'notes', 'textarea', existing?.notes || '');
+    const budget = field(form, 'Usual gift budget (AUD) · optional', 'budget', 'number', existing?.budget || '');
+    budget.min = 0;
+    const defaults = el('div', '', 'plan-stack plan-detail');
+    defaults.append(el('h3', 'Birthday task defaults'));
+    field(defaults, 'Message on their birthday', 'message', 'checkbox', existing?.message || false);
+    field(defaults, 'Plan a birthday gift', 'gift', 'checkbox', existing?.gift || false);
+    const lead = field(defaults, 'Start gift prep this many days before', 'lead', 'number', existing?.lead ?? 14);
+    lead.min = 0;
+    lead.max = 365;
+    lead.required = true;
+    field(defaults, 'Reminder time · Australia/Sydney', 'time', 'time', existing?.time || '09:00').required = true;
+    form.append(defaults);
+    submit(form, 'Save person');
+    const dialog = modal(existing ? 'Edit ' + existing.name : requireBirthday ? 'Add birthday' : 'Add person', form);
+  }
+  function editBulk() {
+    const form = formFor(data => {
+      const selected = data.getAll('person');
+      if (!selected.length) {
+        notice.textContent = 'Choose at least one person.';
         return;
       }
-      if (kind === 'gift') {
-        const recipient = values.get('person');
-        giftIdeas.set(recipient, [...(giftIdeas.get(recipient) || []), values.get('idea')]);
-      } else planningValues.set(kind, values);
-      dialog.close();
-      get('planning-status').textContent = kind === 'gift' ? 'Gift idea saved in this preview.' : 'Preferences saved in this preview.';
+      const budget = data.get('budget');
+      const confirmForm = formFor(() => {
+        for (const person of state.people.filter(person => selected.includes(person.id))) person.budget = budget;
+        confirmation.close();
+        dialog.close();
+        save();
+        announce('Gift budgets updated for ' + selected.length + ' people.');
+      });
+      confirmForm.append(el('p', 'Set the usual gift budget to AUD ' + budget + ' for ' +
+        selected.map(id => findPerson(id).name).join(', ') + '.'));
+      submit(confirmForm, 'Apply changes');
+      const confirmation = modal('Review gift settings', confirmForm);
     });
-    openDialog(planningTitles[kind], form);
-  };
-  const showEvent = event => {
-    const body = node('div', '', 'details-lines');
-    const details = [
-      ['When', fmt(event.date, {weekday: 'long', day: 'numeric', month: 'long'}) + ' · ' + event.time],
-      ['Type', types[event.kind][0]],
-      ['Who it’s for', event.person],
-      ['Location', event.location],
-      ['Visible to', event.visibility],
-      ['Linked reminders', reminders.filter(reminder => reminder.event === event.id).map(reminder => reminder.title).join(', ')]
-    ];
-    for (const [label, value] of details) {
-      if (!value) continue;
-      const row = node('div');
-      row.append(node('small', label), node('span', value));
-      body.append(row);
+    for (const person of state.people) field(form, person.name, 'person', 'checkbox').value = person.id;
+    const budget = field(form, 'Usual gift budget (AUD)', 'budget', 'number');
+    budget.required = true;
+    budget.min = 0;
+    const notice = el('p', '', 'plan-muted');
+    notice.setAttribute('role', 'status');
+    form.append(notice);
+    submit(form, 'Preview changes');
+    const dialog = modal('Bulk gift settings', form);
+  }
+  function editHolidays() {
+    const form = formFor(data => {
+      state.settings.holidays = data.getAll('holiday');
+      dialog.close();
+      save();
+      announce('Holiday preferences saved.');
+    });
+    for (const [id, name] of holidays) {
+      field(form, name, 'holiday', 'checkbox', state.settings.holidays.includes(id)).value = id;
     }
-    if (event.kind === 'birthday') {
-      const plan = node('details');
-      plan.append(node('summary', 'Birthday plan'));
-      const ideas = giftIdeas.get(event.person) || [];
-      if (ideas.length) plan.append(node('p', 'Gift ideas · ' + ideas.join(', '), 'source-state'));
-      const actions = node('div', '', 'management-actions');
-      actions.append(button('People & defaults', '', () => showPlanning('people', event.person)),
-        button('Save a gift idea', '', () => showPlanning('gift', event.person)));
-      plan.append(actions);
-      body.append(plan);
-    }
-    if (event.kind === 'holiday') {
-      const plan = node('details');
-      plan.append(node('summary', 'Holiday plan'));
-      plan.append(node('p', event.id === 'ch' ? 'Hosting a family lunch' : 'Visit family', 'source-state'));
-      plan.append(button('Holidays you celebrate', '', () => showPlanning('holidays')));
-      body.append(plan);
-    }
-    body.append(button('+ Add linked reminder', 'quiet', () => showForm('reminder', event.id)));
-    openDialog(event.title, body);
-  };
-  const eventRow = event => {
-    const row = button('', 'event-row', () => showEvent(event));
-    const marker = node('span', types[event.kind][1], 'event-icon ' + event.kind);
-    marker.setAttribute('aria-hidden', 'true');
-    row.append(marker, node('span', event.title), node('span', event.time));
-    return row;
-  };
-  const drawReminders = () => {
-    const list = get('reminders');
-    list.replaceChildren();
-    list.classList.toggle('expanded', mobileExpanded);
-    const visibleReminders = reminders.filter(reminder =>
-      !sourceBirthdays.some(event => event.id === reminder.event && !selectedBirthdays.has(event.person)));
-    for (const reminder of visibleReminders) {
-      const row = node('li');
-      const complete = button('', 'check', () => {
-        reminders = reminders.filter(item => item !== reminder);
-        drawReminders();
-        get('status').textContent = 'Completed: ' + reminder.title;
-        (list.querySelector('button') || root.querySelector('[data-open-form="reminder"]')).focus();
-      });
-      complete.setAttribute('aria-label', 'Complete ' + reminder.title);
-      const content = node('div');
-      const due = reminder.date === today ? 'Today' : fmt(reminder.date, {weekday: 'short', day: 'numeric', month: 'short'});
-      content.append(node('p', due + (reminder.time ? ' · ' + reminder.time : ''), 'reminder-date'), node('p', reminder.title, 'reminder-name'));
-      const parent = events.find(event => event.id === reminder.event);
-      if (parent) content.append(button(parent.title, 'reminder-parent', () => showEvent(parent)));
-      row.append(complete, content);
-      list.append(row);
-    }
-    if (!visibleReminders.length) {
-      const empty = node('li');
-      empty.style.display = 'block';
-      empty.append(node('span', 'No upcoming reminders.', 'source-state'));
-      list.append(empty);
-    }
-    get('more').hidden = visibleReminders.length < 3;
-    get('more').textContent = mobileExpanded ? 'Show fewer reminders' : 'Show all reminders';
-    get('more').setAttribute('aria-expanded', String(mobileExpanded));
-  };
-  const drawCalendar = () => {
-    const first = new Date(month + '-01T12:00:00Z');
-    get('month').textContent = fmt(iso(first), {month: 'long', year: 'numeric'});
-    get('month-panel').hidden = mode === 'agenda';
-    get('day-detail').hidden = mode === 'agenda';
-    get('agenda').hidden = mode !== 'agenda';
-    root.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.view === mode)));
-    const monthEvents = events.filter(event => event.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
-    if (mode === 'agenda') {
-      const agenda = get('agenda');
-      agenda.replaceChildren();
-      for (const day of new Set(monthEvents.map(event => event.date))) {
-        const group = node('section', '', 'day-detail');
-        group.append(node('h3', fmt(day, {weekday: 'long', day: 'numeric', month: 'long'})));
-        monthEvents.filter(event => event.date === day).forEach(event => group.append(eventRow(event)));
-        agenda.append(group);
-      }
-      if (!monthEvents.length) agenda.append(node('p', 'No events this month.', 'source-state'));
-      return;
-    }
-    const grid = get('days');
-    grid.replaceChildren();
-    const offset = (first.getUTCDay() + 6) % 7;
-    const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-    const count = Math.ceil((days + offset) / 7) * 7;
-    for (let i = 0; i < count; i++) {
-      const cellDate = new Date(first);
-      cellDate.setUTCDate(i - offset + 1);
-      const day = iso(cellDate);
-      const items = events.filter(event => event.date === day);
-      const cell = button('', 'day', () => {
-        date = day;
-        month = day.slice(0, 7);
-        drawCalendar();
-        get('days').querySelector('[aria-pressed="true"]').focus();
-      });
-      cell.classList.toggle('other-month', !day.startsWith(month));
-      cell.classList.toggle('today', day === today);
-      cell.setAttribute('aria-pressed', String(day === date));
-      cell.setAttribute('aria-label', fmt(day, {weekday: 'long', day: 'numeric', month: 'long'}) + (items.length ? ', ' + items.map(item => item.title).join(', ') : ''));
-      cell.append(node('span', String(cellDate.getUTCDate()), 'date-number'));
-      if (items.length) {
-        const label = items[0].short + (items.length > 1 ? ' +' + (items.length - 1) : '');
-        cell.append(node('span', label, 'event-mark ' + items[0].kind), node('span', '', 'event-dot ' + items[0].kind));
-      }
-      grid.append(cell);
-    }
-    const detail = get('day-detail');
-    const selected = events.filter(event => event.date === date);
-    detail.replaceChildren(node('h3', fmt(date, {weekday: 'long', day: 'numeric', month: 'long'})));
-    selected.forEach(event => detail.append(eventRow(event)));
-    if (!selected.length) detail.append(node('p', 'No events on this date.', 'source-state'));
-  };
-  const showForm = (kind, linkedId = '') => {
-    const form = get(kind + '-form').content.firstElementChild.cloneNode(true);
-    form.elements.date.value = date;
-    if (kind === 'reminder') {
-      events.forEach(event => form.elements.event.add(new Option(event.title, event.id)));
-      form.elements.event.value = linkedId;
-    }
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const data = Object.fromEntries(new FormData(form));
-      if (kind === 'event') {
-        const time = data.time ? timeLabel(data.time) : 'All day';
-        events.push({...data, id: 'mock-' + events.length, time, short: data.title});
-        date = data.date;
-        month = date.slice(0, 7);
-        drawCalendar();
-      } else {
-        reminders.push({...data, time: data.time ? timeLabel(data.time) : ''});
-        reminders.sort((a, b) => a.date.localeCompare(b.date));
-        drawReminders();
+    submit(form, 'Save holidays');
+    const dialog = modal('Holidays you celebrate', form);
+  }
+  function editBirthdaySource() {
+    const form = formFor(data => {
+      state.settings.birthdays = data.getAll('birthday');
+      for (const person of imported) {
+        if (state.settings.birthdays.includes(person.id) && !findPerson(person.id)) {
+          state.people.push({...person, imported: true, notes: '', message: false, gift: false, lead: 14, time: '09:00'});
+        }
       }
       dialog.close();
-      get('status').textContent = kind === 'event' ? 'Event added to this preview.' : 'Reminder added to this preview.';
+      save();
+      announce('Birthday selection saved and synced in this preview.');
     });
-    openDialog(kind === 'event' ? 'Add event' : 'Add reminder', form);
+    form.append(el('p', 'Choose whose Google birthdays appear on your Planner calendar.', 'plan-muted'));
+    for (const person of imported) {
+      field(form, person.name, 'birthday', 'checkbox', state.settings.birthdays.includes(person.id)).value = person.id;
+    }
+    submit(form, 'Save selection');
+    const dialog = modal('Choose whose birthdays to sync', form);
+  }
+  function editAppointmentSource() {
+    const form = formFor(data => {
+      state.settings.appointmentCalendar = data.get('calendar');
+      dialog.close();
+      save();
+      announce('Appointment calendar saved.');
+    });
+    field(form, 'Google appointments calendar', 'calendar', 'select', state.settings.appointmentCalendar,
+      [['Family appointments', 'Family appointments'], ['Personal', 'Personal'], ['', 'Stop sync']]);
+    form.append(el('p', 'Read-only sync · Only you can see imported appointments and suggestions.', 'plan-muted'));
+    submit(form, 'Save calendar');
+    const dialog = modal('Appointment calendar', form);
+  }
+  function render() {
+    get('people').replaceChildren(...state.people.map(person => {
+      const row = el('article', '', 'plan-row plan-stack');
+      const head = el('div', '', 'plan-head');
+      const copy = el('div');
+      copy.append(el('strong', person.name), el('p', [person.birthday && 'Birthday ' + prettyDate(person.birthday),
+        person.budget && 'Usual gift budget AUD ' + person.budget, person.notes].filter(Boolean).join(' · '), 'plan-muted'));
+      head.append(copy, button('Edit ' + person.name, () => editPerson(person)));
+      row.append(head);
+      if (person.birthday && (person.message || person.gift)) {
+        const actions = el('div', '', 'plan-actions');
+        if (person.message) actions.append(button('Plan birthday message', () => occasionTask(person, 'message')));
+        if (person.gift) actions.append(button('Plan birthday gift', () => occasionTask(person, 'gift')));
+        row.append(actions);
+      }
+      return row;
+    }));
+    get('holiday-summary').textContent = holidays.filter(([id]) => state.settings.holidays.includes(id)).map(([, name]) => name).join(' · ') || 'No holidays selected.';
+    get('birthday-sync').textContent = (state.settings.weeklySync ? 'Weekly sync on' : 'Weekly sync paused') +
+      ' · ' + state.settings.birthdays.length + ' selected';
+    get('pause').textContent = state.settings.weeklySync ? 'Pause weekly sync' : 'Resume weekly sync';
+    get('refresh').disabled = !state.settings.weeklySync;
+    get('appointment-sync').textContent = state.settings.appointmentCalendar
+      ? state.settings.appointmentCalendar + ' · Read-only sync · Only me' : 'Sync paused';
+  }
+  get('add-person').onclick = () => editPerson(null, true);
+  get('add-profile').onclick = () => editPerson(null);
+  get('bulk').onclick = editBulk;
+  get('holidays').onclick = editHolidays;
+  get('choose-birthdays').onclick = editBirthdaySource;
+  get('appointment').onclick = editAppointmentSource;
+  get('refresh').onclick = () => announce('Google birthdays resynced in this preview.');
+  get('pause').onclick = () => { state.settings.weeklySync = !state.settings.weeklySync; save(); };
+  const sizes = root.querySelectorAll('button[data-device]');
+  for (const item of sizes) item.onclick = () => {
+    root.dataset.device = item.dataset.device;
+    for (const size of sizes) size.setAttribute('aria-pressed', String(size === item));
   };
-  root.querySelectorAll('[data-device]').forEach(item => item.addEventListener('click', () => {
-    root.querySelector('.app-shell').classList.toggle('phone', item.dataset.device === 'phone');
-    root.querySelectorAll('[data-device]').forEach(other => other.setAttribute('aria-pressed', String(other === item)));
-  }));
-  root.querySelectorAll('[data-shift]').forEach(item => item.addEventListener('click', () => {
-    const first = new Date(month + '-01T12:00:00Z');
-    first.setUTCMonth(first.getUTCMonth() + Number(item.dataset.shift));
-    date = iso(first);
-    month = date.slice(0, 7);
-    drawCalendar();
-  }));
-  get('today').addEventListener('click', () => { date = today; month = today.slice(0, 7); drawCalendar(); });
-  root.querySelectorAll('[data-view]').forEach(item => item.addEventListener('click', () => { mode = item.dataset.view; drawCalendar(); }));
-  root.querySelectorAll('[data-open-form]').forEach(item => item.addEventListener('click', () => showForm(item.dataset.openForm)));
-  get('close').addEventListener('click', () => dialog.close());
-  get('source-people').addEventListener('click', showSourcePeople);
-  get('source-refresh').addEventListener('click', () => renderSource('Birthday sync refreshed in this preview.'));
-  get('source-pause').addEventListener('click', () => {
-    weeklySync = !weeklySync;
-    renderSource(weeklySync ? 'Weekly sync resumed in this preview.' : 'Weekly sync paused in this preview.');
-  });
-  root.querySelectorAll('[data-planning]').forEach(item => item.addEventListener('click', () => showPlanning(item.dataset.planning)));
-  get('more').addEventListener('click', () => { mobileExpanded = !mobileExpanded; drawReminders(); });
-  drawCalendar();
-  drawReminders();
+  window.addEventListener('planner:change', render);
+  render();
+  workPanel(get('event-work'), {section: 'Events', title: 'Events tasks and reminders'});
 })();
 </script>
 </body>

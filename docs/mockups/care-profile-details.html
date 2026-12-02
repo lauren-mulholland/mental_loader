@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Care profile and medication supply | Approved mockup</title>
+<title>Care profile and medication supply | Mental Loader mockup</title>
 <style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
 <style>
   #care-details-mock {
@@ -60,9 +60,14 @@
     #care-details-mock :is(button,select,input:not([type=checkbox])) { min-height: 44px; font-size: 16px; }
   }
 </style>
+<link rel="stylesheet" href="planner-shared.css">
 </head>
 <body>
 <div id="care-details-mock">
+  <nav class="plan-ui plan-actions plan-breadcrumb" aria-label="Preview navigation">
+    <a class="plan-button" href="appointment-follow-ups.html">Planner</a>
+    <a class="plan-button" href="family-care.html">Care overview</a>
+  </nav>
   <div class="head">
     <p class="muted">Care › Family profiles</p>
     <h1>Edit profile</h1>
@@ -123,6 +128,14 @@
       <div class="actions"><button type="button" data-log>Log a collection</button><p class="muted" data-log-status role="status"></p></div>
     </section>
   </form>
+  <section class="plan-ui plan-panel plan-stack" aria-labelledby="medication-task-heading">
+    <h2 id="medication-task-heading">Medication follow-up</h2>
+    <div class="plan-actions">
+      <button type="button" data-create-task></button>
+      <a class="plan-button" href="appointment-follow-ups.html?view=tasks">View Planner tasks</a>
+    </div>
+    <p class="plan-muted" role="status" data-task-status></p>
+  </section>
   <dialog data-dialog aria-labelledby="care-update-log">
     <div class="fields">
       <h2 id="care-update-log">Log a collection</h2>
@@ -134,6 +147,7 @@
   </dialog>
 </div>
 
+<script src="planner-shared.js"></script>
 <script>
 (() => {
   const root = document.getElementById('care-details-mock');
@@ -181,6 +195,14 @@
     get('end').textContent = formatDate(end);
     get('next-review').textContent = formatDate(review);
     get('remaining').textContent = remaining === null ? 'Unknown' : remaining < 0 ? 'Check repeat counts' : String(remaining);
+    const action = get('create-task');
+    action.textContent = remaining === 0 ? 'Add prescription renewal task' : 'Add refill task';
+    action.onclick = () => PlannerMock.editTask({
+      list: 'care', section: 'Care', profile: 'me', profileLabel: 'Me',
+      title: remaining === 0 ? 'Renew prescription' : 'Arrange medication refill',
+      due: end ? PlannerMock.dateOnly(end) : '',
+      onSave: () => { get('task-status').textContent = 'Private task added to Care and Planner.'; },
+    });
     if (remaining === 0) get('next-step').textContent = 'Plan a prescription renewal';
     else if (remaining > 0 && end) get('next-step').textContent = 'Plan the next refill';
     else get('next-step').textContent = 'Confirm repeats if you’re unsure';

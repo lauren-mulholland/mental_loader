@@ -3,8 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Appointment follow-ups | Approved mockup</title>
-<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+<title>Planner and appointment follow-ups | Mental Loader mockup</title>
+<link rel="stylesheet" href="planner-shared.css">
+<style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }  #appointment-follow-ups-mockup .side-list a { color: inherit; text-decoration: none; }
+  #appointment-follow-ups-mockup .side-list a:hover { text-decoration: underline; }
+  #appointment-follow-ups-mockup .planner-views { margin-bottom: 12px; }
+  #appointment-follow-ups-mockup .planner-views [aria-pressed="true"],
+  #appointment-follow-ups-mockup .planner-pane .plan-primary {
+    color: var(--app-on-green); background: var(--app-green); border-color: var(--app-green);
+  }
+  #appointment-follow-ups-mockup .planner-pane { margin-bottom: 12px; }
+  #appointment-follow-ups-mockup .plan-row button { white-space: normal; }
+  #appointment-follow-ups-mockup .event-mark.task, #appointment-follow-ups-mockup .event-icon.task { background: var(--app-sage); color: var(--app-green); }
+</style>
 <style>
   #appointment-follow-ups-mockup {
     color-scheme: light dark;
@@ -66,17 +77,28 @@
   #appointment-follow-ups-mockup .layout {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(196px, .46fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "tools reminders" "board reminders" "sources sources"; gap: 0 15px; align-items: start;
+    grid-template-areas: "tools follow-ups" "board follow-ups" "sources sources"; gap: 0 15px; align-items: start;
   }
-  #appointment-follow-ups-mockup .cal-tools, #appointment-follow-ups-mockup .board, #appointment-follow-ups-mockup .reminders, #appointment-follow-ups-mockup .event-detail {
+  #appointment-follow-ups-mockup .cal-tools, #appointment-follow-ups-mockup .board {
     background: var(--app-paper); border: 1px solid var(--app-rule);
   }
   #appointment-follow-ups-mockup .cal-tools {
     grid-area: tools; padding: 13px; border-bottom: 0; border-radius: 13px 13px 0 0; display: flex;
     justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
   }
+  #appointment-follow-ups-mockup .calendar-head {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    flex-basis: 100%; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--app-rule);
+  }
+  #appointment-follow-ups-mockup .calendar-head h2 { font: 23px Georgia, serif; }
+  #appointment-follow-ups-mockup .calendar-key {
+    display: flex; flex-wrap: wrap; gap: 4px 15px; margin: 0 0 8px; padding: 0;
+    list-style: none; color: var(--app-muted); font-size: 12px;
+  }
+  #appointment-follow-ups-mockup .calendar-key li { display: flex; align-items: center; gap: 5px; }
+  #appointment-follow-ups-mockup .calendar-symbol { font-size: 14px; line-height: 1; color: var(--app-green); flex: none; }
   #appointment-follow-ups-mockup .month-nav, #appointment-follow-ups-mockup .view-switch { display: flex; align-items: center; gap: 4px; }
-  #appointment-follow-ups-mockup .month-nav h2 { font: 22px/1.15 Georgia, serif; margin-right: 4px; }
+  #appointment-follow-ups-mockup .month-nav h3 { font: 22px/1.15 Georgia, serif; margin-right: 4px; }
   #appointment-follow-ups-mockup .month-nav button { min-width: 29px; padding-inline: 6px; }
   #appointment-follow-ups-mockup .view-switch { border: 1px solid var(--app-rule); border-radius: 9px; padding: 2px; }
   #appointment-follow-ups-mockup .view-switch button { border: 0; background: transparent; font-size: 12px; padding: 5px 7px; border-radius: 6px; }
@@ -93,18 +115,17 @@
   #appointment-follow-ups-mockup .other-month { color: var(--app-muted); background: var(--app-paper); }
   #appointment-follow-ups-mockup .date-number { display: inline-grid; place-items: center; min-width: 19px; min-height: 19px; }
   #appointment-follow-ups-mockup .today .date-number { background: var(--app-green); color: var(--app-on-green); border-radius: 50%; }
+  #appointment-follow-ups-mockup .day-markers { display: grid; width: 100%; min-width: 0; gap: 2px; }
   #appointment-follow-ups-mockup .event-mark {
-    max-width: 100%; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: flex; align-items: center; gap: 3px; min-width: 0;
     border-radius: 4px; padding: 2px 3px; font-size: 11px; font-weight: 600;
   }
+  #appointment-follow-ups-mockup .mark-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #appointment-follow-ups-mockup .appointment { background: var(--app-blue); color: var(--app-navy); }
   #appointment-follow-ups-mockup .birthday { background: var(--app-lilac); color: var(--app-plum); }
   #appointment-follow-ups-mockup .holiday { background: var(--app-sand); color: var(--app-ochre); }
   #appointment-follow-ups-mockup .family { background: var(--app-sage); color: var(--app-green); }
-  #appointment-follow-ups-mockup .event-dot { display: none; }
-  #appointment-follow-ups-mockup .events-aside { grid-area: reminders; display: grid; gap: 10px; min-width: 0; }
-  #appointment-follow-ups-mockup .reminders, #appointment-follow-ups-mockup .follow-ups { padding: 14px; border-radius: 13px; }
-  #appointment-follow-ups-mockup .follow-ups { background: var(--app-paper); border: 1px solid var(--app-rule); }
+  #appointment-follow-ups-mockup .follow-ups { grid-area: follow-ups; min-width: 0; padding: 14px; border-radius: 13px; background: var(--app-paper); border: 1px solid var(--app-rule); }
   #appointment-follow-ups-mockup .follow-heading { display: flex; align-items: start; justify-content: space-between; gap: 6px; }
   #appointment-follow-ups-mockup .follow-count { background: var(--app-sage); color: var(--app-green); font-size: 11px; font-weight: 650; border-radius: 20px; padding: 2px 7px; }
   #appointment-follow-ups-mockup .follow-private { color: var(--app-muted); font-size: 11px; }
@@ -116,17 +137,6 @@
   #appointment-follow-ups-mockup .follow-source { background: var(--app-sage); padding: 9px 10px; border-radius: 8px; }
   #appointment-follow-ups-mockup .follow-fields { margin-top: 6px; }
   #appointment-follow-ups-mockup h2.section-title { font-size: 15px; letter-spacing: -.025em; font-weight: 700; }
-  #appointment-follow-ups-mockup .reminder-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
-  #appointment-follow-ups-mockup .reminder-head button { font-size: 12px; padding: 5px 2px; }
-  #appointment-follow-ups-mockup .reminder-list { list-style: none; margin: 5px 0 0; padding: 0; }
-  #appointment-follow-ups-mockup .reminder-list li { display: grid; grid-template-columns: 26px 1fr; align-items: start; column-gap: 7px; padding: 11px 0; border-bottom: 1px solid var(--app-rule); }
-  #appointment-follow-ups-mockup .reminder-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
-  #appointment-follow-ups-mockup .check { width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--app-green); }
-  #appointment-follow-ups-mockup .check:is(:hover, :focus-visible)::before { content: '✓'; }
-  #appointment-follow-ups-mockup .reminder-date { color: var(--app-green); font-size: 11px; font-weight: 650; }
-  #appointment-follow-ups-mockup .reminder-name { font-size: 13px; font-weight: 650; }
-  #appointment-follow-ups-mockup .reminder-parent { padding: 0; border: 0; background: transparent; color: var(--app-muted); font-weight: 500; font-size: 11px; text-align: left; }
-  #appointment-follow-ups-mockup .reminder-parent:hover { text-decoration: underline; }
   #appointment-follow-ups-mockup .event-status { font-size: 12px; color: var(--app-muted); }
   #appointment-follow-ups-mockup .event-status:empty { display: none; }
   #appointment-follow-ups-mockup .day-detail { margin-top: 12px; padding: 10px 3px 0; border-top: 1px solid var(--app-rule); }
@@ -177,31 +187,19 @@
     #appointment-follow-ups-mockup .main { padding: 12px; }
     #appointment-follow-ups-mockup h1 { font-size: 34px; }
     #appointment-follow-ups-mockup .page-head { margin-bottom: 12px; align-items: center; }
-    #appointment-follow-ups-mockup .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "tools" "reminders" "board" "follow-ups" "sources"; }
+    #appointment-follow-ups-mockup .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "tools" "board" "follow-ups" "sources"; gap: 8px; }
     #appointment-follow-ups-mockup .cal-tools { border: 1px solid var(--app-rule); border-radius: 11px; padding: 7px; }
-    #appointment-follow-ups-mockup .month-nav h2 { font-size: 18px; }
-    #appointment-follow-ups-mockup .events-aside { display: contents; }
-    #appointment-follow-ups-mockup .reminders { grid-area: reminders; margin: 8px 0; }
-    #appointment-follow-ups-mockup .follow-ups { grid-area: follow-ups; margin-top: 8px; }
-    #appointment-follow-ups-mockup .reminders, #appointment-follow-ups-mockup .follow-ups { padding: 7px 9px; }
-    #appointment-follow-ups-mockup .reminder-list { margin-top: 0; }
-    #appointment-follow-ups-mockup .reminder-list li { padding: 5px 0; }
-    #appointment-follow-ups-mockup .reminder-list li:nth-child(n+3) { display: none; }
-    #appointment-follow-ups-mockup .reminder-list.expanded li { display: grid; }
+    #appointment-follow-ups-mockup .month-nav h3 { font-size: 18px; }
+    #appointment-follow-ups-mockup .follow-ups { padding: 9px; }
     #appointment-follow-ups-mockup .board { border: 1px solid var(--app-rule); border-radius: 11px; padding: 8px; }
     #appointment-follow-ups-mockup .day { min-height: 41px; }
-    #appointment-follow-ups-mockup .event-mark { display: none; }
-    #appointment-follow-ups-mockup .event-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 6px; }
-    #appointment-follow-ups-mockup .mobile-more { display: block; padding: 4px 0; }
+    #appointment-follow-ups-mockup .day-markers { display: flex; gap: 3px; }
+    #appointment-follow-ups-mockup .event-mark { padding: 0; background: transparent; }
+    #appointment-follow-ups-mockup .mark-label { display: none; }
     #appointment-follow-ups-mockup .management { grid-template-columns: 1fr; gap: 1px; }
   }
-  @container (min-width: 661px) {
-    #appointment-follow-ups-mockup .mobile-more { display: none; }
-  }
   @media (pointer: coarse) {
-    #appointment-follow-ups-mockup button:not(.reminder-parent) { min-height: 44px; }
-    #appointment-follow-ups-mockup .check { width: 38px; }
-    #appointment-follow-ups-mockup .reminder-list li { grid-template-columns: 38px 1fr; }
+    #appointment-follow-ups-mockup button { min-height: 44px; }
   }
 </style>
 </head>
@@ -216,24 +214,35 @@
       <aside class="side" aria-label="Mental Loader navigation">
         <div class="brand"><span aria-hidden="true">m.</span> mental loader</div>
         <ul class="side-list">
-          <li class="active-nav" aria-current="page"><span class="nav-icon" aria-hidden="true">◷</span>Events</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">♧</span>Meals</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">▤</span>Shopping</li>
-          <li class="desktop-nav"><span class="nav-icon" aria-hidden="true">▦</span>Stock &amp; supplies</li>
+          <li class="active-nav" aria-current="page"><a href="appointment-follow-ups.html"><span class="nav-icon" aria-hidden="true">◷</span>Planner</a></li>
+          <li><a href="household-events.html">Events</a></li>
+          <li><a href="family-care.html">Care</a></li>
+          <li><a href="?view=tasks&amp;section=Meals"><span class="nav-icon" aria-hidden="true">♧</span>Meals</a></li>
+          <li><a href="?view=tasks&amp;section=Shopping"><span class="nav-icon" aria-hidden="true">▤</span>Shopping</a></li>
+          <li><a href="?view=tasks&amp;section=Stock%20%26%20supplies"><span class="nav-icon" aria-hidden="true">▦</span>Stock &amp; supplies</a></li>
           <li><span class="nav-icon" aria-hidden="true">✧</span>Assistant</li>
           <li><span class="nav-icon" aria-hidden="true">⚙</span>Settings</li>
         </ul>
       </aside>
       <main class="main">
         <header class="page-head">
-          <div><h1>Events</h1><p class="context">Household calendar · Australia/Sydney</p></div>
-          <button type="button" class="primary" data-open-form="event">+ Add event</button>
+          <div><h1 data-page-title>Planner</h1><p class="context">Calendar, tasks and reminders · Australia/Sydney</p></div>
         </header>
 
-        <div class="layout">
+        <nav class="planner-views plan-ui plan-actions" aria-label="Planner views">
+          <button type="button" data-pane="calendar" aria-pressed="true">Calendar</button>
+          <button type="button" data-pane="tasks" aria-pressed="false">Tasks</button>
+          <button type="button" data-pane="reminders" aria-pressed="false">Reminders</button>
+        </nav>
+        <div class="planner-pane plan-ui" data-work-pane hidden></div>
+        <div class="layout" data-calendar-pane>
           <div class="cal-tools">
+            <div class="calendar-head">
+              <h2>Calendar</h2>
+              <button type="button" class="primary" data-add-event>+ Add event</button>
+            </div>
             <div class="month-nav">
-              <h2 data-month aria-live="polite">December 2026</h2>
+              <h3 data-month aria-live="polite">December 2026</h3>
               <button type="button" class="quiet" data-shift="-1" aria-label="Previous month">‹</button>
               <button type="button" class="quiet" data-shift="1" aria-label="Next month">›</button>
               <button type="button" class="quiet" data-today>Today</button>
@@ -244,29 +253,12 @@
             </div>
           </div>
 
-          <div class="events-aside">
-            <section class="reminders" aria-labelledby="mock-reminders-title">
-              <div class="reminder-head">
-                <h2 class="section-title" id="mock-reminders-title">Upcoming reminders</h2>
-                <button type="button" class="quiet" data-open-form="reminder">+ Add reminder</button>
-              </div>
-              <ul class="reminder-list" data-reminders></ul>
-              <button type="button" class="quiet mobile-more" data-more aria-expanded="false">Show all reminders</button>
-              <p class="event-status" data-status role="status"></p>
-            </section>
-            <section class="follow-ups" aria-labelledby="mock-follow-title">
-              <div class="follow-heading">
-                <h2 class="section-title" id="mock-follow-title">Suggested follow-ups</h2>
-                <span class="follow-count" data-follow-count></span>
-              </div>
-              <p class="follow-private">Only you can see these</p>
-              <ul class="follow-list" id="mock-follow-list" data-follow-list></ul>
-              <button type="button" class="quiet" aria-controls="mock-follow-list" aria-expanded="false" data-follow-more>Review all</button>
-              <p class="event-status" data-follow-status role="status"></p>
-            </section>
-          </div>
-
-          <section class="board" aria-label="Household events calendar">
+          <section class="board" aria-label="Planner calendar">
+            <ul class="calendar-key" aria-label="Calendar symbols">
+              <li><span class="calendar-symbol" aria-hidden="true">●</span> Event</li>
+              <li><span class="calendar-symbol" aria-hidden="true">◇</span> Task due</li>
+            </ul>
+            <p class="event-status" data-status role="status"></p>
             <div data-month-panel>
               <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
               <div class="month-grid" data-days></div>
@@ -275,30 +267,19 @@
             <div class="day-detail" data-day-detail aria-live="polite"></div>
           </section>
 
-          <div class="management">
-            <details>
-              <summary>Manage calendar sources</summary>
-              <h3>Family appointments</h3>
-              <p class="source-state">Google Calendar · Read-only sync</p>
-              <h3>Google Calendar birthdays</h3>
-              <p class="source-state" data-source-state>Weekly sync on · 1 birthday selected</p>
-              <div class="management-actions">
-                <button type="button" data-source-people>Choose whose birthdays to sync</button>
-                <button type="button" class="quiet" data-source-refresh>Resync now</button>
-                <button type="button" class="quiet" data-source-pause>Pause weekly sync</button>
-              </div>
-              <p class="source-state" data-source-message role="status">Last synced 8 Dec at 9:00 am</p>
-            </details>
-            <details>
-              <summary>Planning settings</summary>
-              <div class="planning-options">
-                <button type="button" data-planning="people">People &amp; defaults</button>
-                <button type="button" data-planning="holidays">Holidays you celebrate</button>
-                <button type="button" data-planning="gift">Save a gift idea</button>
-                <button type="button" data-planning="bulk">Change gift settings for several people</button>
-              </div>
-              <p class="event-status" data-planning-status role="status"></p>
-            </details>
+          <section class="follow-ups" aria-labelledby="mock-follow-title">
+            <div class="follow-heading">
+              <h2 class="section-title" id="mock-follow-title">Suggested follow-ups</h2>
+              <span class="follow-count" data-follow-count></span>
+            </div>
+            <p class="follow-private">Only you can see these</p>
+            <ul class="follow-list" id="mock-follow-list" data-follow-list></ul>
+            <button type="button" class="quiet" aria-controls="mock-follow-list" aria-expanded="false" data-follow-more>Review all</button>
+            <p class="event-status" data-follow-status role="status"></p>
+          </section>
+
+          <div class="management plan-ui plan-actions">
+            <a class="plan-button" href="household-events.html">Events and calendar setup</a>
           </div>
         </div>
       </main>
@@ -315,7 +296,7 @@
 
   <template data-event-form><form class="fields">
     <label>Event name<input name="title" required maxlength="60" placeholder="e.g. Alex has an appointment"></label>
-    <label>Type<select name="kind"><option value="appointment">Appointment</option><option value="family">Family event</option><option value="birthday">Birthday</option><option value="holiday">Holiday</option></select></label>
+    <label>Type<select name="kind"><option value="appointment">Appointment</option><option value="family">Family event</option><option value="other">Other dated event</option></select></label>
     <label>Who is it for?<input name="person" maxlength="40" placeholder="Optional"></label>
     <div class="field-pair">
       <label>Date<input type="date" name="date" required></label>
@@ -326,81 +307,46 @@
     <button type="submit" class="primary">Add event</button>
   </form></template>
 
-  <template data-reminder-form><form class="fields">
-    <label>Reminder<input name="title" required maxlength="60"></label>
-    <div class="field-pair">
-      <label>Due date<input type="date" name="date" required></label>
-      <label>Time<input type="time" name="time"></label>
-    </div>
-    <label>Related event<select name="event"><option value="">None</option></select></label>
-    <button type="submit" class="primary">Add reminder</button>
-  </form></template>
-
-  <template data-source-form><form class="fields">
-    <p class="source-state">Only selected birthdays are shared with the household and get reminders. New people start unchecked.</p>
-    <label class="check-label"><input name="person" type="checkbox" value="Sam">Sam · 13 December</label>
-    <label class="check-label"><input name="person" type="checkbox" value="Jess">Jess · 4 February · New</label>
-    <label class="check-label"><input name="person" type="checkbox" value="Priya">Priya · 19 March · New</label>
-    <button type="submit" class="primary">Save selection and resync</button>
-  </form></template>
-
-  <template data-planning-people><form class="fields">
-    <label>Apply to<select name="person"><option>Household defaults</option><option>Sam</option><option>Alex</option></select></label>
-    <label>Gift budget (AUD)<input name="budget" type="number" min="0" value="50"></label>
-    <label class="check-label"><input name="card" type="checkbox" checked>Include a birthday card</label>
-    <button type="submit" class="primary">Save defaults</button>
-  </form></template>
-
-  <template data-planning-holidays><form class="fields">
-    <label class="check-label"><input name="christmas" type="checkbox" checked>Celebrate Christmas Day</label>
-    <label class="check-label"><input name="newyear" type="checkbox" checked>Celebrate New Year’s Day</label>
-    <button type="submit" class="primary">Save holiday preferences</button>
-  </form></template>
-
-  <template data-planning-gift><form class="fields">
-    <label>Person<select name="person"><option>Sam</option><option>Alex</option></select></label>
-    <label>Gift idea<input name="idea" required maxlength="100"></label>
-    <button type="submit" class="primary">Save gift idea</button>
-  </form></template>
-
-  <template data-planning-bulk><form class="fields">
-    <label>Apply to<select name="scope"><option>Usual defaults</option><option>Upcoming birthdays</option><option>Both</option></select></label>
-    <label>Gift budget (AUD)<input name="budget" type="number" min="0" required></label>
-    <button type="submit" class="primary">Preview changes</button>
-  </form></template>
 </div>
 
+<script src="planner-shared.js"></script>
 <script>
 (() => {
   const root = document.getElementById('appointment-follow-ups-mockup');
   const get = name => root.querySelector('[data-' + name + ']');
-  const today = '2026-12-08';
-  const events = [
+  const P = PlannerMock;
+  const {state, today} = P;
+  const sampleEvents = [
     {id: 'ap', date: today, title: 'Alex has an appointment', short: 'Alex appt.', kind: 'appointment', time: '3:00 pm', visibility: 'Household', person: 'Alex'},
     {id: 'vet', date: '2026-12-07', title: 'Pepper’s dental cleaning', short: 'Vet · Pepper', kind: 'appointment', time: '10:00 am', visibility: 'Only me', person: 'Pepper'},
     {id: 'dentist', date: '2026-12-16', title: 'Alex’s dental check-up', short: 'Dentist', kind: 'appointment', time: '3:00 pm', visibility: 'Only me', person: 'Alex'},
     {id: 'sc', date: '2026-12-11', title: 'School concert', short: 'Concert', kind: 'family', time: '6:00 pm', visibility: 'Household'},
-    {id: 'bi', date: '2026-12-13', title: 'Sam’s birthday', short: 'Sam bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Sam'},
     {id: 'sw', date: '2026-12-17', title: 'Swimming lesson', short: 'Swim', kind: 'family', time: '4:00 pm', visibility: 'Household'},
     {id: 'ch', date: '2026-12-25', title: 'Christmas Day', short: 'Christmas', kind: 'holiday', time: 'All day', visibility: 'Household'},
     {id: 'ny', date: '2027-01-01', title: 'New Year’s Day', short: 'New Year', kind: 'holiday', time: 'All day', visibility: 'Household'}
   ];
-  let reminders = [
-    {title: 'Bring the referral', date: today, time: '2:00 pm', event: 'ap'},
-    {id: 'book-dentist', title: 'Book Alex’s dental check-up', date: '2026-12-09', time: '', visibility: 'Only me'},
-    {title: 'Pick up Sam’s card', date: '2026-12-12', time: '10:00 am', event: 'bi'}
-  ];
-  const types = {appointment: ['Appointment', '+'], family: ['Family event', '•'], birthday: ['Birthday', '✦'], holiday: ['Holiday', '◆']};
-  const sourceBirthdays = [
-    events.find(event => event.id === 'bi'),
-    {id: 'jess', date: '2027-02-04', title: 'Jess’s birthday', short: 'Jess bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Jess'},
-    {id: 'priya', date: '2027-03-19', title: 'Priya’s birthday', short: 'Priya bday', kind: 'birthday', time: 'All day', visibility: 'Household', person: 'Priya'}
-  ];
-  let selectedBirthdays = new Set(['Sam']);
-  let weeklySync = true;
-  const planningTitles = {people: 'People & defaults', holidays: 'Holidays you celebrate', gift: 'Save a gift idea', bulk: 'Change gift settings for several people'};
-  const planningValues = new Map();
-  const giftIdeas = new Map([['Sam', ['Gardening book']]]);
+  const types = {appointment: 'Appointment', family: 'Family event', other: 'Event', birthday: 'Birthday',
+    holiday: 'Holiday', task: 'Task due'};
+  const eventSymbol = '●';
+  const taskSymbol = '◇';
+  const events = () => {
+    const birthdayEvents = state.people.filter(person => person.birthday && (!person.imported || state.settings.birthdays.includes(person.id)))
+      .map(person => {
+        const day = today.slice(0, 4) + person.birthday.slice(4);
+        const date = day >= today ? day : (Number(today.slice(0, 4)) + 1) + person.birthday.slice(4);
+        return {id: 'birthday-' + person.id, date, title: person.name + '’s birthday', short: person.name + ' bday',
+          kind: 'birthday', time: 'All day', visibility: 'Household', person: person.name};
+      });
+    return [...sampleEvents.filter(event => event.kind === 'holiday' ? state.settings.holidays.includes(event.id) :
+      event.kind !== 'appointment' || Boolean(state.settings.appointmentCalendar)),
+      ...birthdayEvents, ...(state.settings.manualEvents || [])];
+  };
+  const calendarItems = () => {
+    const due = state.tasks.filter(task => task.status === 'open' && task.due).map(task => ({
+      task, date: task.due, title: task.title, short: task.title, kind: 'task',
+    }));
+    return [...events(), ...due];
+  };
   const fmt = (date, options) => new Intl.DateTimeFormat('en-AU', {...options, timeZone: 'UTC'}).format(new Date(date + 'T12:00:00Z'));
   const iso = date => date.toISOString().slice(0, 10);
   const timeLabel = time => new Date(today + 'T' + time + ':00').toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit'});
@@ -419,15 +365,14 @@
   let date = today;
   let month = date.slice(0, 7);
   let mode = 'month';
-  let mobileExpanded = false;
   let showAllFollowUps = false;
-  let followUps = [
+  const followUps = [
     {
       id: 'vaccines', title: 'Check Mia’s vaccination record', person: 'Mia · Vaccinations',
       reason: 'Mia is approaching a routine schedule milestone. I couldn’t find a matching appointment on Family appointments.',
       source: 'Australian National Immunisation Program schedule · Mia’s profile',
       next: 'Check the Australian Immunisation Register statement or ask the GP.',
-      action: 'Set reminder'
+      action: 'Add private task'
     },
     {
       id: 'vet', title: 'Check Pepper’s dental follow-up', person: 'Pepper · Vet',
@@ -437,7 +382,7 @@
     },
     {
       id: 'dentist', title: 'Alex’s dental check-up already booked?', person: 'Alex · Possible booking match',
-      reason: 'An upcoming appointment looks like a match for your reminder to book Alex’s dental check-up.',
+      reason: 'An upcoming appointment looks like a match for your task to book Alex’s dental check-up.',
       source: 'Google Calendar · Alex’s dental check-up · Wed 16 Dec, 3:00 pm',
       action: 'Confirm booking match'
     }
@@ -451,14 +396,17 @@
   };
   const drawFollowUps = () => {
     const list = get('follow-list');
+    const suggestions = state.settings.appointmentCalendar
+      ? followUps.filter(item => !(state.settings.resolvedFollowUps || []).includes(item.id))
+      : [];
     list.replaceChildren();
     const count = get('follow-count');
-    count.textContent = followUps.length;
-    count.setAttribute('aria-label', followUps.length + (followUps.length === 1 ? ' suggestion' : ' suggestions'));
-    get('follow-more').hidden = followUps.length < 2;
+    count.textContent = suggestions.length;
+    count.setAttribute('aria-label', suggestions.length + (suggestions.length === 1 ? ' suggestion' : ' suggestions'));
+    get('follow-more').hidden = suggestions.length < 2;
     get('follow-more').setAttribute('aria-expanded', String(showAllFollowUps));
     get('follow-more').textContent = showAllFollowUps ? 'Show fewer' : 'Review all';
-    for (const followUp of showAllFollowUps ? followUps : followUps.slice(0, 1)) {
+    for (const followUp of showAllFollowUps ? suggestions : suggestions.slice(0, 1)) {
       const row = node('li');
       const review = button(followUp.title, 'quiet', () => reviewFollowUp(followUp));
       review.append(node('small', followUp.person));
@@ -467,7 +415,8 @@
     }
   };
   const resolveFollowUp = (followUp, message) => {
-    followUps = followUps.filter(item => item !== followUp);
+    state.settings.resolvedFollowUps = [...(state.settings.resolvedFollowUps || []), followUp.id];
+    P.save();
     dialog.close();
     drawFollowUps();
     get('follow-status').textContent = message;
@@ -489,7 +438,7 @@
     const reminderDate = field(needsRecheck ? 'Remind me to book on' : 'Remind me on', 'date', 'date', needsRecheck ? '' : '2026-12-10');
     reminderDate.min = today;
     form.append(node('p', 'Visibility · Only me', 'follow-private'));
-    const save = button('Save reminder', 'primary', () => {
+    const save = button('Continue to task', 'primary', () => {
       reminderDate.setCustomValidity('');
       if (!form.reportValidity()) return;
       const targetMonth = form.elements.target?.value;
@@ -498,10 +447,12 @@
         reminderDate.reportValidity();
         return;
       }
-      reminders.push({title, date: reminderDate.value, time: '', event: needsRecheck ? 'vet' : '', visibility: 'Only me', targetMonth});
-      reminders.sort((a, b) => a.date.localeCompare(b.date));
-      drawReminders();
-      resolveFollowUp(followUp, 'Added to Upcoming reminders.');
+      dialog.close();
+      P.editTask({title, list: 'care', section: 'Care', profile: needsRecheck ? 'pepper' : 'mia',
+        profileLabel: needsRecheck ? 'Pepper' : 'Mia', event: needsRecheck ? 'vet' : '',
+        recheck: targetMonth, schedule: {date: reminderDate.value, time: '09:00', repeat: 'once'},
+        onSave: () => resolveFollowUp(followUp, 'Private task and reminder added.'),
+      });
     });
     form.addEventListener('submit', event => { event.preventDefault(); save.click(); });
     form.append(save);
@@ -514,9 +465,9 @@
     const actions = node('div', '', 'follow-actions');
     actions.append(button(followUp.action, 'primary', () => {
       if (followUp.id === 'dentist') {
-        reminders = reminders.filter(reminder => reminder.id !== 'book-dentist');
-        drawReminders();
-        resolveFollowUp(followUp, 'Booking confirmed. Reminder completed.');
+        const task = P.findTask('book-dentist');
+        if (task) P.finish(task, 'done');
+        resolveFollowUp(followUp, 'Booking confirmed. Task completed and reminders stopped.');
         return;
       }
       editFollowUpReminder(followUp);
@@ -528,76 +479,15 @@
     content.append(actions);
     openDialog(followUp.title, content);
   };
-  const renderSource = message => {
-    const count = selectedBirthdays.size;
-    get('source-state').textContent = (weeklySync ? 'Weekly sync on' : 'Weekly sync paused') +
-      ' · ' + count + (count === 1 ? ' birthday selected' : ' birthdays selected');
-    get('source-pause').textContent = weeklySync ? 'Pause weekly sync' : 'Resume weekly sync';
-    get('source-refresh').disabled = !weeklySync;
-    get('source-message').textContent = message;
-  };
-  const showSourcePeople = () => {
-    const form = get('source-form').content.firstElementChild.cloneNode(true);
-    for (const input of form.elements.person) input.checked = selectedBirthdays.has(input.value);
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      selectedBirthdays = new Set(new FormData(form).getAll('person'));
-      weeklySync = true;
-      for (const birthday of sourceBirthdays) {
-        const index = events.indexOf(birthday);
-        if (selectedBirthdays.has(birthday.person) && index === -1) events.push(birthday);
-        if (!selectedBirthdays.has(birthday.person) && index !== -1) events.splice(index, 1);
-      }
-      drawCalendar();
-      drawReminders();
-      dialog.close();
-      renderSource('Selection saved and resynced in this preview.');
-    });
-    openDialog('Choose whose birthdays to sync', form);
-  };
-  const showPlanning = (kind, person) => {
-    const form = get('planning-' + kind).content.firstElementChild.cloneNode(true);
-    const saved = planningValues.get(kind);
-    if (saved) for (const field of form.elements) {
-      if (!field.name) continue;
-      if (field.type === 'checkbox') field.checked = saved.has(field.name);
-      else if (saved.has(field.name)) field.value = saved.get(field.name);
-    }
-    if (person && form.elements.person && [...form.elements.person.options].some(option => option.value === person)) {
-      form.elements.person.value = person;
-    }
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const values = new FormData(form);
-      if (kind === 'bulk') {
-        const review = node('div', '', 'details-lines');
-        review.append(node('p', 'Set the gift budget to AUD ' + values.get('budget') + ' for ' + values.get('scope').toLowerCase() + '.'));
-        review.append(button('Apply changes', 'primary', () => {
-          planningValues.set(kind, values);
-          dialog.close();
-          get('planning-status').textContent = 'Gift settings updated in this preview.';
-        }));
-        openDialog('Preview gift settings', review);
-        return;
-      }
-      if (kind === 'gift') {
-        const recipient = values.get('person');
-        giftIdeas.set(recipient, [...(giftIdeas.get(recipient) || []), values.get('idea')]);
-      } else planningValues.set(kind, values);
-      dialog.close();
-      get('planning-status').textContent = kind === 'gift' ? 'Gift idea saved in this preview.' : 'Preferences saved in this preview.';
-    });
-    openDialog(planningTitles[kind], form);
-  };
   const showEvent = event => {
     const body = node('div', '', 'details-lines');
     const details = [
       ['When', fmt(event.date, {weekday: 'long', day: 'numeric', month: 'long'}) + ' · ' + event.time],
-      ['Type', types[event.kind][0]],
+      ['Type', types[event.kind]],
       ['Who it’s for', event.person],
       ['Location', event.location],
       ['Visible to', event.visibility],
-      ['Linked reminders', reminders.filter(reminder => reminder.event === event.id).map(reminder => reminder.title).join(', ')]
+      ['Linked tasks', state.tasks.filter(task => task.event === event.id && task.status === 'open').map(task => task.title).join(', ')]
     ];
     for (const [label, value] of details) {
       if (!value) continue;
@@ -605,70 +495,29 @@
       row.append(node('small', label), node('span', value));
       body.append(row);
     }
-    if (event.kind === 'birthday') {
-      const plan = node('details');
-      plan.append(node('summary', 'Birthday plan'));
-      const ideas = giftIdeas.get(event.person) || [];
-      if (ideas.length) plan.append(node('p', 'Gift ideas · ' + ideas.join(', '), 'source-state'));
-      const actions = node('div', '', 'management-actions');
-      actions.append(button('People & defaults', '', () => showPlanning('people', event.person)),
-        button('Save a gift idea', '', () => showPlanning('gift', event.person)));
-      plan.append(actions);
-      body.append(plan);
+    const actions = node('div', '', 'plan-ui plan-actions');
+    for (const task of state.tasks.filter(task => task.event === event.id && task.status === 'open')) {
+      actions.append(P.button('Open ' + task.title, () => { dialog.close(); P.showTask(task); }));
     }
-    if (event.kind === 'holiday') {
-      const plan = node('details');
-      plan.append(node('summary', 'Holiday plan'));
-      plan.append(node('p', event.id === 'ch' ? 'Hosting a family lunch' : 'Visit family', 'source-state'));
-      plan.append(button('Holidays you celebrate', '', () => showPlanning('holidays')));
-      body.append(plan);
+    actions.append(P.button('Add linked task', () => {
+      dialog.close();
+      const personal = event.visibility === 'Only me';
+      P.editTask({event: event.id, person: state.people.find(person => person.name === event.person)?.id,
+        section: personal ? 'Care' : 'Events', due: event.date});
+    }, true));
+    if (event.kind === 'birthday' || event.kind === 'holiday') {
+      actions.append(P.link('Occasion settings', 'household-events.html'));
     }
-    body.append(button('+ Add linked reminder', 'quiet', () => showForm('reminder', event.id)));
+    body.append(actions);
     openDialog(event.title, body);
   };
   const eventRow = event => {
-    const row = button('', 'event-row', () => showEvent(event));
-    const marker = node('span', types[event.kind][1], 'event-icon ' + event.kind);
+    const row = button('', 'event-row', () => event.task ? P.showTask(event.task) : showEvent(event));
+    const marker = node('span', event.task ? taskSymbol : eventSymbol, 'event-icon calendar-symbol ' + event.kind);
     marker.setAttribute('aria-hidden', 'true');
-    row.append(marker, node('span', event.title), node('span', event.time));
+    const detail = [types[event.kind], event.time].filter(Boolean).join(' · ');
+    row.append(marker, node('span', event.title), node('span', detail));
     return row;
-  };
-  const drawReminders = () => {
-    const list = get('reminders');
-    list.replaceChildren();
-    list.classList.toggle('expanded', mobileExpanded);
-    const visibleReminders = reminders.filter(reminder =>
-      !sourceBirthdays.some(event => event.id === reminder.event && !selectedBirthdays.has(event.person)));
-    for (const reminder of visibleReminders) {
-      const row = node('li');
-      const complete = button('', 'check', () => {
-        reminders = reminders.filter(item => item !== reminder);
-        drawReminders();
-        get('status').textContent = 'Completed: ' + reminder.title;
-        (list.querySelector('button') || root.querySelector('[data-open-form="reminder"]')).focus();
-      });
-      complete.setAttribute('aria-label', 'Complete ' + reminder.title);
-      const content = node('div');
-      const due = reminder.date === today ? 'Today' : fmt(reminder.date, {weekday: 'short', day: 'numeric', month: 'short'});
-      content.append(node('p', due + (reminder.time ? ' · ' + reminder.time : ''), 'reminder-date'), node('p', reminder.title, 'reminder-name'));
-      const parent = events.find(event => event.id === reminder.event);
-      if (parent) content.append(button(parent.title, 'reminder-parent', () => showEvent(parent)));
-      if (reminder.targetMonth) {
-        const recheck = fmt(reminder.targetMonth + '-01', {month: 'long', year: 'numeric'});
-        content.append(node('p', 'Recheck in ' + recheck + ' · Only me', 'follow-private'));
-      } else if (reminder.visibility === 'Only me') content.append(node('p', 'Only me', 'follow-private'));
-      row.append(complete, content);
-      list.append(row);
-    }
-    if (!visibleReminders.length) {
-      const empty = node('li');
-      empty.style.display = 'block';
-      empty.append(node('span', 'No upcoming reminders.', 'source-state'));
-      list.append(empty);
-    }
-    get('more').hidden = visibleReminders.length < 3;
-    get('more').textContent = mobileExpanded ? 'Show fewer reminders' : 'Show all reminders';
-    get('more').setAttribute('aria-expanded', String(mobileExpanded));
   };
   const drawCalendar = () => {
     const first = new Date(month + '-01T12:00:00Z');
@@ -677,7 +526,8 @@
     get('day-detail').hidden = mode === 'agenda';
     get('agenda').hidden = mode !== 'agenda';
     root.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.view === mode)));
-    const monthEvents = events.filter(event => event.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
+    const itemsByDate = calendarItems();
+    const monthEvents = itemsByDate.filter(event => event.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
     if (mode === 'agenda') {
       const agenda = get('agenda');
       agenda.replaceChildren();
@@ -687,7 +537,7 @@
         monthEvents.filter(event => event.date === day).forEach(event => group.append(eventRow(event)));
         agenda.append(group);
       }
-      if (!monthEvents.length) agenda.append(node('p', 'No events this month.', 'source-state'));
+      if (!monthEvents.length) agenda.append(node('p', 'Nothing scheduled this month.', 'source-state'));
       return;
     }
     const grid = get('days');
@@ -699,7 +549,7 @@
       const cellDate = new Date(first);
       cellDate.setUTCDate(i - offset + 1);
       const day = iso(cellDate);
-      const items = events.filter(event => event.date === day);
+      const items = itemsByDate.filter(event => event.date === day);
       const cell = button('', 'day', () => {
         date = day;
         month = day.slice(0, 7);
@@ -709,46 +559,116 @@
       cell.classList.toggle('other-month', !day.startsWith(month));
       cell.classList.toggle('today', day === today);
       cell.setAttribute('aria-pressed', String(day === date));
-      cell.setAttribute('aria-label', fmt(day, {weekday: 'long', day: 'numeric', month: 'long'}) + (items.length ? ', ' + items.map(item => item.title).join(', ') : ''));
+      cell.setAttribute('aria-label', fmt(day, {weekday: 'long', day: 'numeric', month: 'long'}) + (items.length ? ', ' + items.map(item => types[item.kind] + ': ' + item.title).join(', ') : ''));
       cell.append(node('span', String(cellDate.getUTCDate()), 'date-number'));
       if (items.length) {
-        const label = items[0].short + (items.length > 1 ? ' +' + (items.length - 1) : '');
-        cell.append(node('span', label, 'event-mark ' + items[0].kind), node('span', '', 'event-dot ' + items[0].kind));
+        const markers = node('span', '', 'day-markers');
+        markers.setAttribute('aria-hidden', 'true');
+        for (const [group, symbol] of [[items.filter(item => !item.task), eventSymbol], [items.filter(item => item.task), taskSymbol]]) {
+          if (!group.length) continue;
+          const marker = node('span', '', 'event-mark ' + group[0].kind);
+          const label = group[0].short + (group.length > 1 ? ' +' + (group.length - 1) : '');
+          marker.append(node('span', symbol, 'calendar-symbol'), node('span', label, 'mark-label'));
+          markers.append(marker);
+        }
+        cell.append(markers);
       }
       grid.append(cell);
     }
     const detail = get('day-detail');
-    const selected = events.filter(event => event.date === date);
+    const selected = itemsByDate.filter(event => event.date === date);
     detail.replaceChildren(node('h3', fmt(date, {weekday: 'long', day: 'numeric', month: 'long'})));
     selected.forEach(event => detail.append(eventRow(event)));
-    if (!selected.length) detail.append(node('p', 'No events on this date.', 'source-state'));
+    if (!selected.length) detail.append(node('p', 'Nothing scheduled on this date.', 'source-state'));
   };
-  const showForm = (kind, linkedId = '') => {
-    const form = get(kind + '-form').content.firstElementChild.cloneNode(true);
+  const showForm = () => {
+    const form = get('event-form').content.firstElementChild.cloneNode(true);
     form.elements.date.value = date;
-    if (kind === 'reminder') {
-      events.forEach(event => form.elements.event.add(new Option(event.title, event.id)));
-      form.elements.event.value = linkedId;
-    }
     form.addEventListener('submit', event => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(form));
-      if (kind === 'event') {
-        const time = data.time ? timeLabel(data.time) : 'All day';
-        events.push({...data, id: 'mock-' + events.length, time, short: data.title});
-        date = data.date;
-        month = date.slice(0, 7);
-        drawCalendar();
-      } else {
-        reminders.push({...data, time: data.time ? timeLabel(data.time) : ''});
-        reminders.sort((a, b) => a.date.localeCompare(b.date));
-        drawReminders();
-      }
+      const time = data.time ? timeLabel(data.time) : 'All day';
+      state.settings.manualEvents ||= [];
+      state.settings.manualEvents.push({...data, id: 'event-' + Date.now(), time, short: data.title});
+      date = data.date;
+      month = date.slice(0, 7);
       dialog.close();
-      get('status').textContent = kind === 'event' ? 'Event added to this preview.' : 'Reminder added to this preview.';
+      P.save();
+      get('status').textContent = 'Event added in this preview.';
     });
-    openDialog(kind === 'event' ? 'Add event' : 'Add reminder', form);
+    openDialog('Add event', form);
   };
+  const knownPanes = ['calendar', 'tasks', 'reminders'];
+  const query = new URLSearchParams(location.search);
+  const validSections = ['Meals', 'Shopping', 'Stock & supplies'];
+  const section = validSections.includes(query.get('section')) ? query.get('section') : '';
+  if (section) {
+    get('page-title').textContent = section;
+    get('page-title').nextElementSibling.textContent = 'Tasks and reminders';
+    root.querySelector('[data-pane="calendar"]').hidden = true;
+    const selected = [...root.querySelectorAll('.side-list a')].find(link => new URL(link.href).searchParams.get('section') === section);
+    const current = root.querySelector('.side-list [aria-current="page"]');
+    current.removeAttribute('aria-current');
+    current.classList.remove('active-nav');
+    selected.parentElement.setAttribute('aria-current', 'page');
+    selected.parentElement.classList.add('active-nav');
+  }
+  let pane = knownPanes.includes(query.get('view')) ? query.get('view') : 'calendar';
+  let activeList = 'all';
+  if (section && pane === 'calendar') pane = 'tasks';
+  const drawPlanner = () => {
+    get('calendar-pane').hidden = pane !== 'calendar';
+    get('work-pane').hidden = pane === 'calendar';
+    root.querySelectorAll('[data-pane]').forEach(control => control.setAttribute('aria-pressed', String(control.dataset.pane === pane)));
+    if (pane === 'calendar') {
+      drawCalendar();
+      drawFollowUps();
+      return;
+    }
+    const panel = P.el('section', '', 'plan-panel plan-stack');
+    const head = P.el('div', '', 'plan-head');
+    const lists = P.listChoices(section);
+    const tasks = state.tasks.filter(task => (!section || P.findList(task.list).section === section) &&
+      (activeList === 'all' || task.list === activeList));
+    const open = tasks.filter(task => task.status === 'open');
+    head.append(P.el('h2', pane === 'tasks' ? 'Tasks' : 'Reminders'),
+      P.button(pane === 'tasks' ? 'Add task' : 'Add reminder',
+        () => {
+          const options = {list: activeList === 'all' ? undefined : activeList, section};
+          if (!lists.length) P.editList(null, {section, onSave: list => P.editTask({...options, list: list.id})});
+          else if (pane === 'tasks') P.editTask(options);
+          else P.addReminder(open, options);
+        }, true));
+    const controls = P.el('div', '', 'plan-actions');
+    const filter = P.field(controls, 'List', 'filter', 'select', activeList, [
+      ['all', 'All lists'], ...lists,
+    ]);
+    filter.onchange = () => { activeList = filter.value; drawPlanner(); get('work-pane').querySelector('select').focus(); };
+    if (pane === 'tasks') {
+      controls.append(P.button('New list', () => P.editList(null, {section, onSave: list => { activeList = list.id; drawPlanner(); }})));
+      if (activeList !== 'all') controls.append(P.button('List reminder defaults', () => P.editList(P.findList(activeList))));
+    }
+    panel.append(head, controls);
+    const rows = pane === 'tasks' ? open.map(P.taskRow) : P.alerts(open).map(item => P.reminderRow(item));
+    panel.append(...(rows.length ? rows : [P.el('p', 'No open ' + pane + ' for this list.', 'plan-muted')]));
+    if (pane === 'tasks') {
+      const closed = tasks.filter(task => task.status !== 'open');
+      if (closed.length) {
+        const history = P.el('details');
+        history.append(P.el('summary', 'Completed and cancelled tasks'), ...closed.map(P.taskRow));
+        panel.append(history);
+      }
+    }
+    get('work-pane').replaceChildren(panel);
+  };
+  const changePane = next => {
+    pane = next;
+    const url = new URL(location.href);
+    url.searchParams.set('view', pane);
+    history.replaceState(null, '', url);
+    drawPlanner();
+  };
+  root.querySelectorAll('[data-pane]').forEach(item => item.onclick = () => changePane(item.dataset.pane));
   root.querySelectorAll('[data-device]').forEach(item => item.addEventListener('click', () => {
     root.querySelector('.app-shell').classList.toggle('phone', item.dataset.device === 'phone');
     root.querySelectorAll('[data-device]').forEach(other => other.setAttribute('aria-pressed', String(other === item)));
@@ -762,23 +682,14 @@
   }));
   get('today').addEventListener('click', () => { date = today; month = today.slice(0, 7); drawCalendar(); });
   root.querySelectorAll('[data-view]').forEach(item => item.addEventListener('click', () => { mode = item.dataset.view; drawCalendar(); }));
-  root.querySelectorAll('[data-open-form]').forEach(item => item.addEventListener('click', () => showForm(item.dataset.openForm)));
+  get('add-event').onclick = showForm;
   get('close').addEventListener('click', () => dialog.close());
-  get('source-people').addEventListener('click', showSourcePeople);
-  get('source-refresh').addEventListener('click', () => renderSource('Birthday sync refreshed in this preview.'));
-  get('source-pause').addEventListener('click', () => {
-    weeklySync = !weeklySync;
-    renderSource(weeklySync ? 'Weekly sync resumed in this preview.' : 'Weekly sync paused in this preview.');
-  });
-  root.querySelectorAll('[data-planning]').forEach(item => item.addEventListener('click', () => showPlanning(item.dataset.planning)));
-  get('more').addEventListener('click', () => { mobileExpanded = !mobileExpanded; drawReminders(); });
   get('follow-more').addEventListener('click', () => {
     showAllFollowUps = !showAllFollowUps;
     drawFollowUps();
   });
-  drawCalendar();
-  drawReminders();
-  drawFollowUps();
+  window.addEventListener('planner:change', drawPlanner);
+  drawPlanner();
 })();
 </script>
 </body>

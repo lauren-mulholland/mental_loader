@@ -37,6 +37,16 @@ from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import care_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
 from mental_loader.permissions import visible_conversations
+from mental_loader.planner import (
+    EventInput,
+    ListInput,
+    Planner,
+    ReminderAction,
+    Schedule,
+    StepInput,
+    TaskAction,
+    TaskInput,
+)
 from mental_loader.planning import (
     ApplyInput,
     BirthdayPlan,
@@ -177,6 +187,9 @@ def create_app(settings=None, start_worker=True):
     app.state.agent = agent
     appointments = Appointments(sessions, settings)
     care = Care(sessions, settings)
+    planner = Planner(sessions, settings, care, appointments)
+    care.planner = planner
+    appointments.planner = planner
 
     @app.get("/healthz")
     def readiness():
@@ -1039,6 +1052,58 @@ def create_app(settings=None, start_worker=True):
             raise HTTPException(
                 409, "Request is already being submitted; retry the same ID"
             ) from error
+
+    @app.get("/api/planner")
+    def planner_board(tenant=Depends(household)):
+        return planner.read(tenant)
+
+    @app.get("/api/planner/notifications/{dispatch_id}")
+    def planner_notification(dispatch_id: UUID, tenant=Depends(household)):
+        return planner.notification_task(tenant, dispatch_id)
+
+    @app.put("/api/planner/lists")
+    def planner_list(body: ListInput, tenant=Depends(household)):
+        return planner.save_list(tenant, body)
+
+    @app.put("/api/planner/tasks")
+    def planner_task(body: TaskInput, tenant=Depends(household)):
+        return planner.create_or_edit(tenant, body)
+
+    @app.post("/api/planner/tasks/{task_id}/status")
+    def planner_status(task_id: UUID, body: TaskAction, tenant=Depends(household)):
+        return planner.status(tenant, task_id, body)
+
+    @app.put("/api/planner/tasks/{task_id}/checklist")
+    def planner_step(task_id: UUID, body: StepInput, tenant=Depends(household)):
+        return planner.step(tenant, task_id, body)
+
+    @app.post("/api/planner/tasks/{task_id}/reminders")
+    def planner_reminder(task_id: UUID, body: Schedule, tenant=Depends(household)):
+        return planner.save_reminder(tenant, task_id, body)
+
+    @app.put("/api/planner/tasks/{task_id}/reminders/{reminder_id}")
+    def edit_planner_reminder(
+        task_id: UUID, reminder_id: UUID, body: Schedule, tenant=Depends(household)
+    ):
+        return planner.save_reminder(tenant, task_id, body, reminder_id)
+
+    @app.post("/api/planner/tasks/{task_id}/reminders/{reminder_id}/action")
+    def planner_reminder_action(
+        task_id: UUID, reminder_id: UUID, body: ReminderAction, tenant=Depends(household)
+    ):
+        return planner.reminder_action(tenant, task_id, reminder_id, body)
+
+    @app.post("/api/planner/legacy/{task_id}/status")
+    def planner_legacy_status(task_id: UUID, body: TaskAction, tenant=Depends(household)):
+        return planner.legacy_action(tenant, task_id, body)
+
+    @app.post("/api/planner/legacy/{task_id}/reminder")
+    def planner_legacy_reminder(task_id: UUID, body: ReminderAction, tenant=Depends(household)):
+        return planner.legacy_action(tenant, task_id, body)
+
+    @app.put("/api/planner/events")
+    def planner_event(body: EventInput, tenant=Depends(household)):
+        return planner.event(tenant, body)
 
     @app.get("/api/tasks")
     def tasks(tenant=Depends(household)):

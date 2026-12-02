@@ -1,0 +1,780 @@
+// Planner keeps calendar dates, task deadlines and reminder delivery schedules separate.
+const plannerSections = {
+  events: 'Events', care: 'Health', home: 'Home admin', meals: 'Meals',
+  shopping: 'Shopping', stock: 'Stock & supplies',
+};
+const plannerRepeats = {once: 'Once', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly'};
+let plannerData = null;
+let plannerLegacy = [];
+let plannerTab = 'calendar';
+let plannerList = '';
+let plannerPrivateChat = false;
+let plannerDialogTask = null;
+let plannerRenderKey = '';
+
+function invalidatePlanner() {
+  plannerData = null;
+  plannerLegacy = [];
+  plannerPrivateChat = false;
+  plannerDialogTask = null;
+  plannerList = '';
+  plannerRenderKey = '';
+  $('#planner-dialog').close();
+  $('#planner-dialog-body').replaceChildren();
+  $('#planner-lists').replaceChildren();
+  $('#category-planner').replaceChildren();
+  $('#events-work-items').replaceChildren();
+}
+
+function clearPlanner() {
+  invalidatePlanner();
+  plannerTab = 'calendar';
+}
+
+function readPlanner(data, legacy, privateChat = plannerPrivateChat) {
+  plannerData = data;
+  plannerPrivateChat = privateChat;
+  plannerLegacy = legacy.map(task => ({
+    ...task, legacy: true,
+    section: task.personal ? 'care' : 'events', list_name: task.personal ? 'Health' : 'Events',
+    due_on: null, checklist: [], reminders: task.notified_at ? [] : [{
+      id: task.id, next_at: task.due_at, repeat: 'once', legacy: true,
+    }],
+  }));
+}
+
+function plannerVisibility(record) {
+  if (record.personal || (record.section === 'care' && record.private)) return 'Only me';
+  return record.private ? 'Chat participants' : 'Household';
+}
+
+function plannerCalendarTasks() {
+  return (plannerData?.tasks || []).filter(task => task.status === 'open' && task.due_on);
+}
+
+function plannerCalendarEvents() {
+  return plannerData?.events || [];
+}
+
+function plannerCalendarHolidays() {
+  return plannerData?.holidays || [];
+}
+
+function plannerTask(id) {
+  return plannerData?.tasks.find(task => task.id === id) || plannerLegacy.find(task => task.id === id);
+}
+
+function allPlannerTasks() {
+  return [...(plannerData?.tasks || []), ...plannerLegacy];
+}
+
+function plannerListChoices(section = '', owner = conversation, allowPrivate = true) {
+  if (!plannerData) return [];
+  const lists = plannerData.lists.filter(list => (!section || list.section === section) &&
+    (list.conversation_id === owner || (allowPrivate && list.section === 'care' && list.private)));
+  for (const [key, name] of Object.entries(plannerSections)) {
+    if ((section && key !== section) || (key === 'care' && !me.user_id) ||
+        lists.some(list => list.section === key && list.is_default)) continue;
+    lists.push({id: key, name, section: key, defaults: plannerData.defaults[key], is_default: true});
+  }
+  return lists;
+}
+
+function plannerPersonChoices() {
+  return [['', 'Choose a person'], ...(eventBoard?.people || []).map(person => [person.id, person.name])];
+}
+
+function plannerLocal(timestamp) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: me.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map(({type, value}) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+function plannerWhen(value) {
+  return new Date(value).toLocaleString([], {
+    timeZone: me.timezone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+  });
+}
+
+function plannerShift(day, amount, unit = 'days') {
+  const date = new Date(day + 'T12:00:00Z');
+  if (unit === 'months') {
+    const original = date.getUTCDate();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + amount);
+    const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    date.setUTCDate(Math.min(original, last));
+  } else date.setUTCDate(date.getUTCDate() + amount * (unit === 'weeks' ? 7 : 1));
+  return date.toISOString().slice(0, 10);
+}
+
+function plannerDialog(title, body, taskId = null) {
+  plannerDialogTask = taskId;
+  $('#planner-dialog-title').textContent = title;
+  $('#planner-dialog-body').replaceChildren(body);
+  if (!$('#planner-dialog').open) $('#planner-dialog').showModal();
+}
+
+async function loadPlanner() {
+  const owner = me;
+  const selected = conversation;
+  const [data, legacy] = await Promise.all([api('/api/planner'), api('/api/tasks')]);
+  if (owner !== me || selected !== conversation) return;
+  readPlanner(data, legacy);
+  renderPlanner();
+  renderCalendar();
+  renderOccasionSteps();
+}
+
+async function plannerMutation(path, method, data, feedback, callback) {
+  try {
+    const result = await api(path, {method, body: JSON.stringify(data)});
+    await loadPlanner().catch(error => notice(error.message));
+    callback?.(result);
+  } catch (error) {
+    if (feedback) feedback.textContent = error.message;
+    else notice(error.message);
+  }
+}
+
+function plannerForm(submitLabel, submit) {
+  const form = element('form', '', 'record-form planner-form');
+  const feedback = element('p', '', 'fine');
+  feedback.setAttribute('role', 'status');
+  const save = element('button', submitLabel);
+  save.type = 'submit';
+  form.onsubmit = async event => {
+    event.preventDefault();
+    feedback.textContent = '';
+    save.disabled = true;
+    try { await submit(feedback); }
+    finally { save.disabled = false; }
+  };
+  return {form, finish: () => form.append(save, feedback)};
+}
+
+function plannerField(host, text, type, value = '', choices = []) {
+  const label = element('label', text);
+  const input = element(type === 'select' ? 'select' : 'input');
+  input.setAttribute('aria-label', text);
+  if (type === 'select') input.append(...choices.map(([key, title]) => new Option(title, key)));
+  else input.type = type;
+  if (type === 'checkbox') {
+    label.className = 'planner-check';
+    input.checked = value;
+    label.prepend(input);
+  } else {
+    input.value = value ?? '';
+    label.append(input);
+  }
+  host.append(label);
+  return input;
+}
+
+function plannerSchedule(host, selected, due) {
+  const first = plannerField(host, 'First reminder · ' + me.timezone, 'datetime-local', selected?.first_at || '');
+  const repeat = plannerField(host, 'Repeat while the task is open', 'select', selected?.repeat || 'once', Object.entries(plannerRepeats));
+  const end = plannerField(host, 'Stop repeating after · optional', 'date', selected?.end_on);
+  const onDue = plannerField(host, 'Also remind me on the task due date', 'checkbox', selected?.on_due || false);
+  const sync = enabled => {
+    first.disabled = repeat.disabled = !enabled;
+    first.required = enabled;
+    end.disabled = end.parentElement.hidden = !enabled || repeat.value === 'once';
+    end.min = first.value.slice(0, 10);
+    onDue.disabled = onDue.parentElement.hidden = end.disabled || !due();
+  };
+  repeat.addEventListener('change', () => sync(true));
+  first.addEventListener('change', () => sync(true));
+  sync(true);
+  return {first, repeat, end, onDue, sync, value: () => ({
+    first_at: first.value, repeat: repeat.value, end_on: end.disabled ? null : end.value || null,
+    on_due: !onDue.disabled && onDue.checked,
+  })};
+}
+
+function openPlannerTaskEditor(options = {}) {
+  if (!plannerData) return;
+  const {existing, profile, parent, step, onSave} = options;
+  const owner = existing?.conversation_id || parent?.conversation_id || options.conversation || conversation;
+  const section = existing?.section || profile && 'care' || parent?.section || options.section || '';
+  const choices = plannerListChoices(section, owner, !existing || existing.section === 'care');
+  if (options.private && section !== 'care') {
+    const privateChoices = choices.filter(list => list.private && list.conversation_id === owner);
+    choices.splice(0, choices.length, ...privateChoices, {id: section, name: plannerSections[section],
+      section, defaults: plannerData.defaults[section]});
+  }
+  const listId = existing?.list_id || parent?.list_id || options.list ||
+    choices.find(item => item.is_default && item.section === (section || 'home'))?.id || choices[0]?.id;
+  if (existing || parent) {
+    const sameChat = choices.filter(list => list.conversation_id === owner ||
+      (list.id === listId && list.is_default));
+    choices.splice(0, choices.length, ...sameChat);
+  }
+  const id = existing?.id || crypto.randomUUID();
+  const {form, finish} = plannerForm('Save task', feedback => {
+    const selected = choices.find(item => item.id === list.value);
+    if (!selected) { feedback.textContent = 'Choose a list.'; return; }
+    const dueOn = due.value || null;
+    const value = {
+      id, conversation_id: owner, title: title.value, section: selected.section,
+      list_id: selected.id.length === 36 ? selected.id : null, due_on: dueOn,
+      person_id: person.disabled ? null : person.value || null, revision: existing?.revision || 0,
+      profile_id: profile?.id || existing?.profile_id || parent?.profile_id || null,
+      parent_id: parent?.id || null, step_id: step?.id || null,
+      event_kind: existing?.event_kind || options.eventKind || parent?.event_kind || null,
+      event_id: existing?.event_id || options.eventId || parent?.event_id || null,
+      event_day: existing?.event_day || options.eventDay || parent?.event_day || null,
+      private: options.private || false,
+      reminder_mode: mode?.value || 'none',
+      schedule: mode?.value === 'custom' ? schedule.value() : null,
+      reminder_date: mode?.value === 'default' && !dueOn ? schedule.first.value.slice(0, 10) || null : null,
+      care_suggestion_id: options.careSuggestion || null,
+      appointment_suggestion_id: options.appointmentSuggestion || null,
+      recheck_month: options.recheckMonth || null,
+    };
+    return plannerMutation('/api/planner/tasks', 'PUT', value, feedback, task => {
+      $('#planner-dialog').close();
+      notice(existing ? 'Task updated.' : 'Task added.');
+      onSave?.(task);
+      if (existing || parent) openPlannerTask(existing?.id || parent.id);
+    });
+  });
+  const title = plannerField(form, 'Task', 'text', existing?.title || options.title || step?.title || '');
+  title.required = true;
+  title.maxLength = 240;
+  const list = plannerField(form, 'List', 'select', listId, choices.map(item => [item.id, item.name]));
+  const person = plannerField(form, 'Who it’s for', 'select', existing?.person_id || options.person || step?.person_id, plannerPersonChoices());
+  const due = plannerField(form, 'Task due date · optional', 'date', existing?.due_on || options.due);
+  if (profile) form.append(element('p', profile.name + ' · Only me', 'fine'));
+  if (options.recheckMonth) form.append(element('p', 'Vet recheck month · ' + options.recheckMonth, 'fine'));
+  const mode = existing ? null : plannerField(form, 'Reminder', 'select', options.schedule ? 'custom' : 'default',
+    [['default', 'Use list default'], ['custom', 'Custom schedule'], ['none', 'No reminder']]);
+  const scheduleHost = element('div', '', 'planner-form-fields');
+  const help = element('p', '', 'fine');
+  scheduleHost.append(help);
+  const schedule = mode && plannerSchedule(scheduleHost, options.schedule, () => due.value);
+  if (mode) form.append(scheduleHost);
+  const sync = () => {
+    const selected = choices.find(item => item.id === list.value);
+    person.disabled = person.parentElement.hidden = !!(selected?.section === 'care' || options.private ||
+      existing?.private || parent?.private || selected?.conversation_id && selected.conversation_id !== conversation);
+    if (!mode) return;
+    const defaults = selected?.defaults;
+    const automatic = mode.value === 'default';
+    const visible = mode.value === 'custom' || automatic && defaults?.anchor !== 'none';
+    scheduleHost.hidden = !visible;
+    if (automatic && defaults && visible) {
+      const day = defaults.anchor === 'added' ?
+        plannerShift(inHouseholdDay(), defaults.offset, defaults.unit) :
+        due.value ? plannerShift(due.value, -defaults.offset, defaults.unit) : '';
+      schedule.first.value = day ? day + 'T' + defaults.time.slice(0, 5) : '';
+      schedule.repeat.value = defaults.repeat;
+      help.textContent = day ? 'From the ' + selected.name + ' list.' : 'Choose a first reminder date or add a task due date.';
+    } else help.textContent = options.scheduleLabel || 'This schedule applies to this task.';
+    schedule.sync(visible);
+  };
+  list.onchange = due.onchange = sync;
+  if (mode) {
+    mode.onchange = sync;
+    for (const input of [schedule.first, schedule.repeat, schedule.end, schedule.onDue]) {
+      input.addEventListener('input', () => { if (mode.value === 'default') mode.value = 'custom'; sync(); });
+    }
+  }
+  sync();
+  finish();
+  plannerDialog(existing ? 'Edit task' : 'Add task', form);
+}
+
+function openPlannerList(list, section, onSave) {
+  const listID = list?.id || crypto.randomUUID();
+  const {form, finish} = plannerForm('Save list', feedback => plannerMutation('/api/planner/lists', 'PUT', {
+    id: listID.length === 36 ? listID : null, conversation_id: list?.conversation_id || conversation,
+    name: name.value, section: category.value, defaults: {
+      anchor: anchor.value, offset: Number(offset.value), unit: unit.value, time: time.value, repeat: repeat.value,
+    },
+  }, feedback, result => {
+    $('#planner-dialog').close();
+    onSave?.(result);
+    renderPlanner();
+    notice('List saved.');
+  }));
+  const name = plannerField(form, 'List name', 'text', list?.name || '');
+  name.required = true;
+  name.maxLength = 100;
+  const category = plannerField(form, 'Section', 'select', list?.section || section || 'home', Object.entries(plannerSections));
+  category.disabled = Boolean(list || section);
+  if (!me.user_id) category.querySelector('[value="care"]').disabled = true;
+  const values = list?.defaults || {anchor: 'none', offset: 2, unit: 'days', time: '09:00', repeat: 'once'};
+  const anchor = plannerField(form, 'Default first reminder', 'select', values.anchor,
+    [['none', 'No reminder'], ['due', 'Before the task is due'], ['added', 'After the task is added']]);
+  const timing = element('div', '', 'planner-form-fields');
+  const offset = plannerField(timing, 'Amount', 'number', values.offset);
+  offset.min = 0;
+  offset.max = 365;
+  const unit = plannerField(timing, 'Unit', 'select', values.unit, [['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months']]);
+  const time = plannerField(timing, 'Time of day', 'time', values.time.slice(0, 5));
+  time.required = true;
+  const repeat = plannerField(timing, 'Repeat while the task is open', 'select', values.repeat, Object.entries(plannerRepeats));
+  anchor.onchange = () => {
+    timing.hidden = anchor.value === 'none';
+    for (const field of [offset, time, unit, repeat]) field.disabled = timing.hidden;
+  };
+  anchor.onchange();
+  form.append(timing, element('p', 'Defaults apply to new tasks. You can change the schedule on each task.', 'fine'));
+  finish();
+  plannerDialog(list ? 'List reminder defaults' : 'New list', form);
+}
+
+function reminderPath(task, reminder) {
+  if (task.legacy) return `/api/planner/legacy/${task.id}/reminder`;
+  const root = `/api/planner/tasks/${task.id}/reminders`;
+  return reminder ? root + '/' + reminder.id : root;
+}
+
+function openPlannerReminder(task, reminder) {
+  const action = task.legacy ? 'snooze' : null;
+  const request = reminder ? null : crypto.randomUUID();
+  const path = reminderPath(task, reminder);
+  const {form, finish} = plannerForm('Save reminder', feedback => plannerMutation(path,
+    reminder && !action ? 'PUT' : 'POST', action ? {action, until: schedule.first.value} : {...schedule.value(), id: request},
+    feedback, () => {
+      $('#planner-dialog').close();
+      openPlannerTask(task.id);
+    }));
+  form.append(element('p', task.title, 'fine'));
+  const fallback = {first_at: plannerLocal(new Date(Date.now() + 3600000))};
+  const schedule = plannerSchedule(form, (action && reminder) ? {first_at: plannerLocal(reminder.next_at)} : reminder || fallback, () => task.due_on);
+  if (action) schedule.repeat.parentElement.hidden = true;
+  finish();
+  plannerDialog(reminder ? 'Edit reminder' : 'Add reminder', form);
+}
+
+function openPlannerSnooze(task, reminder) {
+  const path = reminderPath(task, reminder) + (task.legacy ? '' : '/action');
+  const scheduled = new Date(Math.max(Date.now(), Date.parse(reminder.next_at)));
+  const local = plannerLocal(scheduled);
+  const {form, finish} = plannerForm('Snooze reminder', feedback => {
+    const until = choice.value === 'custom' ? date.value : choice.value === 'hour'
+      ? new Date(scheduled.getTime() + 3600000).toISOString()
+      : plannerShift(local.slice(0, 10), 1) + 'T' + local.slice(11);
+    return plannerMutation(path, 'POST', {action: 'snooze', until}, feedback, () => {
+      $('#planner-dialog').close();
+      notice('Reminder snoozed.');
+    });
+  });
+  form.append(element('p', task.title + ' · ' + plannerWhen(reminder.next_at), 'fine'));
+  const choice = plannerField(form, 'Snooze for', 'select', 'day', [['hour', '1 hour'], ['day', 'Until tomorrow'], ['custom', 'Choose date and time']]);
+  const date = plannerField(form, 'Snooze until · ' + me.timezone, 'datetime-local', plannerLocal(reminder.next_at));
+  date.required = true;
+  date.min = plannerLocal(new Date(scheduled.getTime() + 60000));
+  date.value = plannerShift(local.slice(0, 10), 1) + 'T' + local.slice(11);
+  choice.onchange = () => { date.parentElement.hidden = date.disabled = choice.value !== 'custom'; };
+  choice.onchange();
+  finish();
+  plannerDialog('Snooze reminder', form);
+}
+
+function plannerAlerts(tasks) {
+  return tasks.filter(task => task.status === 'open').flatMap(task =>
+    task.reminders.filter(reminder => reminder.next_at).map(reminder => ({task, reminder}))
+  ).sort((a, b) => a.reminder.next_at.localeCompare(b.reminder.next_at));
+}
+
+function plannerReminderRow(task, reminder, title = true) {
+  const row = element('div', '', 'planner-row');
+  if (title) row.append(element('strong', task.title));
+  row.append(element('p', [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
+    plannerVisibility(task)].filter(Boolean).join(' · '), 'fine'));
+  const actions = element('div', '', 'planner-actions');
+  if (title) actions.append(actionButton('Open task', () => openPlannerTask(task.id)));
+  const path = reminderPath(task, reminder) + (task.legacy ? '' : '/action');
+  actions.append(
+    actionButton('Snooze', () => openPlannerSnooze(task, reminder)),
+    actionButton('Edit reminder', () => openPlannerReminder(task, reminder)),
+    actionButton('Stop reminder', () => plannerMutation(path, 'POST', {action: 'stop'}, null, () => {
+      if (plannerDialogTask === task.id) openPlannerTask(task.id);
+      notice('Reminder stopped.');
+    })),
+  );
+  row.append(actions);
+  return row;
+}
+
+function openPlannerChecklist(task) {
+  const {form, finish} = plannerForm('Add item', feedback => plannerMutation(
+    `/api/planner/tasks/${task.id}/checklist`, 'PUT',
+    {id, title: title.value, person_id: person?.value || null}, feedback, () => openPlannerTask(task.id),
+  ));
+  const id = crypto.randomUUID();
+  const title = plannerField(form, 'Checklist item', 'text');
+  title.required = true;
+  title.maxLength = 240;
+  const person = !task.private && task.conversation_id === conversation
+    ? plannerField(form, 'Who it’s for', 'select', '', plannerPersonChoices()) : null;
+  finish();
+  plannerDialog('Add checklist item', form);
+}
+
+function plannerTaskStatus(task, status) {
+  const path = task.legacy ? '/api/planner/legacy/' : '/api/planner/tasks/';
+  return plannerMutation(path + task.id + '/status', 'POST', {status}, null, () => openPlannerTask(task.id));
+}
+
+function openPlannerTask(id) {
+  const task = plannerTask(id);
+  if (!task) { notice('Task is no longer available.'); return; }
+  const open = task.status === 'open';
+  const body = element('div', '', 'planner-form-fields');
+  const taskDue = task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short', year: 'numeric'});
+  body.append(element('p', [
+    task.list_name, plannerVisibility(task), taskDue,
+    task.recheck_month && 'Recheck ' + dateLabel(task.recheck_month + '-01', {month: 'long', year: 'numeric'}),
+    {open: 'Open', done: 'Done', cancelled: 'Cancelled'}[task.status],
+  ].filter(Boolean).join(' · '), 'fine'));
+  if (task.parent_id) body.append(actionButton('Open parent task', () => openPlannerTask(task.parent_id)));
+  if (open) {
+    const actions = element('div', '', 'planner-actions');
+    actions.append(
+      actionButton('Mark done', () => plannerTaskStatus(task, 'done'), ''),
+      actionButton('Cancel task', () => {
+        const confirm = element('div', '', 'planner-form-fields');
+        confirm.append(element('p', 'Cancel “' + task.title + '” and stop its future reminders?'),
+          actionButton('Confirm cancellation', () => plannerTaskStatus(task, 'cancelled'), ''));
+        plannerDialog('Cancel task', confirm);
+      }),
+    );
+    if (!task.legacy) actions.append(actionButton('Edit task', () => openPlannerTaskEditor({existing: task})));
+    body.append(actions);
+  }
+  if (!task.legacy) {
+    const checklist = element('section', '', 'planner-row');
+    checklist.append(element('h3', 'Checklist'));
+    for (const item of task.checklist) {
+      const row = element('div', '', 'planner-actions');
+      const check = plannerField(row, item.title, 'checkbox', item.done);
+      check.disabled = !open || Boolean(item.task_id);
+      check.onchange = () => {
+        check.disabled = true;
+        plannerMutation(`/api/planner/tasks/${id}/checklist`, 'PUT',
+          {id: item.id, done: check.checked}, null, () => openPlannerTask(id)).finally(() => {
+          check.disabled = false;
+          if (check.isConnected) check.checked = item.done;
+        });
+      };
+      if (item.task_id) row.append(actionButton('Open linked task', () => openPlannerTask(item.task_id)));
+      else if (open && !item.done) row.append(actionButton('Give its own deadline', () =>
+        openPlannerTaskEditor({parent: task, step: item})));
+      checklist.append(row);
+    }
+    if (open && task.checklist.length && task.checklist.every(item => item.done)) {
+      checklist.append(element('p', 'Checklist complete. Mark the task done when you’re ready.', 'fine'));
+    }
+    if (open) checklist.append(actionButton('Add checklist item', () => openPlannerChecklist(task)));
+    body.append(checklist);
+  }
+  const reminders = element('section', '', 'planner-row');
+  reminders.append(element('h3', 'Reminders'));
+  const alerts = plannerAlerts([task]);
+  for (const entry of alerts) reminders.append(plannerReminderRow(task, entry.reminder, false));
+  if (!alerts.length) reminders.append(element('p', 'No upcoming reminders.', 'fine'));
+  if (open && !task.legacy) {
+    for (const reminder of task.reminders.filter(item => !item.next_at)) {
+      const action = reminder.stopped ? 'Restart stopped reminder' : 'Schedule another reminder';
+      reminders.append(actionButton(action, () => openPlannerReminder(task, reminder)));
+    }
+    reminders.append(actionButton('Add reminder', () => openPlannerReminder(task)));
+  }
+  if (open && task.legacy && !alerts.length) reminders.append(actionButton('Schedule another reminder',
+    () => openPlannerReminder(task)));
+  if (task.legacy && task.birthday_id && task.conversation_id === conversation) {
+    reminders.append(actionButton('Birthday plan', () => {
+      $('#planner-dialog').close();
+      focusBirthday(task.birthday_id, true);
+    }));
+  }
+  if (task.legacy && task.holiday_occurrence && task.conversation_id === conversation) {
+    reminders.append(actionButton('Holiday plan', () => {
+      $('#planner-dialog').close();
+      focusHoliday(task.holiday_occurrence, true);
+    }));
+  }
+  if (task.legacy && task.title === 'Check your private care plan') reminders.append(actionButton('Open Care', () => {
+    $('#planner-dialog').close();
+    setView('care', true);
+  }));
+  body.append(reminders);
+  plannerDialog(task.title, body, id);
+}
+
+function plannerTaskRow(task) {
+  const row = element('div', '', 'planner-row planner-task-row');
+  const copy = element('div');
+  const next = plannerAlerts([task])[0];
+  const left = task.checklist.filter(item => !item.done).length;
+  const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
+  copy.append(element('strong', task.title), element('p', [
+    task.list_name, plannerVisibility(task), person?.name,
+    task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short'}),
+    task.checklist.length && left + ' checklist items left',
+    next && 'Next reminder ' + plannerWhen(next.reminder.next_at),
+  ].filter(Boolean).join(' · '), 'fine'));
+  row.append(copy, actionButton('Open task', () => openPlannerTask(task.id)));
+  return row;
+}
+
+function plannerAddReminder(tasks, options) {
+  const open = tasks.filter(task => !task.legacy);
+  if (!open.length) { openPlannerTaskEditor(options); return; }
+  const {form, finish} = plannerForm('Set schedule', () => openPlannerReminder(plannerTask(task.value)));
+  const task = plannerField(form, 'Task to remind you about', 'select', open[0].id, open.map(item => [item.id, item.title]));
+  finish();
+  form.append(actionButton('Create a task instead', () => openPlannerTaskEditor(options)));
+  plannerDialog('Add reminder', form);
+}
+
+function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, contextual = false} = {}) {
+  if (!host || !plannerData || !conversation) return;
+  const selectedList = contextual ? host.dataset.list || '' : plannerList;
+  const activeView = contextual ? host.dataset.view || view : view;
+  const choices = plannerListChoices(section);
+  const menu = contextual ? choices : [...choices, ...plannerData.lists.filter(list =>
+    !choices.some(choice => choice.id === list.id))];
+  const list = menu.find(item => item.id === selectedList);
+  const tasks = allPlannerTasks().filter(task => (!section || task.section === section) &&
+    (!profile || task.profile_id === profile.id) &&
+    (!contextual || task.section === 'care' || task.conversation_id === conversation) &&
+    (!list || task.list_id === list.id || list.is_default && task.section === list.section && !task.list_id));
+  const open = tasks.filter(task => task.status === 'open');
+  const pane = element('section', '', 'task-panel planner-panel');
+  const heading = element('div', '', 'panel-heading');
+  const options = {section: list?.section || section, list: list?.id, profile};
+  const name = contextual ? (section === 'care' ? 'Care tasks and reminders' : 'Tasks and reminders') :
+    (activeView === 'tasks' ? 'Tasks' : 'Reminders');
+  heading.append(element('h2', name), actionButton(activeView === 'tasks' ? 'Add task' : 'Add reminder',
+    () => activeView === 'tasks' ? openPlannerTaskEditor(options) : plannerAddReminder(open, options), ''));
+  pane.append(heading);
+  const actions = element('div', '', 'planner-actions planner-tools');
+  if (contextual) for (const [key, label] of [['tasks', 'Tasks'], ['reminders', 'Reminders']]) {
+    const button = actionButton(label, () => {
+      host.dataset.view = key;
+      plannerWorkPanel(host, {section, profile, contextual});
+      host.querySelector('[aria-pressed="true"]').focus();
+    });
+    button.setAttribute('aria-pressed', String(key === activeView));
+    actions.append(button);
+  }
+  const filter = plannerField(actions, 'List', 'select', list?.id || '', [
+    ['', 'All lists'], ...menu.map(item => [item.id, item.name]),
+  ]);
+  filter.onchange = () => {
+    if (contextual) host.dataset.list = filter.value;
+    else plannerList = filter.value;
+    plannerWorkPanel(host, {view, section, profile, contextual});
+    host.querySelector('select').focus();
+  };
+  if (activeView === 'tasks') {
+    actions.append(actionButton('New list', () => openPlannerList(null, section, result => {
+      if (contextual) host.dataset.list = result.id;
+      else plannerList = result.id;
+      plannerWorkPanel(host, {view, section, profile, contextual});
+    })));
+    if (list) actions.append(actionButton('List reminder defaults', () => openPlannerList(list, section)));
+  }
+  if (contextual) actions.append(actionButton('Open Planner', () => {
+    plannerTab = activeView;
+    plannerList = '';
+    setView('planner', true);
+  }));
+  pane.append(actions);
+  const rows = activeView === 'tasks' ? open.map(plannerTaskRow) :
+    plannerAlerts(open).map(({task, reminder}) => plannerReminderRow(task, reminder));
+  pane.append(...(rows.length ? rows : [element('p', 'No open ' + activeView + ' for this view.', 'empty')]));
+  const closed = tasks.filter(task => task.status !== 'open');
+  if (activeView === 'tasks' && closed.length) {
+    const history = element('details');
+    history.append(element('summary', 'Completed and cancelled tasks'), ...closed.map(plannerTaskRow));
+    pane.append(history);
+  }
+  host.replaceChildren(pane);
+}
+
+function renderPlanner() {
+  if (!plannerData || !conversation || !me) return;
+  $('#planner-calendar').hidden = plannerTab !== 'calendar';
+  $('#planner-lists').hidden = plannerTab === 'calendar';
+  document.querySelectorAll('[data-planner-tab]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.plannerTab === plannerTab)));
+  const key = JSON.stringify([conversation, currentView, plannerTab, plannerList, plannerData, plannerLegacy,
+    eventBoard?.revision]);
+  if (key === plannerRenderKey) return;
+  plannerRenderKey = key;
+  if (currentView === 'planner') {
+    if (plannerTab === 'calendar') renderCalendar();
+    else plannerWorkPanel($('#planner-lists'), {view: plannerTab});
+  } else if (currentView === 'events') {
+    plannerWorkPanel($('#events-work-items'), {section: 'events', contextual: true});
+    renderPlannerPeople();
+  } else if (['meals', 'shopping', 'stock'].includes(currentView)) {
+    plannerWorkPanel($('#category-planner'), {section: currentView, contextual: true});
+  } else if (currentView === 'care' && typeof renderCarePlanner === 'function') {
+    renderCarePlanner();
+  }
+}
+
+function openPlannerEventEditor() {
+  const id = crypto.randomUUID();
+  const {form, finish} = plannerForm('Add event', feedback => plannerMutation('/api/planner/events', 'PUT', {
+    id, conversation_id: conversation, title: title.value, kind: type.value, day: day.value,
+    time: time.value || null, location: location.value, for_whom: forWhom.value,
+    private: scope.value === 'private',
+  }, feedback, () => {
+    calendarDay = day.value;
+    calendarMonth = day.value.slice(0, 7);
+    $('#planner-dialog').close();
+    renderCalendar();
+    notice('Event added.');
+  }));
+  const title = plannerField(form, 'Event name', 'text');
+  title.required = true;
+  title.maxLength = 240;
+  const type = plannerField(form, 'Type', 'select', 'family', [['family', 'Family event'], ['appointment', 'Appointment'], ['other', 'Other dated event']]);
+  const day = plannerField(form, 'Date', 'date', calendarDay || inHouseholdDay());
+  day.required = true;
+  const time = plannerField(form, 'Time · optional', 'time');
+  const forWhom = plannerField(form, 'Who it’s for · optional', 'text');
+  forWhom.maxLength = 100;
+  const location = plannerField(form, 'Location · optional', 'text');
+  location.maxLength = 240;
+  const scope = plannerField(form, 'Who can see this?', 'select', me.user_id ? 'private' : 'household',
+    me.user_id ? [['private', 'Only me'], ['household', plannerPrivateChat ? 'Chat participants' : 'Household']] : [['household', 'Household']]);
+  finish();
+  plannerDialog('Add event', form);
+}
+
+function openPlannerEvent(event) {
+  const body = element('div', '', 'planner-form-fields');
+  body.append(element('p', [
+    dateLabel(event.day, {weekday: 'long', day: 'numeric', month: 'long'}),
+    event.time?.slice(0, 5) || 'All day', plannerVisibility(event),
+  ].join(' · '), 'fine'));
+  if (event.for_whom) body.append(element('p', event.for_whom));
+  if (event.location) body.append(element('p', event.location));
+  for (const task of plannerData.tasks.filter(item => item.event_kind === 'event' && item.event_id === event.id && item.status === 'open')) {
+    body.append(actionButton('Open ' + task.title, () => openPlannerTask(task.id)));
+  }
+  body.append(actionButton('Add linked task', () => openPlannerTaskEditor({
+    section: 'events', private: event.personal, eventKind: 'event', eventId: event.id, due: event.day,
+    conversation: event.conversation_id,
+  }), ''));
+  plannerDialog(event.title, body);
+}
+
+function renderPlannerPeople() {
+  const host = $('#events-people');
+  host.replaceChildren();
+  for (const person of eventBoard?.people || []) {
+    const birthday = eventBirthdays.find(item => item.person_id === person.id);
+    const row = element('div', '', 'planner-row');
+    row.append(element('strong', person.name));
+    if (birthday) row.append(element('p', 'Birthday ' + dateLabel(birthday.occasion_date, {day: 'numeric', month: 'short'}), 'fine'));
+    if (person.ideas?.length) row.append(element('p', person.ideas.map(idea => idea.text).join(' · '), 'fine'));
+    const actions = element('div', '', 'planner-actions');
+    actions.append(actionButton('Edit birthday defaults', () => editPlannerPersonDefaults(person)),
+      actionButton('Gift ideas', () => openGiftIdeas(person.id)));
+    if (birthday) {
+      actions.append(actionButton('Birthday plan', () => focusBirthday(birthday.id, true)));
+      for (const [action, label] of [['call', 'Plan birthday message'], ['gift', 'Plan birthday gift']]) {
+        if (!person.effective.actions.includes(action)) continue;
+        const gift = action === 'gift';
+        actions.append(actionButton(label, () => {
+          const date = gift ? plannerShift(birthday.occasion_date, -person.effective.lead_days) : birthday.occasion_date;
+          openPlannerTaskEditor({
+            section: 'events', person: person.id, eventKind: 'birthday', eventId: birthday.id,
+            due: birthday.occasion_date, title: gift ? 'Buy a birthday gift for ' + person.name : 'Message ' + person.name + ' for their birthday',
+            schedule: {first_at: date + 'T' + person.reminder_time, repeat: 'once'}, scheduleLabel: 'From ' + person.name + '’s birthday defaults.',
+          });
+        }));
+      }
+    }
+    if (!birthday) actions.append(actionButton('Add birthday', () => {
+      resetBirthday();
+      openBirthdayEditor();
+      $('#birthday-form').elements.person.value = person.id;
+      $('#birthday-form').elements.person.dispatchEvent(new Event('change'));
+    }));
+    row.append(actions);
+    host.append(row);
+  }
+  if (!host.childElementCount) host.append(element('p', 'No people added yet.', 'fine'));
+}
+
+function editPlannerPersonDefaults(person) {
+  const board = eventBoard;
+  const options = person.effective;
+  const {form, finish} = plannerForm('Save defaults', async feedback => {
+    const actions = options.actions.filter(action => !['call', 'gift'].includes(action));
+    if (message.checked) actions.push('call');
+    if (gift.checked) actions.push('gift');
+    try {
+      await api('/api/events/people', {method: 'PUT', body: scopedBody({
+        revision: board.revision, defaults: board.defaults, overrides: {
+          [person.id]: {...options, actions, lead_days: Number(lead.value), budget: Number(budget.value)},
+        }, reminder_times: {[person.id]: time.value}, update_upcoming: false,
+      })});
+      $('#planner-dialog').close();
+      await refresh();
+    } catch (error) { feedback.textContent = error.message; }
+  });
+  const message = plannerField(form, 'Message on their birthday', 'checkbox', options.actions.includes('call'));
+  const gift = plannerField(form, 'Plan a birthday gift', 'checkbox', options.actions.includes('gift'));
+  const lead = plannerField(form, 'Start gift prep this many days before', 'number', options.lead_days);
+  lead.min = 0;
+  lead.max = 90;
+  lead.required = true;
+  const budget = plannerField(form, 'Usual gift budget (AUD)', 'number', options.budget);
+  budget.min = 0;
+  budget.max = 100000;
+  budget.required = true;
+  const time = plannerField(form, 'Reminder time · ' + me.timezone, 'time', person.reminder_time);
+  time.required = true;
+  finish();
+  plannerDialog(person.name + '’s birthday defaults', form);
+}
+
+function bindPlanner() {
+  $('#planner-close').onclick = () => $('#planner-dialog').close();
+  $('#planner-dialog').addEventListener('close', () => {
+    if (!$('#planner-dialog').open) plannerDialogTask = null;
+  });
+  $('#planner-add-event').onclick = openPlannerEventEditor;
+  $('#planner-bulk-gifts').onclick = () => {
+    $('#planning-settings').open = true;
+    const editor = $('#bulk-editor');
+    editor.open = true;
+    revealSection(editor, editor.querySelector('summary'));
+  };
+  $('#planner-add-person').onclick = () => {
+    const id = crypto.randomUUID();
+    const {form, finish} = plannerForm('Save person', async feedback => {
+      try {
+        await api('/api/events/people', {method: 'POST', body: scopedBody({person_id: id, name: name.value})});
+        $('#planner-dialog').close();
+        await refresh();
+      } catch (error) { feedback.textContent = error.message; }
+    });
+    const name = plannerField(form, 'Name', 'text');
+    name.required = true;
+    name.maxLength = 100;
+    finish();
+    plannerDialog('Add person', form);
+  };
+  document.querySelectorAll('[data-planner-tab]').forEach(button => {
+    button.onclick = () => {
+      plannerTab = button.dataset.plannerTab;
+      renderPlanner();
+    };
+  });
+}

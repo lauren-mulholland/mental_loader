@@ -22,6 +22,7 @@ from mental_loader.storage import (
     Delivery,
     Membership,
     Message,
+    PlannerOccurrence,
     Run,
     Task,
     now,
@@ -144,7 +145,14 @@ class HouseholdOperations:
         with self.sessions() as db:
             self.require_actor(db, tenant)
             query = (
-                select(Task, Run.input, Run.request_id, Birthday.id, AppointmentAccount.user_id)
+                select(
+                    Task,
+                    Run.input,
+                    Run.request_id,
+                    Birthday.id,
+                    AppointmentAccount.user_id,
+                    Conversation.visibility,
+                )
                 .join(Run, Run.id == Task.run_id)
                 .outerjoin(Birthday, Birthday.task_id == Task.id)
                 .join(Conversation, Task.conversation_id == Conversation.id)
@@ -154,6 +162,7 @@ class HouseholdOperations:
                 )
                 .where(
                     Task.household_id == tenant.id,
+                    ~Task.id.in_(select(PlannerOccurrence.task_id)),
                     visible_conversations(tenant.id, getattr(tenant, "user_id", None)),
                 )
                 .order_by(Task.due_at)
@@ -177,10 +186,11 @@ class HouseholdOperations:
                     "due_at": as_utc(r.due_at),
                     "status": r.status,
                     "personal": personal_user is not None,
+                    "private": visibility == "private",
                     "push_status": statuses.get(r.id, []) if r.notified_at else [],
                     "notified_at": r.notified_at,
                 }
-                for r, run_input, request_id, birthday_id, personal_user in rows
+                for r, run_input, request_id, birthday_id, personal_user, visibility in rows
             ]
 
     def remind(self, tenant: Principal, body: ReminderInput):

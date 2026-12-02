@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import Date, DateTime, create_engine, func, inspect, select, text
 
-from mental_loader.migrations import REVISIONS
+from mental_loader.migrations import REVISIONS, v013_planner
 from mental_loader.security import Vault
 from mental_loader.storage import Base, database
 
@@ -114,14 +114,20 @@ def restore_backup(settings, source, target_url, homes_output):
     payload = Vault(settings.secret_key_path).open(
         Path(source).read_text(), "mental-loader-backup:v1"
     )
-    if payload.get("version") != 1 or payload.get("revisions") != [key for key, _ in REVISIONS]:
-        raise ValueError("Restore requires the same schema revisions as the backup")
+    revisions = [key for key, _ in REVISIONS]
+    archive_revisions = payload.get("revisions")
+    before_planner = revisions[-1] == "013" and archive_revisions == revisions[:-1]
+    if payload.get("version") != 1 or (archive_revisions != revisions and not before_planner):
+        raise ValueError("Restore requires compatible schema revisions")
     homes_output = Path(homes_output)
     if homes_output.exists():
         raise ValueError("Restore homes destination must not exist")
+    tables = payload["tables"]
     expected = set(Base.metadata.tables)
-    if set(payload["tables"]) != expected:
+    added = {table.name for table in v013_planner.TABLES} if before_planner else set()
+    if set(tables) != expected - added:
         raise ValueError("Backup table manifest does not match the schema")
+    tables.update({name: [] for name in added})
     # Validate all archive paths before creating any destination or changing the DB.
     for name, files in payload["homes"].items():
         for relative in [name, *files]:

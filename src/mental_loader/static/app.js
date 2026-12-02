@@ -56,13 +56,9 @@ function signedOut() {
   assistantOpen = false;
   me = null;
   $('#new-private-chat').disabled = true;
-  reminderRequest = null;
-  $('#reminder-editor').close();
-  $('#reminder-form').reset();
-  $('#reminder-feedback').textContent = '';
-  setView('events');
+  clearPlanner();
+  setView('planner');
   $('#messages').replaceChildren();
-  $('#tasks').replaceChildren();
   $('#birthdays').replaceChildren();
   resetBirthday();
   $('#workspace').hidden = true;
@@ -93,13 +89,13 @@ async function loadConversations(preferred) {
   }
   const next = rows.some((row) => row.id === preferred) ? preferred : rows[0].id;
   if (next !== conversation) {
+    invalidatePlanner();
     clearEventState();
     resetBirthday();
     $('#birthdays').replaceChildren();
     if (conversation) drafts.set(conversation, $('#message-input').value);
     $('#message-input').value = drafts.get(next) || '';
     $('#messages').replaceChildren();
-    $('#tasks').replaceChildren();
     $('#participants-panel').open = false;
     $('#participants-panel').hidden = true;
     $('#participants-list').replaceChildren();
@@ -145,14 +141,13 @@ async function refreshOnce() {
   const results = await Promise.allSettled([
     api(`/api/conversations/${selectedConversation}/messages`), api('/api/tasks'), api('/api/birthdays'),
     api(`/api/events/${selectedConversation}`), api(`/api/events/${selectedConversation}/previews`),
-    api(`/api/events/${selectedConversation}/sync`),
+    api(`/api/events/${selectedConversation}/sync`), api('/api/planner'),
   ]);
   const failure = results.find((result) => result.status === 'rejected');
   if (failure) {
     if (conversation !== selectedConversation || $('#workspace').hidden) return;
     if (failure.reason.status === 404) {
       $('#messages').replaceChildren();
-      $('#tasks').replaceChildren();
       $('#birthdays').replaceChildren();
       resetBirthday();
       $('#participants-panel').hidden = true;
@@ -163,10 +158,12 @@ async function refreshOnce() {
     }
     throw failure.reason;
   }
-  const [data, tasks, birthdays, board, previews, sync] = results.map((result) => result.value);
+  const [data, tasks, birthdays, board, previews, sync, planner] = results.map((result) => result.value);
   if (conversation !== selectedConversation || $('#workspace').hidden) return;
   const isPrivate = data.visibility === 'private';
+  readPlanner(planner, tasks, isPrivate);
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
+  renderPlanner();
   void loadAppointments();
   $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat'} · ${me.timezone}`;
   $('#chat-heading').textContent = isPrivate ? 'Private chat' : 'Household chat';
@@ -219,6 +216,14 @@ async function enter() {
   $('#new-private-chat').disabled = !me.user_id;
   await loadConversations(new URLSearchParams(location.search).get('conversation'));
   await refresh();
+  if (plannerNotification) {
+    const notification = plannerNotification;
+    plannerNotification = null;
+    try {
+      const target = await api('/api/planner/notifications/' + encodeURIComponent(notification));
+      openPlannerTask(target.id);
+    } catch (error) { notice(error.message); }
+  }
   $('#send').disabled = false;
 }
 
@@ -588,7 +593,8 @@ $('#birthday-form').onsubmit = async (event) => {
 };
 
 const viewCopy = {
-  events: ['', 'Events', ''],
+  planner: ['', 'Planner', 'Calendar, tasks and reminders'],
+  events: ['', 'Events', 'People, occasions and calendar sources'],
   care: ['', 'Care', 'Private · Only you can see these profiles'],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
   meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
@@ -596,7 +602,8 @@ const viewCopy = {
   stock: ['Know what’s on hand', 'A little more prepared.', 'Stock and supplies are coming next.'],
   settings: ['Your household, your way', 'Make yourself at home.', 'Your account, connections and notifications.'],
 };
-let currentView = 'events';
+let currentView = 'planner';
+let plannerNotification = new URLSearchParams(location.search).get('notification');
 let assistantOpen = false;
 function openAssistant(target = $('#chat-heading')) {
   if (currentView !== 'events') setView('assistant');
@@ -604,7 +611,7 @@ function openAssistant(target = $('#chat-heading')) {
   revealSection(target);
 }
 function setView(view, focus = false) {
-  if (!viewCopy[view]) view = 'events';
+  if (!viewCopy[view]) view = 'planner';
   currentView = view;
   if (conversation) history.replaceState(null, '', `/?conversation=${encodeURIComponent(conversation)}&view=${view}`);
   const [eyebrow, title, description] = viewCopy[view];
@@ -622,19 +629,21 @@ function setView(view, focus = false) {
   $('#events-panel').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
-  $('#ai-badge').hidden = ['events', 'care'].includes(view);
+  $('#ai-badge').hidden = ['events', 'care', 'planner'].includes(view);
   $('#event-add-birthday').hidden = view !== 'events';
   syncCareAddAction();
   $('#care-panel').hidden = view !== 'care';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
-  $('#upcoming-panel').hidden = view !== 'events';
+  $('#planner-workspace').hidden = view !== 'planner';
   $('#assistant-panel').hidden = view !== 'assistant' && !(view === 'events' && assistantOpen);
   $('#notification-panel').hidden = view !== 'settings';
   $('#account-panel').hidden = view !== 'settings' || !me?.user_id;
   $('#setup-panel').hidden = view !== 'settings';
   const future = ['meals', 'shopping', 'stock'].includes(view);
   $('#future-panel').hidden = !future;
-  $('#view-grid').hidden = future || view === 'care';
+  $('#view-grid').hidden = future || view === 'care' || view === 'planner';
+  $('#category-planner').hidden = !future;
+  if (conversation) renderPlanner();
   $('#record-scope').hidden = !['events', 'assistant'].includes(view);
   if (future) {
     $('#future-heading').textContent = title;
@@ -660,36 +669,11 @@ $('#assistant-close').onclick = () => {
   setView('events');
   $('#assistant-toggle').focus();
 };
+bindPlanner();
 bindEvents();
 bindAppointments();
 bindCare();
 resetBirthday();
 $('#future-assistant').onclick = () => setView('assistant', true);
-setView(new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation') ? 'assistant' : 'events'));
-$('#reminder-timezone').textContent = `Enter time in your device timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Saved reminders display in your household timezone.`;
-
-let reminderRequest = null;
-$('#reminder-form').onsubmit = async (event) => {
-  event.preventDefault();
-  if (!conversation) return;
-  const form = event.currentTarget;
-  const button = event.submitter;
-  const body = {title: form.elements.title.value.trim(), due_at: new Date(form.elements.due_at.value).toISOString(), conversation_id: conversation};
-  const signature = JSON.stringify(body);
-  if (!reminderRequest || reminderRequest.signature !== signature) {
-    reminderRequest = {signature, body: {...body, request_id: crypto.randomUUID()}};
-  }
-  const attempt = reminderRequest;
-  button.disabled = true;
-  $('#reminder-feedback').textContent = 'Saving…';
-  try {
-    await api('/api/reminders', {method: 'POST', body: JSON.stringify(attempt.body)});
-    if (reminderRequest === attempt) { reminderRequest = null; form.reset(); }
-    $('#reminder-editor').close();
-    notice('Reminder saved.');
-    await refresh().catch(error => notice(error.message));
-  } catch (error) { $('#reminder-feedback').textContent = `${error.message} Your draft is still here.`; }
-  finally { button.disabled = false; }
-};
-
+setView(new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation') ? 'assistant' : 'planner'));
 enter().catch((error) => { signedOut(); if (!error.message.includes('sign in')) notice(error.message); });

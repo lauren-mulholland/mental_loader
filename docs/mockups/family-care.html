@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Care | Approved mockup</title>
+<title>Care | Mental Loader mockup</title>
 <style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
 <style>
   #family-care-mock {
@@ -78,12 +78,14 @@
     #family-care-mock .fields :is(input,select) { font-size: 16px; }
   }
 </style>
+<link rel="stylesheet" href="planner-shared.css">
 </head>
 <body>
 <div id="family-care-mock">
   <header class="chrome">
     <div class="brand"><span aria-hidden="true">m.</span> mental loader</div>
-    <span class="nav-item">Events</span>
+    <a class="nav-item" href="household-events.html">Events</a>
+    <a class="nav-item" href="appointment-follow-ups.html">Planner</a>
     <span class="nav-active" aria-current="page">Care</span>
     <span class="nav-item">Settings</span>
   </header>
@@ -154,8 +156,11 @@
   </template>
 </div>
 
+<script src="planner-shared.js"></script>
 <script>
 (() => {
+  const P = PlannerMock;
+  const profileId = person => ({1: 'me', 2: 'mia', 3: 'pepper'})[person.id] || 'care-' + person.id;
   const root = document.getElementById('family-care-mock');
   const get = name => root.querySelector('[data-' + name + ']');
   const make = (tag, text, className) => {
@@ -248,8 +253,11 @@
     }
     if (items.length) tracking.append(records);
     else tracking.append(make('p', person.medicationStatus || 'Add these details in Edit profile.', 'context'));
-    plan.append(follow, tracking);
+    const work = make('div');
+    plan.append(follow, work, tracking);
     get('content').replaceChildren(head, plan);
+    P.workPanel(work, {section: 'Care', profile: profileId(person), profileLabel: person.name,
+      title: 'Care tasks and reminders'});
   }
   function reviewSuggestion(suggestion) {
     const content = get('review');
@@ -262,17 +270,11 @@
       get('content').querySelector('button').focus();
     };
     const actions = make('div', '', 'actions');
-    actions.append(button('Set reminder', () => {
-      const when = make('input');
-      when.type = 'date';
-      when.setAttribute('aria-label', 'Reminder date');
-      const save = button('Save reminder', () => {
-        if (!when.reportValidity()) return;
-        done('Reminder saved for ' + formatDate(when.value) + '.');
-      }, 'primary');
-      when.required = true;
-      actions.replaceChildren(when, save);
-      when.focus();
+    actions.append(button('Add private task', () => {
+      const person = people.find(item => item.id === selected);
+      get('dialog').close();
+      P.editTask({title: suggestion.title, list: 'care', section: 'Care', profile: profileId(person),
+        profileLabel: person.name, onSave: () => done('Private task added to Care and Planner.')});
     }, 'primary'));
     actions.append(button('Already handled', () => done('Marked as handled.'), 'quiet'),
       button('Dismiss', () => done('Suggestion dismissed.'), 'quiet'));

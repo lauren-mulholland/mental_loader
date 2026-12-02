@@ -16,6 +16,7 @@ from test_feasibility import submit
 from mental_loader.backups import create_backup, restore_backup
 from mental_loader.care_mcp_access import issue_token
 from mental_loader.integrations import save_connection, scope
+from mental_loader.migrations import v013_planner
 from mental_loader.security import Vault
 from mental_loader.storage import (
     Birthday,
@@ -131,5 +132,32 @@ def test_encrypted_backup_restores_data_and_native_state_to_fresh_destination(
         tampered.write_text(("A" if text[0] != "A" else "B") + text[1:])
         with pytest.raises(InvalidTag):
             restore_backup(settings, tampered, target, tmp_path / "tampered-homes")
+    finally:
+        engine.dispose()
+
+
+def test_pre_planner_backup_restores_with_empty_planner_tables(
+    context, tmp_path, restore_database_url
+):
+    app, _, _, settings = context
+    key = tmp_path / "key"
+    key.write_bytes(base64.urlsafe_b64encode(os.urandom(32)))
+    key.chmod(0o600)
+    settings.secret_key_path = key
+    archive = tmp_path / "backup.enc"
+    create_backup(app.state.sessions, settings, archive)
+    vault = Vault(key)
+    scope_name = "mental-loader-backup:v1"
+    payload = vault.open(archive.read_text(), scope_name)
+    payload["revisions"].remove("013")
+    for table in v013_planner.TABLES:
+        del payload["tables"][table.name]
+    archive.write_text(vault.seal(payload, scope_name))
+    restore_backup(settings, archive, restore_database_url, tmp_path / "homes")
+    engine, sessions = database(restore_database_url)
+    try:
+        with sessions() as db:
+            for table in v013_planner.TABLES:
+                assert list(db.execute(select(table))) == []
     finally:
         engine.dispose()

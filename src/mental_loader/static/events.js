@@ -3,7 +3,7 @@ const eventActions = {
   gift: 'Gift', call: 'Call or message', card: 'Birthday card', meal: 'Plan a meal',
   flowers: 'Flowers', experience: 'An experience', delivery: 'Post or deliver', cake: 'Cake or treats',
 };
-const calendarMarkers = {appointment: '+', holiday: '◆', birthday: '●', reminder: '▪'};
+const calendarMarkers = {event: '●', task: '◇'};
 let eventBoard = null;
 let eventTasks = [];
 let eventBirthdays = [];
@@ -11,8 +11,6 @@ let calendarMonth = null;
 let calendarDay = null;
 let focusedBirthday = null;
 let calendarSignature = '';
-let reminderSignature = '';
-let showAllReminders = false;
 let agenda = false;
 let peopleDraft = null;
 const previewRequests = new Map();
@@ -47,32 +45,35 @@ function dateLabel(day, options) {
 
 function calendarEntries() {
   const birthdays = eventBirthdays.filter(row =>
-    row.conversation_id === conversation && row.gift_status !== 'cancelled'
+    row.gift_status !== 'cancelled'
   ).map(row => ({
     day: row.occasion_date,
     title: /\bbirthday$/i.test(row.recipient) ? row.recipient : row.recipient + '’s birthday',
     birthday: row.id,
+    scope: row.conversation_id,
     source: row.calendar_id ? 'Google Calendar' : 'Added manually',
   }));
-  const holidays = holidayEntries();
+  const holidays = plannerCalendarHolidays().map(row => ({
+    day: row.date, title: row.title, holiday: row.id, scope: row.conversation_id,
+    source: 'Australian observance',
+  }));
   const appointments = upcomingAppointments().map(appointment => ({
     day: appointment.day,
     title: appointment.title,
     appointment,
     source: appointmentTime(appointment) + ' · Google Calendar · Only me',
   }));
-  const tasks = eventTasks.filter(task =>
-    task.status === 'open' && task.conversation_id === conversation
-  ).map(task => ({
-    day: inHouseholdDay(task.due_at),
-    title: task.title,
-    task: task.id,
-    birthday: task.birthday_id,
-    holiday: task.holiday_occurrence,
-    source: task.holiday_occurrence ? 'From your holiday plan' :
-      task.birthday_id ? 'From your birthday plan' : 'Reminder',
+  const tasks = plannerCalendarTasks().map(task => ({
+    day: task.due_on, title: task.title, plannerTask: task,
+    birthday: task.event_kind === 'birthday' ? task.event_id : null,
+    holiday: task.event_kind === 'holiday' ? task.event_id : null,
+    source: 'Task due',
   }));
-  return [...birthdays, ...holidays, ...appointments, ...tasks]
+  const manual = plannerCalendarEvents().map(event => ({
+    day: event.day, title: event.title, manualEvent: event,
+    source: [event.time?.slice(0, 5) || 'All day', plannerVisibility(event)].join(' · '),
+  }));
+  return [...birthdays, ...holidays, ...appointments, ...manual, ...tasks]
     .sort((a, b) => a.day.localeCompare(b.day));
 }
 
@@ -82,59 +83,6 @@ function completeEventTask(button, taskId) {
     .then(refresh)
     .catch(error => notice(error.message))
     .finally(() => { button.disabled = false; });
-}
-
-function renderUpcomingReminders() {
-  const open = eventTasks.filter(task => task.status === 'open');
-  const rechecks = appointmentState?.reminder_details || {};
-  const today = inHouseholdDay();
-  const signature = JSON.stringify([showAllReminders, conversation, today, me.timezone, open, rechecks]);
-  if (signature === reminderSignature) return;
-  reminderSignature = signature;
-  const expand = $('#show-all-reminders');
-  expand.hidden = open.length <= 2;
-  expand.classList.toggle('extra-reminder', open.length === 3);
-  expand.textContent = showAllReminders ? 'Show fewer reminders' : 'Show all reminders';
-  expand.setAttribute('aria-expanded', String(showAllReminders));
-  const list = $('#tasks');
-  list.classList.toggle('expanded', showAllReminders);
-  list.replaceChildren();
-  if (!open.length) list.append(element('p', 'No upcoming reminders.', 'empty'));
-  for (const task of showAllReminders ? open : open.slice(0, 3)) {
-    const item = element('div', '', 'task');
-    const complete = actionButton('', () => completeEventTask(complete, task.id), 'reminder-check');
-    complete.setAttribute('aria-label', 'Complete ' + task.title);
-    const description = element('div', '');
-    const date = new Date(task.due_at);
-    const taskDay = inHouseholdDay(date);
-    const when = date.toLocaleTimeString([], {
-      timeZone: me.timezone, hour: 'numeric', minute: '2-digit',
-    });
-    const due = (taskDay === today ? 'Today' : dateLabel(taskDay, {
-      weekday: 'short', day: 'numeric', month: 'short',
-    })) + ' · ' + when;
-    description.append(element('small', due, 'reminder-due'), element('strong', task.title));
-    if (task.personal) {
-      if (task.title === 'Check your private care plan') {
-        description.append(actionButton('Open Care', () => setView('care', true), 'reminder-plan-link'));
-      }
-      const recheck = rechecks[task.id];
-      const details = recheck ? 'Recheck in ' + dateLabel(recheck + '-01', {
-        month: 'long', year: 'numeric',
-      }) + ' · Only me' : 'Only me';
-      description.append(element('small', details));
-    } else if (task.conversation_id !== conversation) {
-      description.append(element('small', 'From another chat'));
-    } else if (task.birthday_id || task.holiday_occurrence) {
-      const link = task.birthday_id
-        ? actionButton('Birthday plan', () => focusBirthday(task.birthday_id, true))
-        : actionButton('Holiday plan', () => focusHoliday(task.holiday_occurrence, true));
-      link.classList.add('reminder-plan-link');
-      description.append(link);
-    }
-    item.append(complete, description);
-    list.append(item);
-  }
 }
 
 function focusBirthday(id, reveal = false) {
@@ -149,13 +97,28 @@ function focusBirthday(id, reveal = false) {
     item.hidden = item !== card;
   }
   renderOccasionSteps();
-  if (reveal) revealSection($('#occasion-heading'));
+  if (reveal) {
+    if (currentView !== 'events') setView('events');
+    revealSection($('#occasion-heading'));
+  }
+}
+
+async function openCalendarOccasion(item) {
+  try {
+    if (item.scope && item.scope !== conversation) {
+      await loadConversations(item.scope);
+      await refresh();
+      if (conversation !== item.scope) { notice('This occasion is no longer available.'); return; }
+    }
+    if (item.holiday) focusHoliday(item.holiday, true);
+    else focusBirthday(item.birthday, true);
+  } catch (error) { notice(error.message); }
 }
 
 function showCalendarEntries(list, entries, showSource = true) {
   list.replaceChildren();
   if (!entries.length) {
-    list.append(element('p', showSource ? 'No events on this date.' : 'No open steps.', 'fine'));
+    list.append(element('p', showSource ? 'Nothing scheduled on this date.' : 'No open steps.', 'fine'));
   }
   for (const item of entries) {
     const row = element('div', '', 'calendar-entry');
@@ -164,16 +127,19 @@ function showCalendarEntries(list, entries, showSource = true) {
       done.setAttribute('aria-label', 'Complete ' + item.title);
       row.append(done);
     }
+    if (showSource) row.append(calendarSymbol(item.plannerTask ? 'task' : 'event'));
     const text = element('div', '', 'calendar-entry-copy');
-    if (item.appointment) {
+    if (item.plannerTask) {
+      text.append(actionButton(item.title, () => openPlannerTask(item.plannerTask.id), 'calendar-entry-link'));
+    } else if (item.manualEvent) {
+      text.append(actionButton(item.title, () => openPlannerEvent(item.manualEvent), 'calendar-entry-link'));
+    } else if (item.appointment) {
       text.append(actionButton(item.title, () => openAppointment(item.appointment), 'calendar-entry-link'));
-    } else if (item.holiday && showSource) {
-      text.append(actionButton(item.title, () => focusHoliday(item.holiday, true), 'calendar-entry-link'));
-    } else if (item.birthday && showSource) {
-      text.append(actionButton(item.title, () => focusBirthday(item.birthday, true), 'calendar-entry-link'));
+    } else if (showSource && (item.holiday || item.birthday)) {
+      text.append(actionButton(item.title, () => openCalendarOccasion(item), 'calendar-entry-link'));
     } else text.append(element('span', item.title));
     if (showSource) text.append(element('small', item.source, 'fine'));
-    else text.append(element('small', dateLabel(item.day, {day: 'numeric', month: 'short'}), 'fine'));
+    else if (item.day) text.append(element('small', dateLabel(item.day, {day: 'numeric', month: 'short'}), 'fine'));
     row.append(text);
     list.append(row);
   }
@@ -181,8 +147,18 @@ function showCalendarEntries(list, entries, showSource = true) {
 
 function renderOccasionSteps() {
   const host = $('#occasion-steps');
-  const items = calendarEntries().filter(item => item.task && (focusedHoliday ?
-    item.holiday === focusedHoliday : focusedBirthday && item.birthday === focusedBirthday));
+  const legacy = eventTasks.filter(task => task.status === 'open' && task.conversation_id === conversation).map(task => ({
+    task: task.id, title: task.title, day: inHouseholdDay(task.due_at),
+    birthday: task.birthday_id, holiday: task.holiday_occurrence,
+  }));
+  const tasks = allPlannerTasks().filter(task => !task.legacy && task.status === 'open' &&
+    task.conversation_id === conversation).map(task => ({
+    plannerTask: task, title: task.title, day: task.due_on,
+    birthday: task.event_kind === 'birthday' ? task.event_id : null,
+    holiday: task.event_kind === 'holiday' ? task.event_id : null,
+  }));
+  const items = [...tasks, ...legacy]
+    .filter(item => focusedHoliday ? item.holiday === focusedHoliday : focusedBirthday && item.birthday === focusedBirthday);
   const signature = JSON.stringify([focusedBirthday, focusedHoliday, items]);
   if (host.dataset.signature === signature) return;
   host.dataset.signature = signature;
@@ -192,6 +168,19 @@ function renderOccasionSteps() {
   const steps = element('div', '');
   showCalendarEntries(steps, items, false);
   host.append(steps);
+  const holiday = eventBoard?.holidays?.occurrences.find(item => item.id === focusedHoliday);
+  const birthday = eventBirthdays.find(item => item.id === focusedBirthday);
+  if (holiday || birthday) host.append(actionButton('Add linked task', () => openPlannerTaskEditor({
+    section: 'events', eventKind: holiday ? 'holiday' : 'birthday',
+    eventId: holiday?.id || birthday.id, person: holiday ? null : birthday.person_id,
+    eventDay: holiday?.date || birthday.occasion_date,
+  })));
+}
+
+function calendarSymbol(type) {
+  const marker = element('span', calendarMarkers[type], 'planner-symbol');
+  marker.setAttribute('aria-hidden', 'true');
+  return marker;
 }
 
 function renderCalendar() {
@@ -245,23 +234,19 @@ function renderCalendar() {
     if (day === today) button.setAttribute('aria-current', 'date');
     button.setAttribute('aria-pressed', String(day === activeDay));
     button.setAttribute('aria-label', dateLabel(day, {month: 'long', day: 'numeric'}) +
-      (dayEvents.length ? ', ' + dayEvents.map(item => item.title).join(', ') : ''));
+      (dayEvents.length ? ', ' + dayEvents.map(item => (item.plannerTask ? 'Task due: ' : 'Event: ') + item.title).join(', ') : ''));
     if (dayEvents.length) {
-      const kind = dayEvents.some(item => item.appointment) ? 'appointment' :
-        dayEvents.some(item => item.holiday && !item.task) ? 'holiday' :
-        dayEvents.some(item => !item.task) ? 'birthday' : 'reminder';
-      const marker = element('span', calendarMarkers[kind], 'calendar-mark');
-      marker.dataset.kind = kind;
-      marker.setAttribute('aria-hidden', 'true');
-      button.append(marker);
-      for (const item of dayEvents.slice(0, 2)) {
-        const line = element('span', item.title, 'calendar-cell-title');
-        line.classList.toggle('calendar-occasion', !item.task);
-        line.classList.toggle('calendar-holiday', Boolean(item.holiday) && !item.task);
-        line.classList.toggle('calendar-appointment', Boolean(item.appointment));
-        button.append(line);
+      const markers = element('span', '', 'planner-day-markers');
+      markers.setAttribute('aria-hidden', 'true');
+      for (const type of ['event', 'task']) {
+        const group = dayEvents.filter(item => (item.plannerTask ? 'task' : 'event') === type);
+        if (!group.length) continue;
+        const label = group[0].title + (group.length > 1 ? ' +' + (group.length - 1) : '');
+        const line = element('span', '', 'planner-day-item');
+        line.append(calendarSymbol(type), element('span', label, 'planner-day-label'));
+        markers.append(line);
       }
-      if (dayEvents.length > 2) button.append(element('small', '+' + (dayEvents.length - 2), 'calendar-more'));
+      button.append(markers);
     }
     grid.append(button);
   }
@@ -573,17 +558,16 @@ function renderAssistantPreviews(previews) {
 function clearEventState() {
   $('#bulk-editor').open = false;
   $('#bulk-form').reset();
+  $('#bulk-people').querySelectorAll('label').forEach(label => label.remove());
+  delete $('#bulk-people').dataset.people;
   eventBoard = null;
+  $('#events-people').replaceChildren();
   eventBirthdays = [];
   eventTasks = [];
   peopleDraft = null;
   calendarMonth = calendarDay = focusedBirthday = null;
   clearHolidayState();
   calendarSignature = '';
-  reminderSignature = '';
-  showAllReminders = false;
-  $('#tasks').replaceChildren();
-  $('#show-all-reminders').hidden = true;
   $('#occasion-panel').hidden = true;
   $('#calendar-sources').open = $('#planning-settings').open = false;
   $('#calendar-sources-summary').textContent = 'Manage calendar sources';
@@ -641,20 +625,33 @@ function renderEventData(board, tasks, birthdays, previews, sync, privateChat) {
   populatePeopleSelect($('#gift-idea-form').elements.person, 'New person', board?.people);
   populatePeopleSelect($('#birthday-form').elements.person, 'New person', board?.people);
   renderSavedIdeas();
+  renderBulkPeople(board?.people || []);
   renderCalendar();
-  renderUpcomingReminders();
   renderAssistantPreviews(previews);
   renderSync(sync, privateChat);
 }
 
+function renderBulkPeople(people) {
+  const host = $('#bulk-people');
+  const signature = JSON.stringify(people.map(person => [person.id, person.name]));
+  if (host.dataset.people === signature) return;
+  host.dataset.people = signature;
+  const selected = new Set([...host.querySelectorAll('input:checked')].map(input => input.value));
+  host.querySelectorAll('label').forEach(label => label.remove());
+  for (const person of people) {
+    const label = element('label', '', 'planner-check');
+    const input = element('input');
+    input.type = 'checkbox';
+    input.name = 'person_id';
+    input.value = person.id;
+    input.checked = selected.has(person.id);
+    label.append(input, document.createTextNode(person.name));
+    host.append(label);
+  }
+}
+
 function bindEvents() {
   bindHolidays();
-  $('#add-event-reminder').onclick = () => {
-    $('#reminder-feedback').textContent = '';
-    $('#reminder-editor').showModal();
-    $('#reminder-form').elements.title.focus();
-  };
-  $('#close-event-reminder').onclick = () => $('#reminder-editor').close();
   $('#birthday-editor').ontoggle = event => {
     const editor = event.currentTarget;
     editor.hidden = !editor.open;
@@ -662,10 +659,6 @@ function bindEvents() {
   $('#event-add-birthday').onclick = () => {
     if (birthdayDraft && !birthdayDraft.newRecord) resetBirthday();
     openBirthdayEditor();
-  };
-  $('#show-all-reminders').onclick = () => {
-    showAllReminders = !showAllReminders;
-    renderUpcomingReminders();
   };
   $('#browse-birthday-plans').onclick = () => {
     if (focusedBirthday) focusBirthday(focusedBirthday, true);
@@ -747,11 +740,13 @@ function bindEvents() {
     const button = event.submitter;
     const budget = form.elements.budget.value;
     const cards = form.elements.cards.value;
+    const people = new FormData(form).getAll('person_id');
     if (!budget && !cards) { notice('Choose a budget or card change.'); return; }
     button.disabled = true;
     try {
       await api('/api/events/preview', {method: 'POST', body: scopedBody({
         scope: form.elements.scope.value,
+        ...(people.length ? {person_ids: people} : {}),
         ...(budget ? {budget: Number(budget)} : {}),
         ...(cards ? {cards: cards === 'yes'} : {}),
       })});

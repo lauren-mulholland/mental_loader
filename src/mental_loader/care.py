@@ -364,6 +364,8 @@ def tracked(profile):
 
 
 class Care:
+    planner = None
+
     def __init__(self, sessions, settings):
         self.sessions = sessions
         self.settings = settings
@@ -636,6 +638,8 @@ class Care:
             row, data, vault, scope = self.load(db, tenant)
             if not data["profiles"].pop(profile_id, None):
                 raise ApplicationError(404, "Profile not found.")
+            if self.planner:
+                self.planner.cancel_profile(db, tenant, profile_id)
             task_ids = [
                 value["task_id"]
                 for value in data["decisions"].values()

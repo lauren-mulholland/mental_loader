@@ -15,6 +15,7 @@ from mental_loader.migrations import (
     v010_appointments,
     v011_care,
     v012_care_mcp,
+    v013_planner,
 )
 
 REVISIONS = (
@@ -30,6 +31,7 @@ REVISIONS = (
     ("010", v010_appointments.upgrade),
     ("011", v011_care.upgrade),
     ("012", v012_care_mcp.upgrade),
+    ("013", v013_planner.upgrade),
 )
 
 

@@ -94,8 +94,6 @@ def occurrences(plans, today):
     end = today + timedelta(days=380)
     result = []
     for key, actions in plans.items():
-        if not actions:
-            continue
         holiday = Holiday(key)
         for year in range(today.year - 1, end.year + 1):
             day = holiday_date(holiday, year)

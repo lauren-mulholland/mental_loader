@@ -3,11 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Add a Care profile | Approved mockup</title>
+<title>Add a Care profile | Mental Loader mockup</title>
 <style>body { max-width: 1024px; margin: 16px auto; padding: 0 8px; }</style>
+<link rel="stylesheet" href="planner-shared.css">
 </head>
 <body>
 <div id="care-add-profile-preview">
+  <nav class="plan-ui plan-actions plan-breadcrumb" aria-label="Preview navigation">
+    <a class="plan-button" href="appointment-follow-ups.html">Planner</a>
+    <a class="plan-button" href="family-care.html">Care overview</a>
+  </nav>
   <header class="care-top">
     <div>
       <h1>Care</h1>
@@ -56,6 +61,7 @@
     <section class="care-panel" data-saved hidden>
       <h2 data-name></h2>
       <p data-kind></p>
+      <div data-profile-work></div>
     </section>
   </div>
 </div>
@@ -118,6 +124,7 @@
     #care-add-profile-preview .care-fields { grid-template-columns: 1fr; }
   }
 </style>
+<script src="planner-shared.js"></script>
 <script>
 (() => {
   const root = document.getElementById('care-add-profile-preview');
@@ -141,6 +148,10 @@
     if (profile) {
       get('[data-name]').textContent = profile.name;
       get('[data-kind]').textContent = profile.kind;
+      const work = document.createElement('div');
+      get('[data-profile-work]').replaceChildren(work);
+      PlannerMock.workPanel(work, {section: 'Care', profile: profile.id, profileLabel: profile.name,
+        title: 'Care tasks and reminders'});
     }
   };
   const syncSpecies = () => {
@@ -167,7 +178,8 @@
     const displayName = name.value.trim();
     if (!displayName) return;
     const profile = {
-      name: displayName, kind: kind.selectedOptions[0].textContent, isMe: kind.value === 'self'
+      name: displayName, kind: kind.selectedOptions[0].textContent, isMe: kind.value === 'self',
+      id: 'new-care-profile-' + Date.now()
     };
     profiles.push(profile);
     const item = document.createElement('li');

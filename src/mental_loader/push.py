@@ -24,7 +24,9 @@ def validate_endpoint(endpoint: str) -> str:
 
 def send_push(subscription: dict, task_id: str, conversation_id: str | None, settings):
     validate_endpoint(subscription["endpoint"])
-    url = f"/?conversation={conversation_id}" if conversation_id else "/?view=events"
+    url = f"/?view=planner&notification={task_id}"
+    if conversation_id:
+        url += f"&conversation={conversation_id}"
     try:
         webpush(
             subscription_info=subscription,

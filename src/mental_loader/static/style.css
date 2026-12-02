@@ -149,7 +149,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(196px, .46fr);
   grid-template-rows: auto 1fr;
-  grid-template-areas: "controls reminders" "calendar reminders";
+  grid-template-areas: "controls follow-ups" "calendar follow-ups";
   column-gap: 15px;
   align-items: start;
 }
@@ -193,28 +193,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .events-calendar :is(.calendar-cell-title, .calendar-more) { grid-column: 1 / -1; max-width: 100%; }
 .events-calendar .calendar-cell-title { border-radius: 4px; padding: 2px 3px; font-size: 11px; font-weight: 600; }
 .calendar-cell-title.calendar-occasion:not(.calendar-holiday, .calendar-appointment) { background: var(--lilac); color: var(--plum); }
-.event-side { grid-area: reminders; display: grid; min-width: 0; gap: 12px; }
-#upcoming-panel, #appointment-follow-ups { padding: 14px; min-width: 0; border-radius: 13px; }
-#upcoming-heading { font-size: 15px; }
-#add-event-reminder, #show-all-reminders { padding: 5px 2px; color: var(--green); font-size: 12px; }
-#upcoming-panel .task { padding: 11px 0; }
-#tasks > .task:first-child { border-top: 0; }
-#upcoming-panel .task strong { font-size: 13px; font-weight: 650; }
-#upcoming-panel .reminder-check:is(:hover, :focus-visible)::before { content: '✓'; }
-#upcoming-panel .reminder-due { margin: 0; color: var(--green); }
-#upcoming-panel .reminder-plan-link {
-  width: auto;
-  height: auto;
-  border: 0;
-  padding: 2px 0;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 500;
-}
-#upcoming-panel .reminder-plan-link:hover { text-decoration: underline; }
-#reminder-editor { width: min(410px, calc(100% - 26px)); padding: 18px; border: 1px solid var(--line); border-radius: 14px; color: inherit; }
-#reminder-editor::backdrop { background: var(--backdrop); }
-#reminder-editor-title { font: 25px/1.15 Georgia, serif; }
+#appointment-follow-ups { padding: 14px; min-width: 0; border-radius: 13px; }
 #occasion-panel { margin-top: 14px; }
 .events-management {
   display: grid;
@@ -267,14 +246,11 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   font-size: 13px;
 }
 .follow-up-link:hover { text-decoration: underline; }
-@container (min-width: 621px) {
-  #show-all-reminders.extra-reminder { display: none; }
-}
 @container (max-width: 620px) {
   .events-overview {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "controls" "reminders" "calendar" "follow-ups";
+    grid-template-areas: "controls" "calendar" "follow-ups";
     row-gap: 9px;
   }
   .events-calendar-controls, .events-calendar {
@@ -290,11 +266,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   .calendar-mark[data-kind=holiday] { color: var(--ochre); }
   .calendar-mark[data-kind=birthday] { color: var(--plum); }
   .events-calendar .calendar-cell-title { display: none; }
-  .event-side { display: contents; }
-  #upcoming-panel { grid-area: reminders; padding: 7px 9px; }
-  #upcoming-panel .task { padding: 5px 0; }
   #appointment-follow-ups { grid-area: follow-ups; }
-  #tasks:not(.expanded) .task:nth-child(n+3) { display: none; }
   .events-management { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
@@ -351,4 +323,73 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 }
 @media (max-width: 420px) {
   .care-pair { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Planner */
+#planner-workspace { container-type: inline-size; min-width: 0; }
+.planner-tabs, .planner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.planner-tabs { margin-bottom: 14px; }
+.planner-tabs button, .planner-actions button.quiet, .planner-row button.quiet {
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px;
+  background: var(--paper); color: var(--green);
+}
+.planner-tabs button[aria-pressed=true], .planner-actions button[aria-pressed=true] {
+  background: var(--green); color: var(--on-green); border-color: var(--green);
+}
+#planner-calendar #appointment-follow-ups { grid-area: follow-ups; }
+#planner-calendar:has(#appointment-follow-ups[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "controls" "calendar";
+  max-width: 950px;
+}
+.planner-calendar-heading {
+  flex-basis: 100%; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 4px;
+}
+.planner-calendar-heading h2, .planner-panel .panel-heading h2, #planner-dialog h2 {
+  font: 24px Georgia, serif;
+}
+.planner-calendar-heading button, .planner-panel .panel-heading button { padding: 8px 12px; font-size: 13px; }
+.calendar-key { padding: 0; list-style: none; flex-wrap: wrap; }
+.calendar-key span, .planner-symbol { color: var(--green); font-size: 14px; line-height: 1; }
+.planner-day-markers { display: grid; gap: 2px; min-width: 0; grid-column: 1 / -1; }
+.planner-day-item {
+  display: flex; gap: 4px; align-items: center; min-width: 0;
+  border-radius: 4px; padding: 2px 4px; background: var(--sage);
+}
+.planner-day-label { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#planner-dialog {
+  width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  border: 1px solid var(--line); border-radius: 16px; padding: clamp(12px, 4vw, 22px);
+}
+#planner-dialog::backdrop { background: var(--backdrop); }
+#planner-dialog-body { margin-top: 12px; overflow-wrap: anywhere; }
+.planner-panel { padding: clamp(13px, 3vw, 23px); overflow-wrap: anywhere; }
+.planner-panel .panel-heading { flex-wrap: wrap; }
+.planner-tools { padding: 12px 0; align-items: end; }
+.planner-tools label { display: grid; gap: 4px; font-size: 12px; min-width: 0; }
+.planner-tools select {
+  max-width: 100%; padding: 7px; border: 1px solid var(--line);
+  color: var(--ink); background: var(--canvas); border-radius: 7px;
+}
+.planner-row { border-top: 1px solid var(--line); padding: 12px 0; }
+.planner-row p { margin: 4px 0; }
+.planner-row h3 { margin: 0 0 8px; font-size: 15px; }
+.planner-task-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.planner-form-fields { display: grid; gap: 8px; min-width: 0; }
+.planner-form .planner-check, .planner-check { display: flex; align-items: center; gap: 8px; }
+.planner-form .planner-check input, .planner-check input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--green); }
+.planner-form { padding-top: 0; }
+.planner-panel .empty { margin-bottom: 0; }
+#events-panel { display: grid; gap: 14px; }
+#category-planner { margin-top: 16px; }
+@container (max-width: 620px) {
+  #planner-calendar, #planner-calendar:has(#appointment-follow-ups[hidden]) {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "controls" "calendar" "follow-ups";
+  }
+  .planner-day-markers { display: flex; gap: 3px; }
+  .planner-day-item { padding: 0; background: transparent; }
+  .planner-day-label { display: none; }
+}
+@media (pointer: coarse) {
+  .planner-tabs button, .planner-actions button, .planner-row button, #planner-add-event { min-height: 44px; }
 }

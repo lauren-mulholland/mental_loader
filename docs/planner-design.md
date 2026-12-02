@@ -1,0 +1,81 @@
+# Planner, tasks and reminders
+
+The product direction agreed on 3 December 2026 gives every list its own
+reminder defaults and brings work from across the app into **Planner**. The
+approved mockups below are the reference for the implementation and review.
+
+| Mockup | What to try |
+| --- | --- |
+| [Planner and appointment follow-ups](mockups/appointment-follow-ups.html) | Choose Calendar, Tasks or Reminders. Calendar shows events and task deadlines with a symbol for each. Open the Christmas gift checklist, set a list default, snooze a reminder, or review an appointment suggestion. |
+| [Events setup](mockups/household-events.html) | Edit Karen’s birthday rules, start a birthday task, change which holidays appear, and manage calendar sources. |
+| [Family Care](mockups/family-care.html) | Open the private skin-check task or turn a suggestion into a task with a reminder. |
+| [Add Care profile](mockups/care-add-profile.html) | Add a profile and create a task using the Health list’s reminder defaults. |
+| [Care profile details](mockups/care-profile-details.html) | Start a private refill task with the estimated supply end date as its draft deadline. |
+| [Medication repeats](mockups/care-medication-repeats.html) | Compare a refill task with a prescription-renewal task when the repeat count reaches zero. |
+
+The previews share sample records in browser storage when served from the
+same local origin. From the project directory, run
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/mockups` and open
+`http://127.0.0.1:8000/appointment-follow-ups.html`. The sample calendar starts
+on 8 December 2026. Use a fresh browser profile for a fresh set of sample data.
+
+## Records and actions
+
+| Record | How it behaves |
+| --- | --- |
+| Event | A dated occurrence such as a birthday, holiday or appointment. Tasks may link to an event and have their own earlier deadlines. |
+| Task | An outcome in a list with an optional due date, person and checklist. A checklist item can become a linked task when it needs its own deadline or reminders. |
+| Reminder | A schedule attached to a task. Set a first date and time, then choose once, daily, weekly or monthly. A task can have multiple reminders. Marking a task done or cancelling it stops its reminders. Stopping one reminder leaves the task and its other reminders open. |
+| List defaults | New tasks start with the list's configured schedule. A first reminder can be relative to the due date or the date the task is added. A due-date rule prompts for a first date when the deadline is blank. Each task can replace or skip the inherited schedule. |
+| Person | Events → People owns birthday details, gift notes and occasion defaults. Selecting a person on an ordinary task uses the list default. Starting a birthday task from a person uses their occasion timing. Care records have private profile links. |
+
+Snooze offers one hour, the next day, or a specific date and time. A snooze
+covers intervening alerts from its schedule. The schedule resumes at its next
+regular occurrence after the snoozed alert. Task deadlines stay independent.
+
+The Christmas example uses 25 December for the event, 21 December for the
+task deadline, and a first reminder on 1 December. The preview illustrates
+weekly nudges through the deadline and a final check on the due date. The gift
+checklist tracks progress by recipient. Ordinary tasks can use the same pattern
+in any list.
+
+## Where actions move
+
+| Existing action | Proposed location |
+| --- | --- |
+| Month, Agenda and event details | **Planner → Calendar** shows events (●) and open task deadlines (◇) in Month and Agenda. |
+| Add an event | **Planner → Calendar → Add event**. |
+| Upcoming reminders | **Planner → Reminders**, with each task’s next reminder also available under **Tasks**. |
+| Add reminder | **Planner → Reminders → Add reminder** attaches a schedule to a task. **Add task** in any list can save the task and its initial reminder together. |
+| Tick off a reminder | **Open task → Mark done** completes the work. **Dismiss alert**, **Snooze**, and **Stop reminder** act on the alert or schedule. |
+| Add an occasion-related reminder | **Planner → Calendar → Open event → Add linked task**. A person’s saved birthday defaults are available under **Events → People**. |
+| Add a birthday, configure holidays, edit people, save gift ideas or manage calendar sync | **Events → People**, **Holidays**, and **Calendar sources**. Bulk gift budgets live in **People**. |
+| Review appointment follow-ups or confirm a booking match | **Planner → Calendar → Suggested follow-ups**. Accepting creates a private task. Confirming a match completes the existing booking task. |
+| Set a reminder from a Care suggestion or medication estimate | **Care → Add private task**, with the task and reminder also available to the owner in **Planner**. The estimate supplies a draft due date. |
+
+## Implementation and product review
+
+| Flow | Review result |
+| --- | --- |
+| Calendar | **Add event** sits next to the Calendar heading. In Month and Agenda, an event uses ● and an open task deadline uses ◇. A day with both shows both marks at narrow widths. Scheduled reminders are available under **Reminders**. |
+| Tasks and lists | Tasks created in Events, Care, and category lists appear in Planner. The editor previews the list default, with options to use a custom schedule or skip the reminder. Task detail supports checklist items and the approved **Give its own deadline** action. Completing the linked task ticks off its parent item. |
+| Reminders | A task can have multiple schedules. Snooze offers one hour, the next day, or a date and time. Stopping a schedule leaves the task open. Completing or cancelling a task stops its schedules and cancels pending deliveries. |
+| Events and People | Birthday details, individual gift and message defaults, holiday preferences, and calendar sources are in Events. Birthday tasks inherit the person’s occasion timing. Ordinary tasks keep their list schedule when a person is selected. |
+| Care and appointments | Care profiles show private tasks and reminders. Medication tasks can start with the estimated supply end date. Accepting a recheck creates a private task, and confirming an appointment match completes its booking task. |
+
+The review used temporary households in Chrome at 1240, 390, and 320 pixels.
+It covered event entry, mixed symbols, list defaults, one-time and repeated
+schedules, custom snooze, checklist promotion, individual birthday timing,
+and private Care tasks. Backend regression checks run the scheduler without
+live push or Google credentials.
+
+Migration 013 adds Planner tables. Existing birthday, holiday, and
+Assistant reminders retain their records, dates, and visibility. Planner
+shows them as open work with their existing one-time reminder, without
+treating that reminder date as a task deadline. The encrypted backup restore
+path accepts snapshots from immediately before migration 013.
+
+Planner can save a local event. Writing events to Google is a later increment,
+and existing imported Google appointments use read-only sync. The category
+mockups show where task lists sit in Meals, Shopping, and Stock & supplies.
+Each category’s separate planning features remain future work.

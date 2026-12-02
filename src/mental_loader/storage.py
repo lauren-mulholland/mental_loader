@@ -183,7 +183,6 @@ class GiftEditPreview(Base):
     request_id: Mapped[str | None] = mapped_column(String(36))
 
 
-
 class PushSubscription(Base):
     __tablename__ = "push_subscriptions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
@@ -327,3 +326,57 @@ def database(url: str):
 
     upgrade(engine)
     return engine, sessionmaker(engine, expire_on_commit=False)
+
+
+class PlannerList(Base):
+    __tablename__ = "planner_lists"
+    __table_args__ = (UniqueConstraint("conversation_id", "section", "name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"), index=True)
+    section: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(100))
+    private_name: Mapped[str | None] = mapped_column(Text)
+    defaults: Mapped[dict] = mapped_column(JSON)
+
+
+class PlannerTask(Base):
+    __tablename__ = "planner_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    list_id: Mapped[str] = mapped_column(ForeignKey("planner_lists.id"), index=True)
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("planner_tasks.id", deferrable=True, initially="DEFERRED"), index=True
+    )
+    due_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    # Confidential task content uses the same key as private Care records.
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PlannerReminder(Base):
+    __tablename__ = "planner_reminders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    task_id: Mapped[str] = mapped_column(ForeignKey("planner_tasks.id"), index=True)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    timezone: Mapped[str] = mapped_column(String(60))
+    repeat: Mapped[str] = mapped_column(String(10))
+    end_on: Mapped[date | None] = mapped_column(Date)
+    on_due: Mapped[bool] = mapped_column(default=False)
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    snoozed: Mapped[bool] = mapped_column(default=False)
+    stopped: Mapped[bool] = mapped_column(default=False)
+
+
+class PlannerOccurrence(Base):
+    __tablename__ = "planner_occurrences"
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    reminder_id: Mapped[str] = mapped_column(ForeignKey("planner_reminders.id"), index=True)
+
+
+class PlannerEvent(Base):
+    __tablename__ = "planner_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"), index=True)
+    day: Mapped[date] = mapped_column(Date)
+    content: Mapped[str] = mapped_column(Text)

@@ -1,5 +1,9 @@
 # Family Care
 
+See [Planner, tasks and reminders](planner-design.md) for the current mockup
+revision. Care shows its tasks and reminders in context and consolidates them
+in Planner. The notes below describe the earlier layout and implementation.
+
 The user approved the [interactive Care mockup](mockups/family-care.html) on
 2 December 2026. The **Care** tab is the private home for family profiles and
 ongoing care. **Events** remains the calendar for booked appointments and the

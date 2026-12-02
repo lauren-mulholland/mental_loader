@@ -28,7 +28,13 @@ def test_holiday_steps_are_scoped_and_reconciled(context, monkeypatch):
     assert saved.status_code == 200
     assert saved.json()["plans"]["easter"] == []
     assert saved.json()["occurrences"][0]["id"] == "christmas:2026-12-25"
-    assert all(row["holiday"] == "christmas" for row in saved.json()["occurrences"])
+    easter = [row for row in saved.json()["occurrences"] if row["holiday"] == "easter"]
+    assert easter and easter[0]["actions"] == []
+    assert not any(
+        task["holiday_occurrence"].startswith("easter:")
+        for task in client.get("/api/tasks").json()
+        if task["holiday_occurrence"]
+    )
 
     def christmas():
         return {

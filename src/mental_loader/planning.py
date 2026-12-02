@@ -1,7 +1,7 @@
 """Application operations for people, birthday plans and reviewed edits."""
 
 import json
-from datetime import timedelta
+from datetime import time, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -49,6 +49,7 @@ class PeopleInput(Scope):
     overrides: dict[UUID, Defaults | None] = Field(max_length=100)
     revision: int = Field(ge=0)
     update_upcoming: bool = False
+    reminder_times: dict[UUID, time] = Field(default_factory=dict, max_length=100)
 
 
 class PersonInput(Scope):
@@ -143,6 +144,7 @@ class Planning(HouseholdOperations):
                     "name": p["name"],
                     "override": p["override"],
                     "effective": self.effective(doc, p),
+                    "reminder_time": p.get("reminder_time", "09:00"),
                     "ideas": [{"id": id_, "text": text} for id_, text in p["ideas"].items()],
                 }
                 for key, p in doc["people"].items()
@@ -260,11 +262,20 @@ class Planning(HouseholdOperations):
             row, doc = self.settings(db, tenant, scope, write=True)
             if row.revision != body.revision:
                 raise ApplicationError(409, "Settings changed. Reload and review your choices.")
-            if any(str(key) not in doc["people"] for key in body.overrides):
+            if any(
+                str(key) not in doc["people"]
+                for key in body.overrides.keys() | body.reminder_times.keys()
+            ):
                 raise ApplicationError(404, "Person not found")
             doc["defaults"] = pack(body.defaults)
             for key, value in body.overrides.items():
                 doc["people"][str(key)]["override"] = pack(value) if value else None
+            for key, reminder_time in body.reminder_times.items():
+                if reminder_time.tzinfo:
+                    raise ApplicationError(422, "Use a reminder time in the household timezone")
+                doc["people"][str(key)]["reminder_time"] = reminder_time.isoformat(
+                    timespec="minutes"
+                )
             if body.update_upcoming:
                 for birthday in self.birthday_rows(db, scope):
                     if not self.upcoming(tenant, birthday):

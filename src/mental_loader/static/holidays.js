@@ -3,12 +3,6 @@ const holidayActivities = {gift: 'Give gifts', host: 'Host a gathering', visit: 
 let focusedHoliday = null;
 let holidayDraft = null;
 
-function holidayEntries() {
-  return (eventBoard?.holidays?.occurrences || []).map(row => ({
-    day: row.date, title: row.title, holiday: row.id, source: 'Australian observance',
-  }));
-}
-
 function clearHolidayState() {
   focusedHoliday = holidayDraft = null;
   $('#holiday-preferences').hidden = true;
@@ -36,7 +30,10 @@ function focusHoliday(id, reveal = false) {
   $('#occasion-panel').hidden = false;
   renderSelectedHoliday();
   renderOccasionSteps();
-  if (reveal) revealSection($('#occasion-heading'));
+  if (reveal) {
+    if (currentView !== 'events') setView('events');
+    revealSection($('#occasion-heading'));
+  }
 }
 
 function renderSelectedHoliday() {
@@ -115,7 +112,6 @@ function openHolidayPreferences(holidayId) {
   const groups = settings.catalog.map(holiday => holidayOption(holiday, holidayDraft));
   fields.replaceChildren(...groups);
   $('#holiday-feedback').textContent = '';
-  $('#planning-settings').open = true;
   $('#holiday-preferences').hidden = false;
   $('#open-holiday-preferences').setAttribute('aria-expanded', 'true');
   const index = settings.catalog.findIndex(holiday => holiday.id === holidayId);

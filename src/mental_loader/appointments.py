@@ -21,6 +21,8 @@ from mental_loader.storage import (
     ConversationParticipant,
     IntegrationConnection,
     Membership,
+    PlannerOccurrence,
+    PlannerTask,
     Run,
     Task,
     digest,
@@ -54,12 +56,7 @@ def account_lock(db, tenant):
         raise ApplicationError(401, "Sign in to your household")
 
 
-def personal_reminder(db, tenant, day, title, request_id, clock=None):
-    """Reuse the account-only reminder conversation and delivery path."""
-    clock = clock or now()
-    due = datetime.combine(day, time(hour=9), ZoneInfo(tenant.timezone))
-    if due <= clock:
-        raise ApplicationError(422, "Choose a future day for your 9 am reminder.")
+def personal_reminder_conversation(db, tenant):
     key = (tenant.id, tenant.user_id)
     row = db.get(AppointmentAccount, key)
     if not row:
@@ -75,9 +72,19 @@ def personal_reminder(db, tenant, day, title, request_id, clock=None):
             )
         )
         row.reminder_conversation_id = chat.id
+    return row.reminder_conversation_id
+
+
+def personal_reminder(db, tenant, day, title, request_id, clock=None):
+    """Reuse the account-only reminder conversation and delivery path."""
+    clock = clock or now()
+    due = datetime.combine(day, time(hour=9), ZoneInfo(tenant.timezone))
+    if due <= clock:
+        raise ApplicationError(422, "Choose a future day for your 9 am reminder.")
+    conversation_id = personal_reminder_conversation(db, tenant)
     run = Run(
         household_id=tenant.id,
-        conversation_id=row.reminder_conversation_id,
+        conversation_id=conversation_id,
         request_id=str(uuid5(NAMESPACE_URL, f"{tenant.user_id}:{request_id}")),
         requested_by=tenant.user_id,
         input=f"/remind {due.astimezone(UTC).isoformat()} {title}",
@@ -145,6 +152,8 @@ def appointment_snapshot(rows, timezone):
 
 
 class Appointments:
+    planner = None
+
     def __init__(self, sessions, settings):
         self.sessions = sessions
         self.settings = settings
@@ -303,13 +312,21 @@ class Appointments:
                 .where(
                     Task.household_id == tenant.id,
                     Task.status == "open",
+                    ~Task.id.in_(select(PlannerOccurrence.task_id)),
                     Run.requested_by == tenant.user_id,
                     visible_conversations(tenant.id, tenant.user_id),
                 )
                 .order_by(Task.due_at)
             )
-            for task in tasks:
-                normalized = words(task.title)
+            candidates = [(task.id, task.title) for task in tasks]
+            if self.planner:
+                account = self.account(db, tenant)
+                if account:
+                    candidates.extend(
+                        self.planner.booking_tasks(db, tenant, account.reminder_conversation_id)
+                    )
+            for task_id, title in candidates:
+                normalized = words(title)
                 if not normalized.startswith("book "):
                     continue
                 event = booking.get(normalized.removeprefix("book "))
@@ -321,8 +338,8 @@ class Appointments:
                             "booking",
                             event,
                             "Already booked? " + event["title"],
-                            "This appointment matches your reminder to book it.",
-                            task.id,
+                            "This appointment matches your task to book it.",
+                            task_id,
                         ),
                     )
         resolutions = data.get("resolutions", {})
@@ -362,7 +379,11 @@ class Appointments:
             if body.action == "confirm":
                 if item["kind"] != "booking":
                     raise ApplicationError(422, "Choose a booking match to confirm.")
-                complete_task(db, tenant.id, item["task_id"])
+                if self.planner and db.get(PlannerTask, item["task_id"]):
+                    records = self.planner.get_task(db, tenant, item["task_id"], True)
+                    self.planner.finish_task(db, tenant, *records, "done")
+                else:
+                    complete_task(db, tenant.id, item["task_id"])
             if body.action == "remind":
                 if item["kind"] != "recheck":
                     raise ApplicationError(422, "Choose a recheck suggestion to set a reminder.")

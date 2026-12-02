@@ -1,5 +1,10 @@
 # Household Events redesign
 
+See [Planner, tasks and reminders](planner-design.md) for the current mockup
+revision, where Planner holds the calendar and follow-ups and Events holds
+people, holidays and calendar setup. The notes below describe the earlier
+Events layout and the implemented appointment workflow.
+
 The user approved the [interactive desktop and mobile mockup](mockups/household-events.html)
 on 1 December 2026. Open the HTML file in a browser and use the Desktop and
 Mobile buttons to preview both layouts. The sample calendar, actions, and sync

@@ -77,7 +77,10 @@ def main():
                     other = member.new_page()
                     other.goto(private_url)
                     expect(other.locator("#chat-heading")).to_have_text("Household chat")
-                    expect(other.locator("#task-count")).to_have_text("0")
+                    other.locator("[data-view=planner]").click()
+                    other.locator("[data-planner-tab=tasks]").click()
+                    expect(other.locator("#planner-lists")).not_to_contain_text("Synthetic private")
+                    other.locator("[data-view=assistant]").click()
                     expect(other.locator("#messages")).not_to_contain_text("Synthetic private")
                     page.locator("#participants-panel summary").click()
                     page.locator("#participant-select").select_option(member_id)
@@ -85,7 +88,12 @@ def main():
                     expect(page.locator("#participants-list")).to_contain_text("Member")
                     other.goto(private_url)
                     expect(other.locator("#chat-heading")).to_have_text("Private chat")
-                    expect(other.locator("#tasks")).to_contain_text("Synthetic private reminder")
+                    other.locator("[data-view=planner]").click()
+                    other.locator("[data-planner-tab=tasks]").click()
+                    expect(other.locator("#planner-lists")).to_contain_text(
+                        "Synthetic private reminder"
+                    )
+                    other.locator("[data-view=assistant]").click()
                     expect(other.locator("#participants-panel")).to_be_hidden()
                     assert other.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     other.screenshot(path=str(output / "mobile.png"), full_page=True)
@@ -96,7 +104,9 @@ def main():
                     expect(other.locator("#chat-heading")).to_have_text(
                         "Household chat", timeout=40000
                     )
-                    expect(other.locator("#tasks")).not_to_contain_text("Synthetic private")
+                    other.locator("[data-view=planner]").click()
+                    other.locator("[data-planner-tab=tasks]").click()
+                    expect(other.locator("#planner-lists")).not_to_contain_text("Synthetic private")
                     expect(other.locator("#messages")).not_to_contain_text("Synthetic private")
                     assert not errors, errors
                     # Exercise the actual sign-in and one-time recovery controls.

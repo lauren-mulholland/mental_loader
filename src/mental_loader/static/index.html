@@ -16,6 +16,7 @@
   <script defer src="/static/events.js"></script>
   <script defer src="/static/appointments.js"></script>
   <script defer src="/static/care.js"></script>
+  <script defer src="/static/planner.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -49,7 +50,8 @@
     <aside class="sidebar">
       <a class="wordmark" href="/">m. <span>mental loader</span></a>
       <nav id="category-nav" aria-label="Household sections">
-        <button type="button" data-view="events" class="active" aria-current="page"><span aria-hidden="true">◷</span> Events</button>
+        <button type="button" data-view="planner" class="active" aria-current="page"><span aria-hidden="true">◇</span> Planner</button>
+        <button type="button" data-view="events"><span aria-hidden="true">◷</span> Events</button>
         <button type="button" data-view="care"><span aria-hidden="true">♡</span> Care</button>
         <button type="button" data-view="meals"><span aria-hidden="true">♧</span> Meals <small>Next</small></button>
         <button type="button" data-view="shopping"><span aria-hidden="true">▤</span> Shopping <small>Next</small></button>
@@ -206,43 +208,35 @@
         <button type="button" id="future-assistant" class="secondary">Talk it through with the assistant</button>
         <p class="fine">Suggestions in chat stay suggestions; they do not create plans, shopping items or stock.</p>
       </section>
-      <div class="main-grid" id="view-grid">
-        <div id="events-workspace">
-          <section id="events-panel" class="task-panel" aria-label="Events calendar">
-            <div class="events-overview">
+      <section id="planner-workspace" hidden aria-label="Planner">
+        <nav class="planner-tabs" aria-label="Planner views">
+          <button type="button" data-planner-tab="calendar" aria-pressed="true">Calendar</button>
+          <button type="button" data-planner-tab="tasks" aria-pressed="false">Tasks</button>
+          <button type="button" data-planner-tab="reminders" aria-pressed="false">Reminders</button>
+        </nav>
+        <div id="planner-calendar" class="events-overview">
               <div class="events-calendar-controls">
+                <div class="panel-heading planner-calendar-heading">
+                  <h2>Calendar</h2><button type="button" id="planner-add-event">+ Add event</button>
+                </div>
                 <div class="calendar-controls">
                   <h3 id="calendar-month" aria-live="polite"></h3>
                   <button type="button" id="calendar-prev" class="quiet" aria-label="Previous month">‹</button>
                   <button type="button" id="calendar-next" class="quiet" aria-label="Next month">›</button>
                   <button type="button" id="calendar-today" class="quiet">Today</button>
                 </div>
-                <div class="calendar-views" role="group" aria-label="Events display">
+                <div class="calendar-views" role="group" aria-label="Calendar display">
                   <button type="button" id="calendar-month-view" class="quiet" aria-pressed="true">Month</button>
                   <button type="button" id="calendar-view" class="quiet" aria-pressed="false">Agenda</button>
                 </div>
               </div>
-              <div class="event-side">
-              <section id="upcoming-panel" class="task-panel" aria-labelledby="upcoming-heading">
-                <div class="panel-heading">
-                  <h2 id="upcoming-heading">Upcoming reminders</h2>
-                  <button type="button" id="add-event-reminder" class="quiet" aria-haspopup="dialog">+ Add reminder</button>
-                </div>
-                <dialog id="reminder-editor" aria-labelledby="reminder-editor-title">
-                  <div class="panel-heading">
-                    <h2 id="reminder-editor-title">Add reminder</h2>
-                    <button type="button" id="close-event-reminder" class="quiet" aria-label="Close reminder form">×</button>
-                  </div>
-                  <form id="reminder-form" class="record-form">
-                    <label>What needs doing?<input name="title" required maxlength="240"></label>
-                    <label>When<input name="due_at" type="datetime-local" required></label>
-                    <p class="fine"><span id="reminder-timezone"></span></p>
-                    <button type="submit">Save reminder</button>
-                    <p id="reminder-feedback" role="status" class="fine"></p>
-                  </form>
-                </dialog>
-                <div id="tasks"></div>
-                <button id="show-all-reminders" type="button" class="quiet" aria-controls="tasks" aria-expanded="false" hidden>Show all reminders</button>
+              <section class="events-calendar" aria-label="Calendar and agenda">
+                <ul class="calendar-legend calendar-key fine" aria-label="Calendar symbols">
+                  <li><span aria-hidden="true">●</span> Event</li>
+                  <li><span aria-hidden="true">◇</span> Task due</li>
+                </ul>
+                <div id="calendar-grid" aria-label="Events by date"></div>
+                <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
               </section>
               <section id="appointment-follow-ups" class="task-panel" aria-labelledby="follow-ups-heading" hidden>
                 <div class="panel-heading">
@@ -254,13 +248,30 @@
                 <button id="follow-ups-more" type="button" class="quiet" aria-controls="follow-ups-list"
                   aria-expanded="false" hidden>Review all</button>
               </section>
+        </div>
+        <div id="planner-lists" hidden></div>
+      </section>
+      <div id="category-planner" hidden></div>
+      <dialog id="planner-dialog" aria-labelledby="planner-dialog-title">
+        <div class="panel-heading">
+          <h2 id="planner-dialog-title"></h2>
+          <button type="button" class="quiet" id="planner-close" aria-label="Close">×</button>
+        </div>
+        <div id="planner-dialog-body"></div>
+      </dialog>
+      <div class="main-grid" id="view-grid">
+        <div id="events-workspace">
+          <section id="events-panel" class="task-panel" aria-label="Events settings">
+            <section class="task-panel planner-panel" aria-labelledby="events-people-title">
+              <div class="panel-heading">
+                <h2 id="events-people-title">People</h2>
+                <div class="planner-actions">
+                  <button type="button" id="planner-add-person" class="quiet">Add person</button>
+                  <button type="button" id="planner-bulk-gifts" class="quiet">Bulk gift settings</button>
+                </div>
               </div>
-              <section class="events-calendar" aria-label="Calendar and agenda">
-                <p class="calendar-legend fine"><span id="appointments-legend" hidden>+ Appointment (only you)</span><span>● Birthday</span><span>◆ Holiday</span><span>▪ Preparation or reminder</span></p>
-                <div id="calendar-grid" aria-label="Events by date"></div>
-                <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
-              </section>
-            </div>
+              <div id="events-people"></div>
+            </section>
             <section id="occasion-panel" class="occasion-panel" aria-labelledby="occasion-heading" hidden>
               <div class="panel-heading"><h2 id="occasion-heading" tabindex="-1">Birthday plan</h2></div>
               <label id="occasion-picker-label" for="occasion-picker" class="fine" hidden>Choose a birthday</label>
@@ -268,6 +279,27 @@
               <div id="birthdays"></div>
               <div id="holiday-plan" hidden></div>
               <div id="occasion-steps"></div>
+            </section>
+            <div id="events-work-items"></div>
+            <section class="task-panel planner-panel" aria-labelledby="events-holidays-title">
+              <div class="panel-heading">
+                <h2 id="events-holidays-title">Holidays</h2>
+                  <button type="button" id="open-holiday-preferences" class="secondary"
+                    aria-controls="holiday-preferences" aria-expanded="false">Edit holidays</button>
+              </div>
+                <p id="holiday-summary" class="fine"></p>
+                <section id="holiday-preferences" class="record-detail" hidden aria-labelledby="holiday-preferences-heading">
+                  <h3 id="holiday-preferences-heading" tabindex="-1">Which holidays do you celebrate?</h3>
+                  <p class="fine">Choose how you celebrate each one. Holidays you celebrate appear on the calendar. Dates follow Australian observances.</p>
+                  <form id="holiday-form">
+                    <div id="holiday-options"></div>
+                    <div class="events-actions">
+                      <button type="submit">Save holiday plans</button>
+                      <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
+                    </div>
+                    <p id="holiday-feedback" class="fine" role="status"></p>
+                  </form>
+                </section>
             </section>
             <div class="events-management">
               <details id="calendar-sources">
@@ -317,23 +349,8 @@
                 <div class="events-actions">
                   <button type="button" id="people-setup" class="secondary" aria-controls="people-panel">People &amp; defaults</button>
                   <button type="button" id="gift-idea-open" class="secondary" aria-controls="gift-idea-panel">Save a gift idea</button>
-                  <button type="button" id="open-holiday-preferences" class="secondary"
-                    aria-controls="holiday-preferences" aria-expanded="false">Holidays you celebrate</button>
                   <button type="button" id="browse-birthday-plans" class="quiet" aria-controls="occasion-panel">Browse birthday plans</button>
                 </div>
-                <p id="holiday-summary" class="fine"></p>
-                <section id="holiday-preferences" class="record-detail" hidden aria-labelledby="holiday-preferences-heading">
-                  <h3 id="holiday-preferences-heading" tabindex="-1">Which holidays do you celebrate?</h3>
-                  <p class="fine">Choose how you celebrate each one. Holidays with preparation steps appear on the calendar. Dates follow Australian observances.</p>
-                  <form id="holiday-form">
-                    <div id="holiday-options"></div>
-                    <div class="events-actions">
-                      <button type="submit">Save holiday plans</button>
-                      <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
-                    </div>
-                    <p id="holiday-feedback" class="fine" role="status"></p>
-                  </form>
-                </section>
                 <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
                   <h3 id="people-heading" tabindex="-1">Your usual birthday plan</h3>
                   <p id="people-progress" class="fine"></p><p id="people-step-copy" class="fine"></p>
@@ -361,7 +378,12 @@
                 </section>
                 <details id="bulk-editor"><summary>Change gift settings for several people</summary>
                   <form id="bulk-form" class="record-form">
-                    <label>Gift budget for everyone in this chat (AUD)<input type="number" name="budget" min="0" max="100000"></label>
+                    <details>
+                      <summary>Choose people · optional</summary>
+                      <p class="fine">Leave everyone unselected to apply to the whole chat.</p>
+                      <fieldset id="bulk-people"><legend class="sr-only">People to update</legend></fieldset>
+                    </details>
+                    <label>Gift budget (AUD)<input type="number" name="budget" min="0" max="100000"></label>
                     <label>Birthday cards<select name="cards"><option value="">Keep as set</option><option value="yes">Include cards</option><option value="no">Skip cards</option></select></label>
                     <label>Apply to<select name="scope"><option value="defaults">Usual defaults</option><option value="occasions">Upcoming birthdays</option><option value="both">Defaults and upcoming birthdays</option></select></label>
                     <button type="submit">Preview changes</button>
