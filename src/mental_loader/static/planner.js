@@ -48,10 +48,6 @@ function plannerVisibility(record) {
   return record.private ? 'Chat participants' : 'Household';
 }
 
-function plannerCalendarTasks() {
-  return (plannerData?.tasks || []).filter(task => task.status === 'open' && task.due_on);
-}
-
 function plannerCalendarEvents() {
   return plannerData?.events || [];
 }

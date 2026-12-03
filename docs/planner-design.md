@@ -11,7 +11,7 @@ approved mockups below are the reference for the implementation and review.
 | [Family Care](mockups/family-care.html) | Open the private skin-check task or turn a suggestion into a task with a reminder. |
 | [Add Care profile](mockups/care-add-profile.html) | Add a profile and create a task using the Health list’s reminder defaults. |
 | [Care profile details](mockups/care-profile-details.html) | Start a private refill task with the estimated supply end date as its draft deadline. |
-| [Medication repeats](mockups/care-medication-repeats.html) | Compare a refill task with a prescription-renewal task when the repeat count reaches zero. |
+| [Care supply and Planner calendar](mockups/care-supply-and-planner.html) | Answer three supply questions, log multiple repeats, and open tasks from their due dates or next reminders in Month and Agenda. |
 
 The previews share sample records in browser storage when served from the
 same local origin. From the project directory, run
@@ -43,7 +43,7 @@ in any list.
 
 | Existing action | Proposed location |
 | --- | --- |
-| Month, Agenda and event details | **Planner → Calendar** shows events (●) and open task deadlines (◇) in Month and Agenda. |
+| Month, Agenda and event details | **Planner → Calendar** shows events (●), open task deadlines (◇), and the next reminders for open tasks without deadlines (◈) in Month and Agenda. Task entries open the existing task detail. |
 | Add an event | **Planner → Calendar → Add event**. |
 | Upcoming reminders | **Planner → Reminders**, with each task’s next reminder also available under **Tasks**. |
 | Add reminder | **Planner → Reminders → Add reminder** attaches a schedule to a task. **Add task** in any list can save the task and its initial reminder together. |
@@ -57,7 +57,7 @@ in any list.
 
 | Flow | Review result |
 | --- | --- |
-| Calendar | **Add event** sits next to the Calendar heading. In Month and Agenda, an event uses ● and an open task deadline uses ◇. A day with both shows both marks at narrow widths. Scheduled reminders are available under **Reminders**. |
+| Calendar | **Add event** sits next to the Calendar heading. Month and Agenda use ● for events, ◇ for open task deadlines and ◈ for the next reminder of an open task without a deadline. Month displays each kind of mark present on a date. All scheduled reminders are available under **Reminders**. |
 | Tasks and lists | Tasks created in Events, Care, and category lists appear in Planner. The editor previews the list default, with options to use a custom schedule or skip the reminder. Task detail supports checklist items and the approved **Give its own deadline** action. Completing the linked task ticks off its parent item. |
 | Reminders | A task can have multiple schedules. Snooze offers one hour, the next day, or a date and time. Stopping a schedule leaves the task open. Completing or cancelling a task stops its schedules and cancels pending deliveries. |
 | Events and People | Birthday details, individual gift and message defaults, holiday preferences, and calendar sources are in Events. Birthday tasks inherit the person’s occasion timing. Ordinary tasks keep their list schedule when a person is selected. |
@@ -71,8 +71,8 @@ live push or Google credentials.
 
 Migration 013 adds Planner tables. Existing birthday, holiday, and
 Assistant reminders retain their records, dates, and visibility. Planner
-shows them as open work with their existing one-time reminder, without
-treating that reminder date as a task deadline. The encrypted backup restore
+shows them as open work with their existing one-time reminder. Calendar shows
+that schedule as a task reminder while it is active. The encrypted backup restore
 path accepts snapshots from immediately before migration 013.
 
 Planner can save a local event. Writing events to Google is a later increment,

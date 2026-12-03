@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care supply and Planner calendar</title>
+</head>
+<body>
+<div id="care-supply-and-planner" class="viz-dotted-background">
+  <div class="preview-layout">
+    <section class="product-panel" aria-labelledby="supply-heading">
+      <h2 id="supply-heading">Supply and repeats</h2>
+      <div class="form-fields">
+        <label>How many days are covered in one repeat?
+          <input data-per-repeat type="number" min="1" step="1" inputmode="numeric" value="48">
+        </label>
+        <label>How many days do you have left in your current supply?
+          <input data-on-hand type="number" min="0" step="1" inputmode="numeric" value="47">
+        </label>
+        <label>How many repeats do you have left (not including what's already in your current supply)?
+          <input data-remaining type="number" min="0" step="1" inputmode="numeric" value="2">
+        </label>
+      </div>
+      <div class="estimate" aria-live="polite">
+        <strong>Estimated plan</strong>
+        <dl>
+          <dt>Current supply runs out</dt><dd data-supply-end></dd>
+          <dt>Next step</dt><dd data-next-step></dd>
+        </dl>
+      </div>
+      <button type="button" data-collection>Log a collection</button>
+      <div data-collection-form hidden>
+        <label>How many repeats did you collect?
+          <input data-collected type="number" min="1" step="1" inputmode="numeric" required value="1">
+        </label>
+        <div class="actions">
+          <button type="button" class="primary" data-collection-save>Record collection</button>
+          <button type="button" data-collection-cancel>Cancel</button>
+        </div>
+      </div>
+      <p data-collection-status role="status" hidden></p>
+    </section>
+
+    <section class="product-panel" aria-labelledby="planner-heading">
+      <h2 id="planner-heading">Planner calendar</h2>
+      <div class="calendar-controls">
+        <h3>December 2026</h3>
+        <div class="actions" role="group" aria-label="Calendar view">
+          <button type="button" data-view="month" aria-pressed="true">Month</button>
+          <button type="button" data-view="agenda" aria-pressed="false">Agenda</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span><b aria-hidden="true">●</b> Event</span>
+        <span><b aria-hidden="true">◇</b> Task due</span>
+        <span><b aria-hidden="true">◈</b> Task reminder</span>
+      </div>
+      <div class="month-grid" data-month aria-label="December 2026 days"></div>
+      <div class="calendar-details" data-calendar-details aria-live="polite"></div>
+      <div class="task-preview" data-task-preview hidden>
+        <h3 data-task-title></h3>
+        <p data-task-date></p>
+        <button type="button" data-task-close>Back to calendar</button>
+      </div>
+    </section>
+  </div>
+</div>
+<style>
+  #care-supply-and-planner {
+    color-scheme: light dark;
+    --ml-bg: light-dark(#f6f7f4, #171e1a);
+    --ml-panel: light-dark(#fff, #202b24);
+    --ml-text: light-dark(#192c23, #e5eee8);
+    --ml-subtle: light-dark(#475e51, #b3c5ba);
+    --ml-border: light-dark(#bccac1, #46584d);
+    --ml-accent: light-dark(#26664e, #a3d3bd);
+    --ml-selected: light-dark(#dceee4, #30483a);
+    --ml-on-accent: light-dark(#fff, #143327);
+    color: var(--ml-text);
+    font: 400 16px/1.4 system-ui, sans-serif;
+  }
+  #care-supply-and-planner * { box-sizing: border-box; }
+  #care-supply-and-planner [hidden] { display: none !important; }
+  #care-supply-and-planner .preview-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: 16px;
+    align-items: start;
+    padding: 8px;
+  }
+  #care-supply-and-planner .product-panel {
+    min-width: 0;
+    background: var(--ml-panel);
+    border: 1px solid var(--ml-border);
+    border-radius: 14px;
+    padding: clamp(12px, 2vw, 20px);
+  }
+  #care-supply-and-planner h2,
+  #care-supply-and-planner h3 { margin: 0; font-family: Georgia, serif; font-weight: 400; }
+  #care-supply-and-planner h2 { font-size: 27px; margin-block-end: 14px; }
+  #care-supply-and-planner h3 { font-size: 20px; }
+  #care-supply-and-planner .form-fields { display: grid; gap: 12px; }
+  #care-supply-and-planner label { display: grid; gap: 5px; }
+  #care-supply-and-planner :is(input, button) {
+    color: inherit;
+    font: inherit;
+    border-radius: 8px;
+    border: 1px solid var(--ml-border);
+    background: var(--ml-bg);
+    min-height: 44px;
+    padding: 7px 10px;
+  }
+  #care-supply-and-planner input { width: 100%; }
+  #care-supply-and-planner button { font-size: 14px; }
+  #care-supply-and-planner [aria-pressed="true"] { background: var(--ml-selected); border-color: var(--ml-accent); }
+  #care-supply-and-planner .primary { background: var(--ml-accent); color: var(--ml-on-accent); border-color: transparent; }
+  #care-supply-and-planner .estimate {
+    background: var(--ml-selected);
+    border-radius: 10px;
+    padding: 12px;
+    margin-block: 14px 10px;
+  }
+  #care-supply-and-planner dl { display: grid; gap: 2px 16px; margin: 8px 0 0; }
+  #care-supply-and-planner dd { margin: 0 0 5px; font-weight: 600; }
+  #care-supply-and-planner dt,
+  #care-supply-and-planner p { color: var(--ml-subtle); font-size: 14px; margin: 0; }
+  #care-supply-and-planner [data-collection-form],
+  #care-supply-and-planner [data-collection-status] { margin-block-start: 10px; }
+  #care-supply-and-planner [data-collection-form] .actions { margin-block-start: 8px; }
+  #care-supply-and-planner .calendar-controls,
+  #care-supply-and-planner .actions,
+  #care-supply-and-planner .legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #care-supply-and-planner .calendar-controls { justify-content: space-between; gap: 8px; }
+  #care-supply-and-planner .legend {
+    gap: 6px 12px;
+    padding-block: 12px 8px;
+    color: var(--ml-subtle);
+    font-size: 13px;
+  }
+  #care-supply-and-planner .legend b,
+  #care-supply-and-planner .entry-mark { color: var(--ml-accent); }
+  #care-supply-and-planner .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  #care-supply-and-planner .weekday { text-align: center; font-size: 11px; color: var(--ml-subtle); }
+  #care-supply-and-planner .calendar-day {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    justify-items: center;
+    gap: 1px;
+    padding: 4px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  #care-supply-and-planner .other-month { color: var(--ml-subtle); background: transparent; }
+  #care-supply-and-planner .day-marks { display: flex; justify-content: center; gap: 1px; color: var(--ml-accent); font-size: 11px; }
+  #care-supply-and-planner .date-group,
+  #care-supply-and-planner .task-preview { border-top: 1px solid var(--ml-border); margin-top: 12px; padding-top: 10px; }
+  #care-supply-and-planner .calendar-entry { display: flex; gap: 8px; align-items: center; min-height: 44px; text-align: left; }
+  #care-supply-and-planner .entry-link {
+    text-align: left;
+    border-color: transparent;
+    background: none;
+    padding-inline: 0;
+    color: var(--ml-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #care-supply-and-planner .entry-description { display: block; color: var(--ml-subtle); font-size: 13px; text-decoration: none; }
+  #care-supply-and-planner .task-preview p { margin-block: 8px; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('care-supply-and-planner');
+  const find = selector => root.querySelector(selector);
+  const perRepeat = find('[data-per-repeat]');
+  const onHand = find('[data-on-hand]');
+  const remaining = find('[data-remaining]');
+  const collectionButton = find('[data-collection]');
+  const collection = find('[data-collection-form]');
+  const collected = find('[data-collected]');
+  const collectionStatus = find('[data-collection-status]');
+  const exampleToday = new Date(Date.UTC(2026, 11, 3, 12));
+  const format = (date, options) => date.toLocaleDateString('en-AU', {...options, timeZone: 'UTC'});
+  const amount = input => input.validity.valid && input.value !== '' ? input.valueAsNumber : null;
+
+  function updateEstimate() {
+    const days = amount(onHand);
+    const repeats = amount(remaining);
+    const end = new Date(exampleToday);
+    if (days !== null) end.setUTCDate(end.getUTCDate() + days);
+    find('[data-supply-end]').textContent = days === null ? 'Unknown' : days === 0 ? 'Today' :
+      format(end, {day: 'numeric', month: 'short', year: 'numeric'});
+    find('[data-next-step]').textContent = repeats === 0 ? 'Plan a prescription renewal' :
+      days === null ? 'Enter days left to estimate the next refill' :
+      repeats === null ? 'Confirm how many repeats are left' : 'Plan the next refill';
+    if (amount(perRepeat) === null || days === null || repeats === 0) {
+      collection.hidden = true;
+      collectionButton.disabled = true;
+    } else {
+      collectionButton.disabled = false;
+    }
+  }
+  for (const input of [perRepeat, onHand, remaining]) {
+    input.addEventListener('input', () => {
+      collectionStatus.hidden = true;
+      collected.setCustomValidity('');
+      updateEstimate();
+    });
+  }
+  collectionButton.onclick = () => {
+    collection.hidden = false;
+    collected.value = '1';
+    collected.setCustomValidity('');
+    collected.focus();
+  };
+  find('[data-collection-cancel]').onclick = () => {
+    collection.hidden = true;
+    collectionButton.focus();
+  };
+  collected.oninput = () => collected.setCustomValidity('');
+  function recordCollection() {
+    if (!collected.reportValidity()) return;
+    const count = amount(collected);
+    const repeats = amount(remaining);
+    if (repeats !== null && count > repeats) {
+      collected.setCustomValidity('Enter a number no greater than the repeats you have left.');
+      collected.reportValidity();
+      return;
+    }
+    onHand.value = amount(onHand) + count * amount(perRepeat);
+    if (repeats !== null) remaining.value = repeats - count;
+    collection.hidden = true;
+    collectionStatus.textContent = count === 1 ? '1 repeat added to your current supply.' :
+      count + ' repeats added to your current supply.';
+    collectionStatus.hidden = false;
+    updateEstimate();
+    (collectionButton.disabled ? remaining : collectionButton).focus();
+  }
+  find('[data-collection-save]').onclick = recordCollection;
+  collected.onkeydown = event => {
+    if (event.key === 'Enter') recordCollection();
+  };
+  updateEstimate();
+
+  const entries = [
+    {day: 2, title: 'Birthday', kind: 'event', detail: 'Household event'},
+    {day: 11, title: 'Christmas: Arrange gifts', kind: 'reminder', detail: 'Next reminder at 9:00 am'},
+    {day: 15, title: 'Christmas: Organise hosting', kind: 'reminder', detail: 'Next reminder at 9:00 am'},
+    {day: 21, title: 'Post holiday cards', kind: 'due', detail: 'Task due'},
+    {day: 25, title: 'Christmas Day', kind: 'event', detail: 'Australian observance'}
+  ];
+  const marks = {event: '●', due: '◇', reminder: '◈'};
+  const kinds = {event: 'Event', due: 'Task due', reminder: 'Task reminder'};
+  const month = find('[data-month]');
+  const details = find('[data-calendar-details]');
+  const taskPreview = find('[data-task-preview]');
+  let selected = 11;
+  let view = 'month';
+  let taskTrigger;
+  const december = day => new Date(Date.UTC(2026, 11, day, 12));
+  const create = (tag, content, className) => {
+    const node = document.createElement(tag);
+    if (content) node.textContent = content;
+    if (className) node.className = className;
+    return node;
+  };
+  const dayLabel = day => format(december(day), {weekday: 'long', day: 'numeric', month: 'long'});
+  const group = day => {
+    const section = create('div', '', 'date-group');
+    section.append(create('strong', dayLabel(day)));
+    const items = entries.filter(entry => entry.day === day);
+    if (!items.length) section.append(create('p', 'Nothing scheduled on this date.'));
+    for (const entry of items) {
+      const row = create('div', '', 'calendar-entry');
+      const mark = create('span', marks[entry.kind], 'entry-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      const copy = create('div');
+      if (entry.kind === 'event') {
+        copy.append(create('span', entry.title));
+      } else {
+        const button = create('button', entry.title, 'entry-link');
+        button.type = 'button';
+        button.onclick = () => {
+          taskTrigger = button;
+          find('[data-task-title]').textContent = entry.title;
+          find('[data-task-date]').textContent = dayLabel(day) + ' · ' + entry.detail;
+          month.hidden = details.hidden = true;
+          taskPreview.hidden = false;
+          find('[data-task-close]').focus();
+        };
+        copy.append(button);
+      }
+      copy.append(create('span', entry.detail, 'entry-description'));
+      row.append(mark, copy);
+      section.append(row);
+    }
+    return section;
+  };
+  function renderCalendar() {
+    taskPreview.hidden = true;
+    details.hidden = false;
+    month.hidden = view !== 'month';
+    for (const button of root.querySelectorAll('[data-view]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    }
+    if (view === 'month') {
+      for (const button of month.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(Number(button.dataset.day) === selected));
+      }
+    }
+    const days = view === 'month' ? [selected] : [...new Set(entries.map(entry => entry.day))];
+    details.replaceChildren(...days.map(group));
+  }
+  for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    month.append(create('span', weekday, 'weekday'));
+  }
+  for (let day = 0; day <= 34; day += 1) {
+    const items = entries.filter(entry => entry.day === day);
+    const button = create('button', String(december(day).getUTCDate()), 'calendar-day');
+    button.type = 'button';
+    button.dataset.day = day;
+    button.setAttribute('aria-label', [dayLabel(day), ...items.map(entry => kinds[entry.kind] + ': ' + entry.title)].join(', '));
+    if (day === 3) button.setAttribute('aria-current', 'date');
+    if (day < 1 || day > 31) button.classList.add('other-month');
+    button.onclick = () => {
+      selected = day;
+      renderCalendar();
+    };
+    if (items.length) {
+      const markers = create('span', '', 'day-marks');
+      markers.setAttribute('aria-hidden', 'true');
+      for (const kind of new Set(items.map(entry => entry.kind))) markers.append(create('span', marks[kind]));
+      button.append(markers);
+    }
+    month.append(button);
+  }
+  for (const button of root.querySelectorAll('[data-view]')) {
+    button.onclick = () => {
+      view = button.dataset.view;
+      renderCalendar();
+    };
+  }
+  find('[data-task-close]').onclick = () => {
+    taskPreview.hidden = true;
+    details.hidden = false;
+    month.hidden = view !== 'month';
+    taskTrigger?.focus();
+  };
+  renderCalendar();
+})();
+</script>
+</body>
+</html>

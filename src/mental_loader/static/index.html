@@ -172,30 +172,25 @@
             </div>
             <section class="care-medication-section" aria-label="Supply and repeats">
               <h3>Supply and repeats</h3>
-              <div class="care-pair">
-                <label>When did you last collect a supply?<input type="date" data-field="last_collection"></label>
-                <div class="care-duration">
-                  <label>Supply lasts<input type="number" data-field="supply_length" min="1" max="365"></label>
-                  <label>Unit<select data-field="supply_unit">
-                    <option value="days">Days</option><option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
-                  </select></label>
-                </div>
-                <label>Repeats allowed after the first supply<input type="number" data-field="repeats_allowed" min="0" max="99"></label>
-                <label>Repeats already collected<input type="number" data-field="repeats_collected" min="0" max="99"></label>
-              </div>
-              <p class="fine">Leave any unknown counts blank. A request counts once you collect it.</p>
-              <p class="fine" data-legacy-refill hidden></p>
+              <label>How many days are covered in one repeat?<input type="number" inputmode="numeric" data-field="days_per_repeat" min="1" max="36500"></label>
+              <label>How many days do you have left in your current supply?<input type="number" inputmode="numeric" data-supply-days min="0"></label>
+              <label>How many repeats do you have left (not including what's already in your current supply)?<input type="number" inputmode="numeric" data-field="repeats_remaining" min="0" max="99"></label>
               <div class="care-medication-plan" aria-live="polite">
                 <h3>Estimated plan</h3>
                 <dl>
                   <div><dt>Current supply runs out</dt><dd data-supply-end></dd></div>
-                  <div><dt>Repeats remaining</dt><dd data-remaining></dd></div>
                   <div><dt>Next step</dt><dd data-next-step></dd></div>
                 </dl>
               </div>
-              <div class="care-actions"><button type="button" class="small-secondary" data-log>Log a collection</button>
-                <p class="fine" data-log-status role="status"></p></div>
+              <button type="button" class="small-secondary" data-log aria-expanded="false">Log a collection</button>
+              <div class="care-collection" data-collection hidden>
+                <label>How many repeats did you collect?<input type="number" inputmode="numeric" data-collected min="1" max="99" disabled></label>
+                <div class="care-actions">
+                  <button type="button" data-record-collection>Record collection</button>
+                  <button type="button" class="quiet" data-cancel-collection>Cancel</button>
+                </div>
+              </div>
+              <p class="fine" data-log-status role="status"></p>
             </section>
             <button type="button" class="quiet" data-remove>Remove</button>
           </fieldset>
@@ -234,8 +229,9 @@
                 <ul class="calendar-legend calendar-key fine" aria-label="Calendar symbols">
                   <li><span aria-hidden="true">●</span> Event</li>
                   <li><span aria-hidden="true">◇</span> Task due</li>
+                  <li><span aria-hidden="true">◈</span> Task reminder</li>
                 </ul>
-                <div id="calendar-grid" aria-label="Events by date"></div>
+                <div id="calendar-grid" aria-label="Events and tasks by date"></div>
                 <div id="calendar-day" class="calendar-day" aria-live="polite"></div>
               </section>
               <section id="appointment-follow-ups" class="task-panel" aria-labelledby="follow-ups-heading" hidden>

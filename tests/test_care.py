@@ -222,3 +222,44 @@ def test_care_guidance_location_and_prescription_supply(secured):
     assert refill["title"] == "Refill Test medication"
     medication["repeats_allowed"] = 0
     assert client.put(path, json=payload).status_code == 422
+
+
+def test_care_saves_the_supply_end_and_zero_repeats_directly(secured):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    today = now().astimezone(ZoneInfo("Australia/Sydney")).date()
+    end = (today + timedelta(days=63)).isoformat()
+    review_day = (today + timedelta(days=14)).isoformat()
+    path = "/api/care/profiles/" + str(uuid4())
+    medication_id = str(uuid4())
+    profile = {"name": "Fixture adult", "kind": "self"}
+    legacy = {"id": medication_id, "name": "Fixture medication", "review_day": review_day}
+    assert client.put(path, json={**profile, "medications": [legacy]}).status_code == 200
+
+    medication = {
+        "id": medication_id,
+        "name": "Fixture medication",
+        "days_per_repeat": 30,
+        "supply_end_on": end,
+        "repeats_remaining": 0,
+    }
+    client.put("/api/care/settings", json={"enabled": True})
+    saved = client.put(path, json={**profile, "medications": [medication]}).json()["profiles"][0]
+    assert saved["medications"][0]["plan"] == {
+        "supply_end": end,
+        "next_review": review_day,
+        "repeats_remaining": 0,
+    }
+    (renewal,) = saved["suggestions"]
+    assert renewal["title"] == "Plan a prescription renewal for Fixture medication"
+    assert renewal["due_on"] == end
+
+    medication.update(supply_end_on=None, repeats_remaining=None)
+    saved = client.put(path, json={**profile, "medications": [medication]}).json()["profiles"][0]
+    assert saved["medications"][0]["plan"] == {
+        "supply_end": None,
+        "next_review": review_day,
+        "repeats_remaining": None,
+    }
+    assert saved["suggestions"] == []

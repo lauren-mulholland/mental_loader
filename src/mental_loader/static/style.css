@@ -302,7 +302,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .care-demographics { align-items: start; }
 .care-preview-section { display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 9px; padding: 10px; min-width: 0; }
 .care-medication-section { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.care-duration { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); gap: 7px; }
+.care-collection { display: grid; gap: 8px; }
 .care-medication-plan { background: var(--sage); border-radius: 8px; padding: 10px; }
 .care-medication-plan dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin: 5px 0 0; }
 .care-medication-plan dt { color: var(--muted); font-size: 11px; }
@@ -314,8 +314,6 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 #care-dialog-content p { margin: 0; }
 #care-dialog a { color: var(--green); }
 .care-decision { padding-top: 0; width: 100%; }
-#care-dialog .care-checkbox { display: flex; align-items: center; gap: 5px; }
-#care-dialog .care-checkbox input { width: auto; accent-color: var(--green); }
 @media (max-width: 650px) {
   #care-workspace { grid-template-columns: minmax(0,1fr); }
   #care-profiles { display: flex; flex-wrap: wrap; }
@@ -386,9 +384,10 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   #planner-calendar, #planner-calendar:has(#appointment-follow-ups[hidden]) {
     grid-template-columns: minmax(0, 1fr); grid-template-areas: "controls" "calendar" "follow-ups";
   }
-  .planner-day-markers { display: flex; gap: 3px; }
+  .planner-day-markers { display: flex; flex-wrap: wrap; gap: 2px; }
   .planner-day-item { padding: 0; background: transparent; }
   .planner-day-label { display: none; }
+  .planner-day-item .planner-symbol { font-size: 11px; }
 }
 @media (pointer: coarse) {
   .planner-tabs button, .planner-actions button, .planner-row button, #planner-add-event { min-height: 44px; }

@@ -327,89 +327,116 @@ function selectCareLocations(form, previous) {
   });
 }
 
-function careDatePlus(day, amount, unit) {
-  if (!day || !Number.isInteger(amount) || amount < 1) return '';
-  const date = new Date(day + 'T12:00:00Z');
-  if (unit === 'months') {
-    const originalDay = date.getUTCDate();
-    date.setUTCDate(1);
-    date.setUTCMonth(date.getUTCMonth() + amount);
-    const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-    date.setUTCDate(Math.min(originalDay, lastDay));
-  } else {
-    date.setUTCDate(date.getUTCDate() + amount * (unit === 'weeks' ? 7 : 1));
+function careDaysBetween(start, end) {
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000;
+}
+
+function legacyDaysPerRepeat(record) {
+  if (!record.supply_length) return null;
+  if (record.supply_unit === 'months') {
+    const end = record.plan?.supply_end;
+    return record.last_collection && end ? careDaysBetween(record.last_collection, end) : null;
   }
-  return date.toISOString().slice(0, 10);
+  return record.supply_length * (record.supply_unit === 'weeks' ? 7 : 1);
 }
 
 function bindMedication(row, record) {
   const field = name => row.querySelector('[data-field="' + name + '"]');
   const part = name => row.querySelector('[data-' + name + ']');
+  const amount = input => input.validity.valid && input.value !== '' ? input.valueAsNumber : null;
   const today = inHouseholdDay();
-  const collected = field('last_collection');
-  collected.max = today;
-  const used = field('repeats_collected');
-  const allowed = field('repeats_allowed');
-  field('supply_unit').value = record.supply_unit || 'days';
-  row.dataset.refillDay = record.refill_day || '';
-  const sync = () => {
-    const end = careDatePlus(collected.value, Number(field('supply_length').value),
-      field('supply_unit').value);
-    const remaining = allowed.value !== '' && used.value !== '' ? Number(allowed.value) - Number(used.value) : null;
-    used.setCustomValidity(remaining < 0 ? 'Repeats collected cannot exceed repeats allowed.' : '');
-    const legacy = !end && row.dataset.refillDay;
-    part('legacy-refill').hidden = !legacy;
-    part('legacy-refill').textContent = legacy ? 'Saved refill date: ' + careDate(legacy) : '';
-    part('supply-end').textContent = end ? careDate(end) : '—';
-    part('remaining').textContent = remaining === null ? 'Unknown' : remaining < 0 ? 'Check repeat counts' : String(remaining);
-    part('next-step').textContent = remaining === 0 ? 'Plan a prescription renewal'
-      : remaining > 0 && end ? 'Plan the next refill' : 'Confirm repeats if you’re unsure';
+  const perRepeat = field('days_per_repeat');
+  const onHand = part('supply-days');
+  const remaining = field('repeats_remaining');
+  const log = part('log');
+  const collection = part('collection');
+  const collected = part('collected');
+  const status = part('log-status');
+
+  row.dataset.supplyEnd = record.plan?.supply_end || '';
+  perRepeat.value = (Object.hasOwn(record, 'days_per_repeat') ? record.days_per_repeat
+    : legacyDaysPerRepeat(record)) ?? '';
+  onHand.max = careDaysBetween(today, '9999-12-31');
+  onHand.value = row.dataset.supplyEnd ? Math.max(0, careDaysBetween(today, row.dataset.supplyEnd)) : '';
+  remaining.value = record.plan?.repeats_remaining ?? '';
+
+  function showCollection(show) {
+    collection.hidden = !show;
+    collected.disabled = !show;
+    log.setAttribute('aria-expanded', String(show));
+    collected.setCustomValidity('');
+    if (show) {
+      collected.value = '1';
+      collected.focus();
+    }
+  }
+
+  function updateEstimate() {
+    const end = row.dataset.supplyEnd;
+    const repeats = amount(remaining);
+    part('supply-end').textContent = end === today ? 'Today' : end ? careDate(end) : 'Unknown';
+    part('next-step').textContent = repeats === 0 ? 'Plan a prescription renewal' :
+      !end ? 'Enter days left to estimate the next refill' :
+      repeats === null ? 'Confirm how many repeats are left' : 'Plan the next refill';
+    log.disabled = amount(perRepeat) === null || amount(onHand) === null || repeats === 0
+      || !remaining.validity.valid;
+    if (log.disabled && !collection.hidden) showCollection(false);
+  }
+
+  function setSupplyEnd() {
+    const days = amount(onHand);
+    row.dataset.supplyEnd = days === null ? '' : plannerShift(today, days);
+  }
+
+  for (const input of [perRepeat, onHand, remaining]) {
+    input.addEventListener('input', () => {
+      if (input === onHand) setSupplyEnd();
+      status.textContent = '';
+      collected.setCustomValidity('');
+      updateEstimate();
+    });
+  }
+
+  function recordCollection() {
+    const count = amount(collected);
+    const repeats = amount(remaining);
+    const days = amount(onHand) + count * amount(perRepeat);
+    if (count === null) {
+      if (collected.value === '') collected.setCustomValidity('Enter how many repeats you collected.');
+    } else if (repeats !== null && count > repeats) {
+      collected.setCustomValidity('Enter a number no greater than the repeats you have left.');
+    } else if (days > Number(onHand.max)) {
+      collected.setCustomValidity('Check the quantity and days covered by one repeat.');
+    }
+    if (!collected.reportValidity()) return;
+
+    onHand.value = days;
+    if (repeats !== null) remaining.value = repeats - count;
+    setSupplyEnd();
+    showCollection(false);
+    updateEstimate();
+    status.textContent = count + (count === 1 ? ' repeat added' : ' repeats added') +
+      ' to your current supply. Save profile to keep this change.';
+    (log.disabled ? remaining : log).focus();
+  }
+
+  log.onclick = () => {
+    status.textContent = '';
+    showCollection(true);
   };
-  row.addEventListener('input', sync);
-  row.addEventListener('change', sync);
-  part('log').onclick = () => {
-    const day = document.createElement('input');
-    day.type = 'date';
-    day.required = true;
-    day.max = today;
-    const dateLabel = element('label', 'Collection date');
-    dateLabel.append(day);
-    const repeat = document.createElement('input');
-    repeat.type = 'checkbox';
-    repeat.checked = Boolean(collected.value);
-    const repeatLabel = element('label', '', 'care-checkbox');
-    repeatLabel.append(repeat, document.createTextNode(' This was a repeat'));
-    const feedback = element('p', '', 'fine');
-    feedback.setAttribute('role', 'status');
-    const actions = element('div', '', 'care-actions');
-    const recordCollection = actionButton('Record collection', () => {
-      if (!day.reportValidity()) return;
-      if (collected.value && day.value <= collected.value) {
-        feedback.textContent = 'Choose a date after the last recorded collection.';
-        return;
-      }
-      if (repeat.checked && used.value !== '') {
-        if (allowed.value !== '' && Number(used.value) >= Number(allowed.value)) {
-          feedback.textContent = 'No repeats are recorded as remaining. Check the prescription details first.';
-          return;
-        }
-        used.value = Number(used.value) + 1;
-      } else if (!repeat.checked) {
-        used.value = '0';
-        if (collected.value) allowed.value = '';
-      }
-      collected.value = day.value;
-      part('log-status').textContent = 'Collection recorded. Save profile to keep this change.';
-      sync();
-      $('#care-dialog').close();
-    }, '');
-    actions.append(recordCollection, actionButton('Cancel', () => $('#care-dialog').close(), 'quiet'));
-    const form = element('div', '', 'record-form care-decision');
-    form.append(dateLabel, repeatLabel, actions);
-    careDialog('Log a collection', form, feedback);
-    day.focus();
+  part('cancel-collection').onclick = () => {
+    showCollection(false);
+    log.focus();
   };
-  sync();
+  part('record-collection').onclick = recordCollection;
+  collected.oninput = () => collected.setCustomValidity('');
+  collected.onkeydown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      recordCollection();
+    }
+  };
+  updateEstimate();
 }
 
 function editCareProfile(previous) {
@@ -481,7 +508,7 @@ function editCareProfile(previous) {
           entry[input.dataset.field] = input.type === 'number' ? (value === '' ? null : Number(value))
             : input.type === 'date' ? value || null : value;
         }
-        if (row.dataset.refillDay) entry.refill_day = row.dataset.refillDay;
+        if (kind === 'medication') entry.supply_end_on = row.dataset.supplyEnd || null;
         return entry;
       });
     }

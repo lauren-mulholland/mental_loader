@@ -47,19 +47,24 @@ future local catalogue, and Canadian human guidance is pending. The dropdowns
 use the ISO country and subdivision data distributed by
 [pycountry](https://github.com/pycountry/pycountry).
 
-The [approved repeats mockup](mockups/care-medication-repeats.html) replaces
-the medication editor's **Prescription and review** section with a single
-**Supply and repeats** section. Enter the last collection, days, weeks or
-months of supply, and repeats allowed and collected. Care estimates the supply
-end date and remaining repeats. Month-end calculations use the last valid day
-of the target month. Counts can stay unknown. **Log a collection** updates the
-draft. **Save profile** applies the changes.
+The [approved supply and Planner mockup](mockups/care-supply-and-planner.html)
+reduces **Supply and repeats** to days covered by one repeat, days left in the
+current supply, and repeats left outside that supply. Counts can stay unknown.
+Care estimates the supply end date from the household date and shows the next
+step. Existing estimates and repeat counts prefill the new fields when known.
+
+**Log a collection** stays in the medication editor and now opens a quantity
+field below the estimate. Enter one or more repeats to add those days to the
+current supply and subtract the quantity from the repeats left, when known.
+Enter a new prescription's starting quantities directly in **Supply and
+repeats**. **Save profile** applies the draft. Recalculating reminders the user
+has already scheduled is a later increment.
 
 At zero repeats the form shows **Plan a prescription renewal**. After save,
 the renewal appears under **Suggested follow-ups**. The estimated supply end
 is shown when known, and the user can choose a private reminder date. Existing
-manually saved refill dates remain available until a supply estimate replaces
-them. Earlier medication review details remain in the saved record and in the
+manually saved refill dates supply the starting estimate. Earlier medication
+review details remain in the saved record and in the
 Care MCP interface. Existing reminders the user set and condition reviews
 continue through their established flows.
 

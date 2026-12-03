@@ -53,6 +53,9 @@ class Condition(RecordDetails):
 
 
 class MedicationDetails(RecordDetails):
+    days_per_repeat: int | None = Field(default=None, ge=1, le=36500)
+    supply_end_on: date | None = None
+    repeats_remaining: int | None = Field(default=None, ge=0, le=99)
     refill_day: date | None = None
     last_reviewed: date | None = None
     review_mode: Literal["interval", "date", "unknown"] | None = None
@@ -155,22 +158,27 @@ def medication_plan(medication):
     elif mode == "unknown":
         review = None
 
-    end = medication.get("refill_day")
-    collected = medication.get("last_collection")
-    supply_length = medication.get("supply_length")
-    unit = medication.get("supply_unit", "days")
-    if collected and supply_length:
-        start = date.fromisoformat(collected)
-        end_date = (
-            add_months(start, supply_length)
-            if unit == "months"
-            else (start + timedelta(days=supply_length * (7 if unit == "weeks" else 1)))
-        )
-        end = end_date.isoformat()
+    end = medication.get("supply_end_on")
+    if "supply_end_on" not in medication:
+        end = medication.get("refill_day")
+        collected = medication.get("last_collection")
+        supply_length = medication.get("supply_length")
+        unit = medication.get("supply_unit", "days")
+        if collected and supply_length:
+            start = date.fromisoformat(collected)
+            end_date = (
+                add_months(start, supply_length)
+                if unit == "months"
+                else (start + timedelta(days=supply_length * (7 if unit == "weeks" else 1)))
+            )
+            end = end_date.isoformat()
 
-    allowed = medication.get("repeats_allowed")
-    used = medication.get("repeats_collected")
-    remaining = allowed - used if allowed is not None and used is not None else None
+    remaining = medication.get("repeats_remaining")
+    if "repeats_remaining" not in medication:
+        allowed = medication.get("repeats_allowed")
+        used = medication.get("repeats_collected")
+        if allowed is not None and used is not None:
+            remaining = allowed - used
     return {"supply_end": end, "next_review": review, "repeats_remaining": remaining}
 
 
@@ -189,7 +197,9 @@ def validate_medication(medication, today):
 
 
 def serialize_medication(medication, previous=None):
-    value = medication.model_dump(mode="json")
+    supply_fields = {"days_per_repeat", "supply_end_on", "repeats_remaining"}
+    # An explicit blank clears an estimate. Older records derive it from their original inputs.
+    value = medication.model_dump(mode="json", exclude=supply_fields - medication.model_fields_set)
     review_fields = ("review_day", "last_reviewed", "review_mode", "review_months")
     # The Care editor no longer sends these fields. Preserve saved provider details.
     if previous and medication.model_fields_set.isdisjoint(review_fields):

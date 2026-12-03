@@ -3,7 +3,8 @@ const eventActions = {
   gift: 'Gift', call: 'Call or message', card: 'Birthday card', meal: 'Plan a meal',
   flowers: 'Flowers', experience: 'An experience', delivery: 'Post or deliver', cake: 'Cake or treats',
 };
-const calendarMarkers = {event: '●', task: '◇'};
+const calendarMarkers = {event: '●', due: '◇', reminder: '◈'};
+const calendarLabels = {event: 'Event', due: 'Task due', reminder: 'Task reminder'};
 let eventBoard = null;
 let eventTasks = [];
 let eventBirthdays = [];
@@ -63,12 +64,18 @@ function calendarEntries() {
     appointment,
     source: appointmentTime(appointment) + ' · Google Calendar · Only me',
   }));
-  const tasks = plannerCalendarTasks().map(task => ({
-    day: task.due_on, title: task.title, plannerTask: task,
-    birthday: task.event_kind === 'birthday' ? task.event_id : null,
-    holiday: task.event_kind === 'holiday' ? task.event_id : null,
-    source: 'Task due',
-  }));
+  const tasks = allPlannerTasks().filter(task => task.status === 'open').flatMap(task => {
+    const entry = {title: task.title, plannerTask: task};
+    if (task.due_on) {
+      return [{...entry, day: task.due_on, kind: 'due', source: calendarLabels.due}];
+    }
+    const next = plannerAlerts([task])[0]?.reminder.next_at;
+    if (!next) return [];
+    const time = new Date(next).toLocaleTimeString([], {
+      timeZone: me.timezone, hour: 'numeric', minute: '2-digit',
+    });
+    return [{...entry, day: inHouseholdDay(next), kind: 'reminder', source: 'Next reminder at ' + time}];
+  });
   const manual = plannerCalendarEvents().map(event => ({
     day: event.day, title: event.title, manualEvent: event,
     source: [event.time?.slice(0, 5) || 'All day', plannerVisibility(event)].join(' · '),
@@ -127,7 +134,7 @@ function showCalendarEntries(list, entries, showSource = true) {
       done.setAttribute('aria-label', 'Complete ' + item.title);
       row.append(done);
     }
-    if (showSource) row.append(calendarSymbol(item.plannerTask ? 'task' : 'event'));
+    if (showSource) row.append(calendarSymbol(item.kind || 'event'));
     const text = element('div', '', 'calendar-entry-copy');
     if (item.plannerTask) {
       text.append(actionButton(item.title, () => openPlannerTask(item.plannerTask.id), 'calendar-entry-link'));
@@ -234,12 +241,12 @@ function renderCalendar() {
     if (day === today) button.setAttribute('aria-current', 'date');
     button.setAttribute('aria-pressed', String(day === activeDay));
     button.setAttribute('aria-label', dateLabel(day, {month: 'long', day: 'numeric'}) +
-      (dayEvents.length ? ', ' + dayEvents.map(item => (item.plannerTask ? 'Task due: ' : 'Event: ') + item.title).join(', ') : ''));
+      (dayEvents.length ? ', ' + dayEvents.map(item => calendarLabels[item.kind || 'event'] + ': ' + item.title).join(', ') : ''));
     if (dayEvents.length) {
       const markers = element('span', '', 'planner-day-markers');
       markers.setAttribute('aria-hidden', 'true');
-      for (const type of ['event', 'task']) {
-        const group = dayEvents.filter(item => (item.plannerTask ? 'task' : 'event') === type);
+      for (const type of Object.keys(calendarMarkers)) {
+        const group = dayEvents.filter(item => (item.kind || 'event') === type);
         if (!group.length) continue;
         const label = group[0].title + (group.length > 1 ? ' +' + (group.length - 1) : '');
         const line = element('span', '', 'planner-day-item');
