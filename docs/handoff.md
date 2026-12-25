@@ -7,6 +7,57 @@ one external-agent workflow live through MCP, then test iPhone push using the ex
 Hermes scheduler. The [external-agent plan](external-agent-plan.md) covers the optional
 model pause and deferred scheduler migration. Current hosted data is disposable.
 
+## Start here — Google Calendar on iPhone, 25 December 2026
+
+Commit `88c1a25` implements the [approved calendar setup](mockups/google-calendar-setup.html).
+Before this handoff commit, local `main` and the local `origin/main` reference both pointed
+to the implementation commit.
+See the [Planner design notes](planner-design.md#google-calendar-setup) for the agreed flow
+and acceptance checks.
+
+- **Planner → Calendar sources** owns private, read-only Google event sync. After Google
+  consent, choose one or more calendars. An existing selection opens checked, and adding
+  a calendar keeps the other sources. Removing a source takes its events out of Planner
+  and keeps saved tasks and reminders. The agenda opens to the first upcoming synced
+  event and identifies the source calendar. The sources panel gives each calendar a
+  last successful sync and offers **Sync now**.
+- **Events → Google Calendar birthdays** remains a separate choice for the household
+  owner in a shared chat. Candidates come from the primary calendar and start unchecked
+  for first-time review. Only selected names and dates are shared and get preparation
+  reminders. Weekly birthday refresh has its own **Resync now** and pause controls.
+- Appointment calendars become eligible for refresh 30 minutes after their last attempt.
+  An active Planner or Events view can request a due refresh, and Hermes can pick up due
+  work in the background. The last recorded hosting state below has Hermes paused. Verify
+  its current state before expecting scheduled refresh or reminder delivery with the app
+  closed.
+
+### What the iPhone screenshots show
+
+The Planner calendar picker loaded three Google calendars and showed the primary
+calendar checked. The Events birthday picker loaded names and dates with zero selected.
+These captures establish that both pickers loaded on the phone. A saved multi-calendar
+selection, an ordinary event appearing in Planner, and a saved birthday import still
+need confirmation on the phone. Verify the deployed commit separately.
+Local verification passed 129 automated tests and 1440px and 390px browser acceptance
+checks using simulated Google responses. It covered selection, adding and removing
+sources, agenda navigation, reload, manual refresh, empty calendars, stopping sync,
+and the separate birthday flow.
+
+### Where to resume
+
+1. In Planner, add a second calendar with a known upcoming ordinary event. Save, open
+   the agenda, and confirm the event and its source label. Reload and reopen **Change
+   calendars** to confirm both remain checked. If a source is empty, verify its sync
+   status before treating the empty agenda as a failure.
+2. Reproduce the mobile picker layout shown in the capture. Each calendar checkbox
+   stacks above its label, unlike the side-by-side rows in the approved mockup and
+   the birthday picker. Inspect `#appointment-calendar-options .sync-person` and the
+   general `.record-form label` styling at phone width. If changing the interface,
+   follow the mockup approval workflow in `AGENTS.md`.
+3. If the owner wants to test a real shared birthday import, confirm whom to share
+   before saving the selection in Events. Then verify the birthday and preparation
+   reminders in Planner.
+
 ## Planner production verification — 25 December 2026 UTC
 
 Railway Web and Hermes are running GitHub commit `0ac4bc1`, which includes Planner.
