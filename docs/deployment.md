@@ -7,6 +7,13 @@ can then build both app services from GitHub main.
 
 ## Production deployment record
 
+With the household onboarding release, a fresh Web deployment can start with an empty
+database and create its first owner and household through **Create an account**. Existing
+deployments can also use signup to create a separate, empty household. The Web service runs
+migrations at startup. See [household onboarding](household-onboarding.md) for the flow.
+The original transfer steps below apply when importing an existing household. New households
+do not get a Hermes runtime or a scheduled reminder trigger during account setup.
+
 Production Web is https://web-production-3bf4f1ba.up.railway.app. Both app services build
 GitHub main. At the user's request this was initialized fresh, with no existing app/native
 state transferred. Shared readiness flags are now true; do not re-import the initial input

@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from sqlalchemy import delete, select, update
 
 from mental_loader.storage import (
+    AccountSession,
     CareMcpAccess,
     Household,
     LoginSession,
@@ -172,6 +173,7 @@ def grant_membership(db, household_id, user_id, role):
 
 def revoke_account_access(db, user):
     for model, column in (
+        (AccountSession, AccountSession.user_id),
         (LoginSession, LoginSession.user_id),
         (PushSubscription, PushSubscription.user_id),
         (OAuthAttempt, OAuthAttempt.user_id),

@@ -24,8 +24,16 @@ async function api(path, options = {}) {
   const response = await fetch(path, {
     credentials: 'same-origin',
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(me ? { 'X-Mental-Loader-Household': me.household_id } : {}),
+      ...options.headers,
+    },
   });
+  if (response.headers.get('X-Mental-Loader-Reload') === '1') {
+    location.replace('/');
+    throw new Error('The active household changed in another tab.');
+  }
   if (response.status === 401 && !['/api/login', '/api/login/options', '/api/account/recover'].includes(path)) {
     signedOut();
     throw new Error('Please sign in to your household.');
@@ -57,6 +65,7 @@ function signedOut() {
   me = null;
   $('#new-private-chat').disabled = true;
   clearPlanner();
+  clearHouseholdState();
   setView('planner');
   $('#messages').replaceChildren();
   $('#birthdays').replaceChildren();
@@ -209,7 +218,20 @@ async function refreshOnce() {
 }
 
 async function enter() {
+  accountState = await api('/api/account/session');
+  if (pendingHouseholdInvite && accountState.personal) {
+    await showInvitation(pendingHouseholdInvite);
+    return;
+  }
+  if (!accountState.active_household_id) {
+    if (accountState.households.length) showHouseholdPicker();
+    else showHouseholdPanel('get-started-panel');
+    return;
+  }
   me = await api('/api/me');
+  $('#switch-household').hidden = accountState.households.length < 2;
+  $('#household-settings-name').textContent = me.household;
+  $('#household-owner-controls').hidden = me.role !== 'owner';
   $('#household-name').textContent = me.household;
   $('#ai-badge').textContent = me.ai_enabled ? 'Hermes enabled · request limit' : 'Hermes off · No model spend';
   $('#push-status').textContent = me.push_configured ? 'Ready to connect this device.' : 'Generate VAPID keys to enable push.';
@@ -327,7 +349,7 @@ $('#login-form').onsubmit = async (event) => {
       method: 'POST', body: JSON.stringify(credentials),
     });
     const selected = $('#household-select').value;
-    if (choices.length > 1 && !choices.some((row) => row.id === selected)) {
+    if (!pendingHouseholdInvite && choices.length > 1 && !choices.some((row) => row.id === selected)) {
       const placeholder = textElement('option', 'Choose a household');
       placeholder.value = '';
       $('#household-select').replaceChildren(placeholder);
@@ -346,7 +368,8 @@ $('#login-form').onsubmit = async (event) => {
     const subscription = await registration?.pushManager?.getSubscription();
     if (subscription) await subscription.unsubscribe();
     await api('/api/login', { method: 'POST', body: JSON.stringify({
-      ...credentials, household_id: choices.length === 1 ? choices[0].id : selected,
+      ...credentials, household_id: (choices.length === 1 || pendingHouseholdInvite)
+        ? choices[0]?.id : selected || undefined,
     }) });
     setLoginMode(false);
     await enter();
@@ -551,18 +574,16 @@ $('#try-ideas').onclick = () => draftAssistant('Save a gift idea for ');
 $('#try-bulk').onclick = () => draftAssistant('Preview changing the usual gift budget for these people: ');
 
 
-$('#logout').onclick = async () => {
+async function logout() {
   try {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    const subscription = await registration?.pushManager?.getSubscription();
-    if (subscription) {
-      await api('/api/push-subscriptions', { method: 'DELETE', body: JSON.stringify(subscription.toJSON()) });
-      await subscription.unsubscribe();
-    }
     await api('/api/logout', { method: 'POST' });
     signedOut();
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (subscription) await subscription.unsubscribe();
   } catch (error) { notice(error.message); }
-};
+}
+$('#logout').onclick = logout;
 
 $('#notifications').onclick = async () => {
   try {
@@ -743,6 +764,8 @@ function setView(view, focus = false) {
   $('#notification-panel').hidden = view !== 'settings';
   $('#account-panel').hidden = view !== 'settings' || !me?.user_id;
   $('#setup-panel').hidden = view !== 'settings';
+  $('#household-settings').hidden = view !== 'settings' || !me?.user_id;
+  if (view === 'settings' && me?.role === 'owner') void loadHouseholdSettings();
   const future = ['meals', 'shopping', 'stock'].includes(view);
   $('#future-panel').hidden = !future;
   $('#view-grid').hidden = future || view === 'care' || view === 'planner';
@@ -777,6 +800,7 @@ bindPlanner();
 bindEvents();
 bindAppointments();
 bindCare();
+bindHouseholds();
 resetBirthday();
 $('#future-assistant').onclick = () => setView('assistant', true);
 setView(new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation') ? 'assistant' : 'planner'));

@@ -20,6 +20,5 @@ The approved mockup covers sign-in, invalid credentials, password visibility and
 the reset form. Production setup and reset show a newly issued recovery code
 once. Household membership and data stay on the existing account.
 
-SSO is a later increment. Email delivery for password resets and public
-self-registration are outside the personal pilot. Complete desktop and mobile
-verification of sign-in, setup and recovery before deployment.
+Account signup and invitations are covered in the [household onboarding design](household-onboarding.md).
+SSO and email delivery for password resets are later increments.

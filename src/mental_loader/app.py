@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -73,11 +74,14 @@ from mental_loader.planning import (
 from mental_loader.push import validate_endpoint
 from mental_loader.security import BodyLimit, rate_limit, validate_hosted
 from mental_loader.storage import (
+    AccountSession,
     AIUsage,
     AppointmentAccount,
     Conversation,
     ConversationParticipant,
     Household,
+    HouseholdCreation,
+    HouseholdInvitation,
     IntegrationConnection,
     LoginSession,
     Membership,
@@ -132,6 +136,47 @@ class PasswordSetup(LoginInput):
 class PasswordReset(RecoveryInput):
     email: EmailAddress
     password: str = Field(min_length=15, max_length=256)
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class Signup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+    email: EmailAddress
+    password: str = Field(min_length=15, max_length=256)
+
+
+class HouseholdSwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    household_id: UUID
+
+
+class HouseholdCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+    timezone: str = Field(max_length=60)
+    request_id: UUID
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_timezone(cls, value):
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError("Choose a valid time zone") from error
+        return value
+
+
+class InviteEmail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailAddress
+
+
+class InviteToken(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class MessageInput(BaseModel):
@@ -272,8 +317,14 @@ def create_app(settings=None, start_worker=True):
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
         if request.url.path in {
-            "/api/login", "/api/login/options", "/api/account/password",
-            "/api/account/recover", "/api/account/rotate",
+            "/api/login",
+            "/api/login/options",
+            "/api/account/password",
+            "/api/account/recover",
+            "/api/account/rotate",
+            "/api/signup",
+            "/api/invitations/preview",
+            "/api/invitations/accept",
         }:
             return JSONResponse(status_code=422, content={"detail": "Check the sign-in details."})
         return await request_validation_exception_handler(request, error)
@@ -287,12 +338,78 @@ def create_app(settings=None, start_worker=True):
             },
         )
 
-    def household(request: Request):
+    def browser_session(db, request):
         token = request.cookies.get("ml_session", "")
+        if not token:
+            raise HTTPException(401, "Sign in to your account")
+        hashed = digest(token)
+        login = db.get(LoginSession, hashed) or db.get(AccountSession, hashed)
+        if login is None or as_utc(login.expires_at) <= now():
+            raise HTTPException(401, "Sign in to your account")
+        return login
+
+    def account_session(db, request):
+        login = browser_session(db, request)
+        if login.user_id is None:
+            raise HTTPException(403, "Personal sign-in required")
+        return login
+
+    def clear_browser_session(db, request, *, replace=None):
+        if replace is not None:
+            model = type(replace)
+            removed = db.execute(
+                delete(model)
+                .where(model.token_hash == replace.token_hash, model.expires_at > now())
+                .execution_options(synchronize_session="fetch")
+            )
+            if not removed.rowcount:
+                raise HTTPException(401, "Sign in to your account")
+        else:
+            previous = request.cookies.get("ml_session", "")
+            if previous:
+                for model in (LoginSession, AccountSession):
+                    db.execute(delete(model).where(model.token_hash == digest(previous)))
+        device = request.cookies.get("ml_device", "")
+        if device:
+            db.execute(
+                delete(PushSubscription).where(PushSubscription.device_hash == digest(device))
+            )
+
+    def start_session(db, request, response, user_id, household_id=None, *, replace=None):
+        clear_browser_session(db, request, replace=replace)
+        device = request.cookies.get("ml_device", "")
+        if not (32 <= len(device) <= 128):
+            device = secrets.token_urlsafe(32)
+        token = secrets.token_urlsafe(32)
+        fields = dict(
+            token_hash=digest(token), user_id=user_id, expires_at=now() + timedelta(days=7)
+        )
+        if household_id is None:
+            db.add(AccountSession(**fields))
+        else:
+            db.add(LoginSession(**fields, household_id=household_id))
+        for name, value, age in (("ml_session", token, 604800), ("ml_device", device, 31536000)):
+            response.set_cookie(
+                name,
+                value,
+                httponly=True,
+                secure=settings.cookie_secure,
+                samesite="lax",
+                max_age=age,
+            )
+
+    def household(request: Request):
         with sessions() as db:
-            login = db.get(LoginSession, digest(token)) if token else None
-            if not login or as_utc(login.expires_at) <= now():
-                raise HTTPException(401, "Sign in to your household")
+            login = browser_session(db, request)
+            if isinstance(login, AccountSession):
+                raise HTTPException(403, "Choose a household first")
+            displayed_household = request.headers.get("X-Mental-Loader-Household")
+            if displayed_household and displayed_household != login.household_id:
+                raise HTTPException(
+                    409,
+                    "The active household changed in another tab.",
+                    headers={"X-Mental-Loader-Reload": "1"},
+                )
             tenant = db.get(Household, login.household_id)
             if login.user_id:
                 membership = db.get(Membership, (login.household_id, login.user_id))
@@ -567,45 +684,12 @@ def create_app(settings=None, start_worker=True):
             choices = login_households(
                 db, user, legacy_household, str(body.household_id) if body.household_id else None
             )
-            if not choices:
+            if not choices and (not isinstance(body, PasswordLogin) or body.household_id):
                 raise HTTPException(401, "Sign-in details or household are incorrect.")
             if len(choices) > 1:
                 raise HTTPException(409, "Choose a household to sign in.")
-            tenant = choices[0]
-            user_id = user.id if user else None
-            device = request.cookies.get("ml_device", "")
-            if not (32 <= len(device) <= 128):
-                device = secrets.token_urlsafe(32)
-            db.execute(
-                delete(PushSubscription).where(PushSubscription.device_hash == digest(device))
-            )
-            previous = db.get(LoginSession, digest(request.cookies.get("ml_session", "")))
-            if previous:
-                db.delete(previous)
-            token = secrets.token_urlsafe(32)
-            db.add(
-                LoginSession(
-                    token_hash=digest(token),
-                    household_id=tenant.id,
-                    user_id=user_id,
-                    expires_at=now() + timedelta(days=7),
-                )
-            )
-            response.set_cookie(
-                "ml_session",
-                token,
-                httponly=True,
-                secure=settings.cookie_secure,
-                samesite="lax",
-                max_age=604800,
-            )
-            response.set_cookie(
-                "ml_device",
-                device,
-                httponly=True,
-                secure=settings.cookie_secure,
-                samesite="lax",
-                max_age=31536000,
+            start_session(
+                db, request, response, user.id if user else None, choices[0].id if choices else None
             )
         return {"ok": True}
 
@@ -614,9 +698,90 @@ def create_app(settings=None, start_worker=True):
         with sessions() as db:
             user, legacy_household = check_login(db, body, request)
             choices = login_households(db, user, legacy_household)
-            if not choices:
+            if not choices and not isinstance(body, PasswordLogin):
                 raise HTTPException(401, "No household is available for this account.")
             return [{"id": row.id, "name": row.name} for row in choices]
+
+    @app.post("/api/signup", status_code=201)
+    def signup(body: Signup, request: Request, response: Response):
+        quota(f"signup:{request.client.host}", 12, 3600)
+        email = body.email.lower()
+        with sessions.begin() as db:
+            if db.scalar(select(User.id).where(User.email == email)):
+                raise HTTPException(409, "Use a different email address or sign in.")
+            user = User(
+                name=body.name,
+                email=email,
+                password_hash=hash_password(body.password),
+                access_hash=digest(secrets.token_urlsafe(32)),
+            )
+            db.add(user)
+            db.flush()
+            recovery = recovery_code(db, user)
+            start_session(db, request, response, user.id)
+        return {"recovery_code": recovery}
+
+    @app.get("/api/account/session")
+    def session_state(request: Request):
+        with sessions() as db:
+            login = browser_session(db, request)
+            active = login.household_id if isinstance(login, LoginSession) else None
+            if login.user_id is None:
+                return {"personal": False, "active_household_id": active, "households": []}
+            user = db.get(User, login.user_id)
+            choices = login_households(db, user, None)
+            return {
+                "personal": True,
+                "email": user.email,
+                "active_household_id": active,
+                "households": [{"id": row.id, "name": row.name} for row in choices],
+            }
+
+    @app.post("/api/account/household")
+    def switch_household(body: HouseholdSwitch, request: Request, response: Response):
+        with sessions.begin() as db:
+            login = account_session(db, request)
+            household_id = str(body.household_id)
+            if db.get(Membership, (household_id, login.user_id)) is None:
+                raise HTTPException(404, "Household not found")
+            if isinstance(login, AccountSession) or login.household_id != household_id:
+                start_session(db, request, response, login.user_id, household_id, replace=login)
+        return {"id": household_id}
+
+    @app.post("/api/households", status_code=201)
+    def create_household(body: HouseholdCreate, request: Request, response: Response):
+        quota(f"household-create:{request.client.host}", 15, 3600)
+        request_id = str(body.request_id)
+        with sessions.begin() as db:
+            login = account_session(db, request)
+            creation = db.get(HouseholdCreation, request_id)
+            if creation is None:
+                new_household = Household(
+                    name=body.name,
+                    timezone=body.timezone,
+                    access_hash=digest(secrets.token_urlsafe(32)),
+                )
+                db.add(new_household)
+                db.flush()
+                db.add(HouseholdCreation(request_id=request_id, household_id=new_household.id))
+                db.add(
+                    Membership(household_id=new_household.id, user_id=login.user_id, role="owner")
+                )
+                db.add(Conversation(household_id=new_household.id, visibility="household"))
+                db.flush()
+            else:
+                new_household = db.get(Household, creation.household_id)
+                membership = db.get(Membership, (new_household.id, login.user_id))
+                if (
+                    membership is None
+                    or membership.role != "owner"
+                    or (new_household.name, new_household.timezone) != (body.name, body.timezone)
+                ):
+                    raise HTTPException(409, "This household could not be created.")
+            household_id = new_household.id
+            if isinstance(login, AccountSession) or login.household_id != household_id:
+                start_session(db, request, response, login.user_id, household_id, replace=login)
+        return {"id": household_id}
 
     @app.post("/api/account/password")
     def set_up_password(body: PasswordSetup, response: Response, tenant=Depends(personal)):
@@ -852,16 +1017,7 @@ def create_app(settings=None, start_worker=True):
     @app.post("/api/logout")
     def logout(request: Request, response: Response):
         with sessions.begin() as db:
-            from sqlalchemy import delete
-
-            device = request.cookies.get("ml_device", "")
-            if device:
-                db.execute(
-                    delete(PushSubscription).where(PushSubscription.device_hash == digest(device))
-                )
-            login = db.get(LoginSession, digest(request.cookies.get("ml_session", "")))
-            if login:
-                db.delete(login)
+            clear_browser_session(db, request)
         response.delete_cookie("ml_session")
         return {"ok": True}
 
@@ -901,6 +1057,141 @@ def create_app(settings=None, start_worker=True):
                 .where(Membership.household_id == tenant.id)
             )
             return [dict(row._mapping) for row in rows]
+
+    def lock_invitation_household(db, tenant):
+        db.scalar(select(Household).where(Household.id == tenant.id).with_for_update())
+        membership = db.get(Membership, (tenant.id, tenant.user_id))
+        if membership is None or membership.role != "owner":
+            raise HTTPException(403, "Household owner access required")
+
+    def invitation_status(invitation):
+        if invitation.accepted_at:
+            return "accepted"
+        if invitation.revoked_at:
+            return "revoked"
+        return "expired" if as_utc(invitation.expires_at) <= now() else "pending"
+
+    @app.get("/api/household/invitations")
+    def invitations(tenant=Depends(owner)):
+        with sessions() as db:
+            rows = db.execute(
+                select(HouseholdInvitation, User.email)
+                .join(User, User.id == HouseholdInvitation.invitee_id)
+                .where(HouseholdInvitation.household_id == tenant.id)
+                .order_by(HouseholdInvitation.expires_at.desc())
+            )
+            return [
+                {
+                    "id": invite.id,
+                    "email": email,
+                    "status": invitation_status(invite),
+                    "expires_at": as_utc(invite.expires_at),
+                }
+                for invite, email in rows
+            ]
+
+    @app.post("/api/household/invitations", status_code=201)
+    def issue_invitation(body: InviteEmail, tenant=Depends(owner)):
+        quota(f"household-invite:{tenant.user_id}", 25, 3600)
+        email = body.email.lower()
+        token = secrets.token_urlsafe(32)
+        with sessions.begin() as db:
+            lock_invitation_household(db, tenant)
+            invitee = db.scalar(
+                select(User).where(User.email == email, User.password_hash.is_not(None))
+            )
+            if invitee is None:
+                raise HTTPException(
+                    404, "Ask the person to sign up first, then check their email address."
+                )
+            if db.get(Membership, (tenant.id, invitee.id)) is not None:
+                raise HTTPException(409, "This person is already a household member.")
+            invitation = db.scalar(
+                select(HouseholdInvitation).where(
+                    HouseholdInvitation.household_id == tenant.id,
+                    HouseholdInvitation.invitee_id == invitee.id,
+                )
+            )
+            if invitation is None:
+                invitation = HouseholdInvitation(household_id=tenant.id, invitee_id=invitee.id)
+                db.add(invitation)
+            invitation.token_hash = digest(token)
+            invitation.expires_at = now() + timedelta(days=7)
+            invitation.accepted_at = None
+            invitation.revoked_at = None
+            db.flush()
+            return {
+                "id": invitation.id,
+                "url": f"{settings.public_origin.rstrip('/')}/#invite={token}",
+            }
+
+    @app.delete("/api/household/invitations/{invitation_id}")
+    def revoke_invitation(invitation_id: UUID, tenant=Depends(owner)):
+        with sessions.begin() as db:
+            lock_invitation_household(db, tenant)
+            revoked = db.execute(
+                update(HouseholdInvitation)
+                .where(
+                    HouseholdInvitation.id == str(invitation_id),
+                    HouseholdInvitation.household_id == tenant.id,
+                    HouseholdInvitation.accepted_at.is_(None),
+                )
+                .values(revoked_at=now())
+            )
+            if not revoked.rowcount:
+                raise HTTPException(404, "Pending invitation not found")
+        return {"ok": True}
+
+    def pending_invitation(db, token, user_id):
+        invitation = db.scalar(
+            select(HouseholdInvitation).where(
+                HouseholdInvitation.token_hash == digest(token),
+                HouseholdInvitation.invitee_id == user_id,
+                HouseholdInvitation.accepted_at.is_(None),
+                HouseholdInvitation.revoked_at.is_(None),
+                HouseholdInvitation.expires_at > now(),
+            )
+        )
+        if invitation is None:
+            raise HTTPException(404, "This invitation is unavailable for your account.")
+        return invitation
+
+    @app.post("/api/invitations/preview")
+    def preview_invitation(body: InviteToken, request: Request):
+        quota(f"invite-preview:{request.client.host}", 60, 600)
+        with sessions() as db:
+            login = account_session(db, request)
+            invitation = pending_invitation(db, body.token, login.user_id)
+            return {"household": db.get(Household, invitation.household_id).name}
+
+    @app.post("/api/invitations/accept")
+    def accept_invitation(body: InviteToken, request: Request, response: Response):
+        quota(f"invite-accept:{request.client.host}", 30, 600)
+        with sessions.begin() as db:
+            login = account_session(db, request)
+            invitation = pending_invitation(db, body.token, login.user_id)
+            household_id = invitation.household_id
+            db.scalar(select(Household).where(Household.id == household_id).with_for_update())
+            accepted = db.execute(
+                update(HouseholdInvitation)
+                .where(
+                    HouseholdInvitation.id == invitation.id,
+                    HouseholdInvitation.token_hash == digest(body.token),
+                    HouseholdInvitation.accepted_at.is_(None),
+                    HouseholdInvitation.revoked_at.is_(None),
+                    HouseholdInvitation.expires_at > now(),
+                )
+                .values(accepted_at=now())
+                .execution_options(synchronize_session="fetch")
+            )
+            if not accepted.rowcount:
+                raise HTTPException(404, "This invitation is unavailable for your account.")
+            if db.get(Membership, (household_id, login.user_id)) is None:
+                db.add(Membership(household_id=household_id, user_id=login.user_id, role="member"))
+                db.flush()
+            if isinstance(login, AccountSession) or login.household_id != household_id:
+                start_session(db, request, response, login.user_id, household_id, replace=login)
+        return {"id": household_id}
 
     @app.delete("/api/members/{user_id}")
     def revoke_membership(user_id: str, tenant=Depends(owner)):
@@ -1242,7 +1533,15 @@ def create_app(settings=None, start_worker=True):
 
     index_html = (STATIC / "index.html").read_text(encoding="utf-8")
     # Browsers can retain assets from an earlier release even after refreshing the page.
-    for asset in ("style.css", "holidays.js", "events.js", "appointments.js", "care.js", "app.js"):
+    for asset in (
+        "style.css",
+        "holidays.js",
+        "events.js",
+        "appointments.js",
+        "care.js",
+        "households.js",
+        "app.js",
+    ):
         version = sha256((STATIC / asset).read_bytes()).hexdigest()[:16]
         index_html = index_html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={version}"')
 

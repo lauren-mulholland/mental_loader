@@ -18,6 +18,7 @@ will use existing assistants through MCP. Local model calls are off by default.
 | [Implementation plan](docs/implementation-plan.md) | Staged delivery, testing and readiness criteria |
 | [External-agent plan](docs/external-agent-plan.md) | Current product direction, Hermes pause, hosting and the first MCP pilot |
 | [Sign-in design](docs/sign-in-design.md) | Approved email and password flow, account setup and recovery |
+| [Household onboarding](docs/household-onboarding.md) | Signup, household creation, invitations and switching |
 | [Feasibility report](docs/feasibility.md) | Current evidence, setup instructions and outstanding live checks |
 
 The requirements describe the intended product. The feasibility report describes what has

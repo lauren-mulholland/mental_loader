@@ -17,6 +17,7 @@
   <script defer src="/static/appointments.js"></script>
   <script defer src="/static/care.js"></script>
   <script defer src="/static/planner.js"></script>
+  <script defer src="/static/households.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -25,6 +26,7 @@
       <div class="login-brand"><span aria-hidden="true">◇</span> Mental Loader</div>
       <section id="sign-in-panel">
         <h1 tabindex="-1">Sign in</h1>
+        <p id="invite-sign-in-note" hidden>Sign in with the email address your invitation was sent to.</p>
         <form id="login-form" method="post">
           <div id="password-fields">
             <label for="login-email">Email address</label>
@@ -47,7 +49,79 @@
         <div class="login-options">
           <button id="forgot-password" class="quiet" type="button">Forgot password?</button>
           <button id="use-access-code" class="quiet" type="button">Use an access code</button>
+          <button id="open-signup" class="quiet" type="button">Create an account</button>
         </div>
+      </section>
+      <section id="signup-panel" hidden>
+        <h1 tabindex="-1">Create an account</h1>
+        <form id="signup-form" method="post">
+          <label for="signup-name">Your name</label>
+          <input id="signup-name" name="name" autocomplete="name" maxlength="120" required>
+          <label for="signup-email">Email address</label>
+          <input id="signup-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+          <label for="signup-password">Password</label>
+          <div class="login-password">
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="256" aria-describedby="signup-hint" required>
+            <button id="show-signup-password" type="button" class="secondary" aria-controls="signup-password" aria-pressed="false">Show</button>
+          </div>
+          <p id="signup-hint">Use at least 15 characters.</p>
+          <p id="signup-feedback" class="login-feedback" role="alert" hidden></p>
+          <button type="submit">Create account</button>
+        </form>
+        <button id="close-signup" class="quiet login-link" type="button">Already have an account? Sign in</button>
+      </section>
+      <section id="signup-recovery-panel" hidden>
+        <h1 tabindex="-1">Save your recovery code</h1>
+        <p>Keep this code somewhere private. You’ll need it to reset your password.</p>
+        <textarea id="signup-recovery-code" readonly rows="2" spellcheck="false" aria-label="Recovery code"></textarea>
+        <button id="continue-signup" type="button">I’ve saved my code</button>
+      </section>
+      <section id="get-started-panel" hidden>
+        <h1 tabindex="-1">Get started</h1>
+        <div class="household-actions">
+          <button type="button" data-household-open="create-household-panel">Create a household</button>
+          <button type="button" class="secondary" data-household-open="join-household-panel">Join a household</button>
+        </div>
+        <button type="button" class="quiet login-link" data-account-signout>Sign out</button>
+      </section>
+      <section id="create-household-panel" hidden>
+        <h1 tabindex="-1">Create a household</h1>
+        <form id="create-household-form" method="post">
+          <label for="new-household-name">Household name</label>
+          <input id="new-household-name" maxlength="120" required>
+          <label for="new-household-timezone">Time zone</label>
+          <input id="new-household-timezone" list="household-timezones" maxlength="60" required>
+          <datalist id="household-timezones"></datalist>
+          <p id="create-household-feedback" class="login-feedback" role="alert" hidden></p>
+          <button type="submit">Create household</button>
+        </form>
+        <button type="button" class="quiet login-link" data-household-back>Back</button>
+      </section>
+      <section id="join-household-panel" hidden>
+        <h1 tabindex="-1">Join a household</h1>
+        <form id="join-household-form" method="post">
+          <label for="join-household-url">Invitation link</label>
+          <input id="join-household-url" type="url" maxlength="400" required>
+          <p id="join-household-feedback" class="login-feedback" role="alert" hidden></p>
+          <button type="submit">Continue</button>
+        </form>
+        <button type="button" class="quiet login-link" data-household-back>Back</button>
+        <button type="button" class="quiet login-link" data-account-signout>Sign out</button>
+      </section>
+      <section id="accept-invite-panel" hidden>
+        <h1 tabindex="-1" id="accept-invite-title">Join household?</h1>
+        <p id="accept-invite-email"></p>
+        <p>You’ll be able to see shared household records as a member.</p>
+        <p id="accept-invite-feedback" class="login-feedback" role="alert" hidden></p>
+        <button id="accept-invite" type="button">Join household</button>
+        <button type="button" class="quiet login-link" data-household-back>Back</button>
+      </section>
+      <section id="household-picker-panel" hidden>
+        <h1 tabindex="-1">Choose a household</h1>
+        <div id="household-picker-options" class="household-actions"></div>
+        <p id="household-picker-feedback" class="login-feedback" role="alert" hidden></p>
+        <button type="button" class="quiet login-link" data-household-back>Back</button>
+        <button type="button" class="quiet login-link" data-account-signout>Sign out</button>
       </section>
       <section id="recovery-panel" hidden>
         <h1 id="recovery-title" tabindex="-1">Reset password</h1>
@@ -93,6 +167,7 @@
       </nav>
       <p class="eyebrow">Your household</p>
       <h2 id="household-name">Household</h2>
+      <button id="switch-household" class="quiet" type="button" data-household-open="household-picker-panel" hidden>Switch household</button>
       <p class="sidebar-note">Make room for everything else.</p>
       <div class="section-label"><span>Conversations</span><button id="new-chat" class="quiet" aria-label="New conversation">+</button></div>
       <button id="new-private-chat" class="quiet" disabled>＋ New private chat</button>
@@ -514,6 +589,33 @@
                 <button type="submit" class="secondary">Replace codes and sign out</button>
               </form>
             </details>
+          </section>
+          <section id="household-settings" class="task-panel" hidden>
+            <h2>Household</h2>
+            <p id="household-settings-name"></p>
+            <section id="household-owner-controls" hidden>
+              <h3>Members</h3>
+              <ul id="household-member-list" class="household-list"></ul>
+              <form id="invite-household-form" class="record-form" method="post">
+                <label for="invite-household-email">Invite by email address
+                  <input id="invite-household-email" type="email" maxlength="254" aria-describedby="household-invite-hint" required>
+                </label>
+                <p id="household-invite-hint" class="fine">Use the address they signed up with. Share the link privately after creating it.</p>
+                <button type="submit" class="secondary">Create invite link</button>
+              </form>
+              <div id="household-new-invite" class="record-form" hidden>
+                <label for="household-share-url">Invite link
+                  <input id="household-share-url" type="url" readonly>
+                </label>
+                <button id="copy-household-invite" class="secondary" type="button">Copy invite link</button>
+              </div>
+              <ul id="household-invite-list" class="household-list"></ul>
+              <p id="household-invite-feedback" class="fine" role="status"></p>
+            </section>
+            <div class="household-actions">
+              <button class="secondary" type="button" data-household-open="create-household-panel">Create a household</button>
+              <button class="secondary" type="button" data-household-open="join-household-panel">Join a household</button>
+            </div>
           </section>
           <section id="setup-panel" class="task-panel" hidden>
             <p class="eyebrow">Your household, your way</p><h2>Setup at your pace.</h2>

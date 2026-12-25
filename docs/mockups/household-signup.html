@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mental Loader · Account and household preview</title>
+<style>
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --canvas: #f7f8f2; --paper: #fff; --ink: #263c35; --muted: #53695d;
+  --line: #dce5d9; --green: #245c50; --on-green: #fff; --soft: #e8f3eb; --alert: #963934;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #171e1b; --paper: #222d27; --ink: #e5eee6; --muted: #b0c4b6;
+    --line: #3c4e43; --green: #a3d7bd; --on-green: #17342a; --soft: #30483a; --alert: #ffb5ac;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--canvas); color: var(--ink); }
+main { display: grid; justify-items: center; gap: 20px; padding: clamp(20px, 7vw, 72px) 16px 32px; }
+.card, .preview-controls { width: min(100%, 470px); }
+.card { padding: clamp(22px, 7vw, 38px); background: var(--paper); border: 1px solid var(--line); border-radius: 22px; }
+.brand { display: flex; gap: 9px; align-items: center; margin-bottom: 26px; color: var(--green); font-weight: 650; }
+.brand span { font: 26px Georgia, serif; }
+h1 { margin: 0 0 18px; font: 37px/1.12 Georgia, serif; letter-spacing: -.6px; overflow-wrap: anywhere; }
+h2 { margin: 0; font-size: 17px; }
+p { color: var(--muted); line-height: 1.55; font-size: 14px; margin: 0 0 16px; }
+label { display: block; margin: 0 0 7px; font-size: 14px; font-weight: 600; }
+input, select, button { font: inherit; min-height: 44px; }
+input, select { width: 100%; min-width: 0; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+button { cursor: pointer; padding: 9px 13px; border: 1px solid var(--line); background: var(--paper); color: var(--green); border-radius: 10px; font-weight: 600; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.primary { width: 100%; background: var(--green); color: var(--on-green); border-color: var(--green); }
+.secondary { width: 100%; margin-top: 8px; }
+.link { background: transparent; border: 0; padding-inline: 0; text-decoration: underline; text-underline-offset: 3px; font-weight: 400; }
+.hint { font-size: 12px; }
+.feedback { color: var(--alert); }
+.password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 7px; }
+.password input { margin: 0; }
+.box { margin: 16px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); overflow-wrap: anywhere; }
+.box p { margin: 6px 0 0; }
+code { overflow-wrap: anywhere; }
+.list { padding: 0; margin: 8px 0 18px; list-style: none; }
+.list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
+.list strong { overflow-wrap: anywhere; }
+.stack { display: grid; gap: 8px; margin: 12px 0; }
+.preview-controls { padding-inline: 2px; }
+.preview-controls p { margin-bottom: 6px; }
+.preview-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-buttons button { font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <article class="card">
+    <div class="brand"><span aria-hidden="true">◇</span> Mental Loader</div>
+
+    <section id="sign-in">
+      <h1 tabindex="-1">Sign in</h1>
+      <form id="sign-in-form">
+        <label for="sign-in-email">Email address</label>
+        <input id="sign-in-email" type="email" autocomplete="username" required>
+        <label for="sign-in-password">Password</label>
+        <input id="sign-in-password" type="password" autocomplete="current-password" required>
+        <p id="sign-in-error" class="feedback" role="alert" hidden>Email or password is incorrect.</p>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+      <button class="link" type="button" data-screen="sign-up">Create an account</button>
+    </section>
+
+    <section id="sign-up" hidden>
+      <h1 tabindex="-1">Create an account</h1>
+      <form id="sign-up-form">
+        <label for="name">Your name</label>
+        <input id="name" autocomplete="name" maxlength="120" required>
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="username" maxlength="254" required>
+        <label for="password">Password</label>
+        <div class="password">
+          <input id="password" type="password" autocomplete="new-password" minlength="15" aria-describedby="password-hint" required>
+          <button id="toggle-password" type="button" aria-controls="password" aria-pressed="false">Show</button>
+        </div>
+        <p class="hint" id="password-hint">Use at least 15 characters.</p>
+        <button class="primary" type="submit">Create account</button>
+      </form>
+      <button class="link" type="button" data-screen="sign-in">Already have an account? Sign in</button>
+    </section>
+
+    <section id="recovery" hidden>
+      <h1 tabindex="-1">Save your recovery code</h1>
+      <p>Keep this code somewhere private. You’ll need it to reset your password.</p>
+      <div class="box"><code>example-recovery-code-only</code></div>
+      <button class="primary" type="button" data-screen="get-started">I’ve saved my code</button>
+    </section>
+
+    <section id="get-started" hidden>
+      <h1 tabindex="-1">Get started</h1>
+      <button class="primary" type="button" data-screen="create-household">Create a household</button>
+      <button class="secondary" type="button" data-screen="join-link">Join a household</button>
+    </section>
+
+    <section id="create-household" hidden>
+      <h1 tabindex="-1">Create a household</h1>
+      <form id="household-form">
+        <label for="household-name">Household name</label>
+        <input id="household-name" placeholder="E.g. Our home" maxlength="120" required>
+        <label for="timezone">Time zone</label>
+        <select id="timezone">
+          <option value="Australia/Sydney">Sydney</option>
+          <option value="Australia/Brisbane">Brisbane</option>
+          <option value="Australia/Perth">Perth</option>
+          <option value="Pacific/Auckland">Auckland</option>
+          <option value="Europe/London">London</option>
+          <option value="America/Los_Angeles">Los Angeles</option>
+          <option value="America/New_York">New York</option>
+        </select>
+        <button class="primary" type="submit">Create household</button>
+      </form>
+      <button class="link" type="button" data-screen="get-started">Back</button>
+    </section>
+
+    <section id="planner" hidden>
+      <h1 tabindex="-1">Planner</h1>
+      <p id="planner-household"></p>
+      <p>Your household has no tasks yet.</p>
+      <button id="manage-household" class="primary" type="button" data-screen="household-settings">Household settings</button>
+      <button id="switch-household" class="secondary" type="button" data-screen="household-picker" hidden>Switch household</button>
+    </section>
+
+    <section id="household-settings" hidden>
+      <h1 id="settings-title" tabindex="-1">Household settings</h1>
+      <h2>Members</h2>
+      <ul class="list" id="member-list"></ul>
+      <form id="invite-form">
+        <label for="invite-email">Invite by email address</label>
+        <input id="invite-email" type="email" maxlength="254" required aria-describedby="invite-hint">
+        <p class="hint" id="invite-hint">Use the address they signed up with. Share the link privately after creating it.</p>
+        <button class="primary" type="submit">Create invite link</button>
+      </form>
+      <div id="invitation" hidden>
+        <div class="box">
+          <strong id="invite-recipient"></strong>
+          <p id="invitation-state">Pending · expires in 7 days</p>
+        </div>
+        <label for="invite-url">Invite link</label>
+        <input id="invite-url" type="url" readonly>
+        <div class="stack">
+          <button id="copy-invite" type="button">Copy invite link</button>
+          <button id="revoke-invite" type="button">Revoke invitation</button>
+        </div>
+        <p id="invite-feedback" role="status" class="hint"></p>
+      </div>
+      <button class="link" type="button" data-screen="planner">Back to Planner</button>
+    </section>
+
+    <section id="join-link" hidden>
+      <h1 tabindex="-1">Join a household</h1>
+      <form id="join-form">
+        <label for="join-url">Invitation link</label>
+        <input id="join-url" type="url" required placeholder="https://…">
+        <p id="join-error" class="feedback" role="alert" hidden>This invitation is unavailable. Ask the household owner for a new link.</p>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+      <button class="link" type="button" data-screen="get-started">Back</button>
+    </section>
+
+    <section id="accept" hidden>
+      <h1 tabindex="-1">Join <span id="accept-household"></span>?</h1>
+      <p id="accept-email"></p>
+      <p>You’ll be able to see shared household records as a member.</p>
+      <button id="accept-join" class="primary" type="button">Join household</button>
+      <button class="link" type="button" data-screen="get-started">Back</button>
+    </section>
+
+    <section id="household-picker" hidden>
+      <h1 tabindex="-1">Choose a household</h1>
+      <div id="household-options" class="stack"></div>
+      <button class="link" type="button" data-screen="planner">Back to Planner</button>
+    </section>
+  </article>
+
+  <aside class="preview-controls" aria-label="Preview controls">
+    <p>Preview only. Use example details. The sample signed-up user is <strong>sam@example.com</strong>.</p>
+    <div class="preview-buttons">
+      <button type="button" data-screen="sign-in">Start at sign-in</button>
+      <button id="preview-owner" type="button">Try as owner</button>
+      <button id="preview-recipient" type="button">Open invite as guest</button>
+    </div>
+  </aside>
+</main>
+<script>
+const get = (id) => document.getElementById(id);
+const demoUrl = "https://mental-loader.example/join#preview";
+const owner = { name: "Alex", email: "alex@example.com", homes: [] };
+const guest = { name: "Sam", email: "sam@example.com", homes: [] };
+let current = owner;
+let activeHousehold = null;
+let invitation = null;
+let playOwner = { name: "Our home", owner, members: [owner] };
+let privateHome = { name: "Sam’s home", owner: guest, members: [guest] };
+guest.homes.push(privateHome);
+
+function screen(id) {
+  for (const section of document.querySelectorAll(".card > section")) {
+    section.hidden = section.id !== id;
+  }
+  get(id).querySelector("h1").focus({preventScroll: true});
+}
+
+function openPlanner(household) {
+  activeHousehold = household;
+  get("planner-household").textContent = household.name;
+  get("manage-household").hidden = household.owner !== current;
+  get("switch-household").hidden = current.homes.length < 2;
+  get("household-options").replaceChildren();
+  for (const home of current.homes) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = home.name;
+    button.onclick = () => openPlanner(home);
+    get("household-options").append(button);
+  }
+  screen("planner");
+}
+
+function settings() {
+  get("settings-title").textContent = activeHousehold.name;
+  get("member-list").replaceChildren();
+  for (const member of activeHousehold.members) {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    const role = document.createElement("span");
+    name.textContent = member.name;
+    role.textContent = member === activeHousehold.owner ? "Owner" : "Member";
+    row.append(name, role);
+    get("member-list").append(row);
+  }
+  const visible = Boolean(invitation && invitation.household === activeHousehold);
+  get("invitation").hidden = !visible;
+  if (visible) {
+    get("invite-recipient").textContent = invitation.email;
+    get("invitation-state").textContent = invitation.state === "pending"
+      ? "Pending · expires in 7 days"
+      : invitation.state === "accepted" ? "Accepted" : "Revoked";
+    for (const id of ["invite-url", "copy-invite", "revoke-invite"]) {
+      get(id).disabled = invitation.state !== "pending";
+    }
+    get("invite-url").value = invitation.state === "pending" ? demoUrl : "";
+  }
+  screen("household-settings");
+}
+
+function previewInvitation() {
+  get("join-error").hidden = true;
+  get("join-url").value = demoUrl;
+  if (invitation?.state !== "pending" || invitation.email !== current.email) {
+    screen("join-link");
+    get("join-error").hidden = false;
+    return;
+  }
+  get("accept-household").textContent = invitation.household.name;
+  get("accept-email").textContent = "Signed in as " + current.email;
+  screen("accept");
+}
+
+for (const button of document.querySelectorAll("[data-screen]")) {
+  button.onclick = () => {
+    if (button.dataset.screen === "household-settings") settings();
+    else if (button.dataset.screen === "planner") openPlanner(activeHousehold);
+    else {
+      if (button.dataset.screen === "join-link") get("join-error").hidden = true;
+      screen(button.dataset.screen);
+    }
+  };
+}
+
+get("toggle-password").onclick = () => {
+  const visible = get("password").type === "password";
+  get("password").type = visible ? "text" : "password";
+  get("toggle-password").textContent = visible ? "Hide" : "Show";
+  get("toggle-password").setAttribute("aria-pressed", String(visible));
+};
+
+get("sign-up-form").onsubmit = (event) => {
+  event.preventDefault();
+  current = { name: get("name").value, email: get("email").value.toLowerCase(), homes: [] };
+  get("sign-up-form").reset();
+  screen("recovery");
+};
+
+get("sign-in-form").onsubmit = (event) => {
+  event.preventDefault();
+  const email = get("sign-in-email").value.toLowerCase();
+  const account = [owner, guest, current].find((user) => user.email === email);
+  const valid = Boolean(account && get("sign-in-password").value);
+  get("sign-in-error").hidden = valid;
+  if (!valid) return;
+  current = account;
+  get("sign-in-form").reset();
+  if (current.homes.length) openPlanner(current.homes[0]);
+  else screen("get-started");
+};
+
+get("household-form").onsubmit = (event) => {
+  event.preventDefault();
+  const name = get("household-name").value.trim();
+  if (!name) return;
+  const home = { name, owner: current, members: [current] };
+  current.homes.push(home);
+  playOwner = home;
+  get("household-form").reset();
+  openPlanner(home);
+};
+
+get("invite-form").onsubmit = (event) => {
+  event.preventDefault();
+  invitation = {
+    email: get("invite-email").value.toLowerCase(),
+    household: activeHousehold,
+    state: "pending",
+  };
+  get("invite-feedback").textContent = "";
+  get("invite-form").reset();
+  settings();
+};
+
+get("copy-invite").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(demoUrl);
+    get("invite-feedback").textContent = "Invite link copied.";
+  } catch {
+    get("invite-url").select();
+    get("invite-feedback").textContent = "Select and copy the invitation link.";
+  }
+};
+
+get("revoke-invite").onclick = () => {
+  invitation.state = "revoked";
+  get("invite-feedback").textContent = "";
+  settings();
+};
+
+get("join-form").onsubmit = (event) => {
+  event.preventDefault();
+  if (get("join-url").value.trim() === demoUrl) previewInvitation();
+  else get("join-error").hidden = false;
+};
+
+get("accept-join").onclick = () => {
+  if (invitation?.state !== "pending" || invitation.email !== current.email) return;
+  const home = invitation.household;
+  if (!home.members.includes(current)) home.members.push(current);
+  if (!current.homes.includes(home)) current.homes.push(home);
+  invitation.state = "accepted";
+  openPlanner(home);
+};
+
+get("preview-owner").onclick = () => {
+  current = playOwner.owner;
+  if (!current.homes.includes(playOwner)) current.homes.push(playOwner);
+  activeHousehold = playOwner;
+  settings();
+};
+
+get("preview-recipient").onclick = () => {
+  current = guest;
+  previewInvitation();
+};
+</script>
+</body>
+</html>

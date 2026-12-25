@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import Date, DateTime, create_engine, func, inspect, select, text
 
-from mental_loader.migrations import REVISIONS, v013_planner
+from mental_loader.migrations import REVISIONS, v013_planner, v015_household_onboarding
 from mental_loader.security import Vault
 from mental_loader.storage import Base, database
 
@@ -118,10 +118,9 @@ def restore_backup(settings, source, target_url, homes_output):
     archive_revisions = payload.get("revisions")
     planner_index = revisions.index("013")
     before_planner = archive_revisions == revisions[:planner_index]
-    before_passwords = archive_revisions == revisions[:revisions.index("014")]
-    if payload.get("version") != 1 or not (
-        archive_revisions == revisions or before_planner or before_passwords
-    ):
+    if payload.get("version") != 1 or archive_revisions not in [
+        revisions[:length] for length in range(planner_index, len(revisions) + 1)
+    ]:
         raise ValueError("Restore requires compatible schema revisions")
     homes_output = Path(homes_output)
     if homes_output.exists():
@@ -129,6 +128,8 @@ def restore_backup(settings, source, target_url, homes_output):
     tables = payload["tables"]
     expected = set(Base.metadata.tables)
     added = {table.name for table in v013_planner.TABLES} if before_planner else set()
+    if "015" not in archive_revisions:
+        added.update(table.name for table in v015_household_onboarding.TABLES)
     if set(tables) != expected - added:
         raise ValueError("Backup table manifest does not match the schema")
     tables.update({name: [] for name in added})
@@ -161,6 +162,8 @@ def restore_backup(settings, source, target_url, homes_output):
                 raise ValueError("Restore only accepts an empty destination database")
             for table in Base.metadata.sorted_tables:
                 if table.name in {
+                    "account_sessions",
+                    "household_invitations",
                     "login_sessions",
                     "oauth_attempts",
                     "runtime_bindings",

@@ -412,3 +412,14 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 @media (prefers-color-scheme: dark) {
   .login-card .login-feedback { color: #ffb5ac; }
 }
+
+.household-actions { display: grid; gap: 8px; }
+.login-card .household-actions .secondary { font-size: 14px; }
+#switch-household { margin: 0 0 8px; align-self: start; }
+.household-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.household-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+#household-settings .household-actions { margin-top: 16px; }
+#household-settings h3 { font-size: 14px; }
+@media (max-width: 650px) {
+  .sidebar #switch-household { order: 2; margin: 0; padding-left: 0; }
+}

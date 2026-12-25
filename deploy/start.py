@@ -58,17 +58,19 @@ def web_environment():
     os.environ["COOKIE_SECURE"] = "true"
     os.environ["HOSTED_MODE"] = "true"
     os.environ["ALLOW_LEGACY_LOGIN"] = "false"
-    os.environ["PAAS_PERSONAL_RUNTIME"] = "true"
-    if not os.environ.get("HERMES_BASE_URL"):
-        if os.environ.get("HERMES_HOST"):
-            host = require("HERMES_HOST")
-            os.environ["HERMES_BASE_URL"] = f"http://{host}:{os.environ.get('HERMES_PORT', '8642')}"
-        else:
-            os.environ["HERMES_BASE_URL"] = "http://" + require("HERMES_HOSTPORT")
+    os.environ["PAAS_PERSONAL_RUNTIME"] = "false"
+    if os.environ.get("HERMES_HOUSEHOLD_ID"):
+        os.environ["PAAS_PERSONAL_RUNTIME"] = "true"
+        if not os.environ.get("HERMES_BASE_URL"):
+            if os.environ.get("HERMES_HOST"):
+                host = require("HERMES_HOST")
+                port = os.environ.get("HERMES_PORT", "8642")
+                os.environ["HERMES_BASE_URL"] = f"http://{host}:{port}"
+            else:
+                os.environ["HERMES_BASE_URL"] = "http://" + require("HERMES_HOSTPORT")
+        require("HERMES_API_KEY", 16)
+        require("HERMES_TOOL_TOKEN", 32)
     require("DATABASE_URL")
-    require("HERMES_API_KEY", 16)
-    require("HERMES_HOUSEHOLD_ID")
-    require("HERMES_TOOL_TOKEN", 32)
     app_key = base64.urlsafe_b64decode(require("APP_SECRET_KEY_B64"))
     if len(app_key) != 32:
         raise RuntimeError("APP_SECRET_KEY_B64 must encode 32 bytes")
@@ -147,24 +149,6 @@ def main():
     os.chdir(ROOT)
     if role == "web":
         web_environment()
-        # Ensure this is the restored personal household, not a fresh empty database.
-        from sqlalchemy import select
-
-        from mental_loader.config import Settings
-        from mental_loader.storage import Household, Membership, database
-
-        engine, sessions = database(Settings().database_url)
-        with sessions() as db:
-            if not db.scalar(select(Household.id).where(
-                Household.id == os.environ["HERMES_HOUSEHOLD_ID"]
-            )):
-                raise RuntimeError("Restore the household database before enabling the app")
-            if not db.scalar(select(Membership.user_id).where(
-                Membership.household_id == os.environ["HERMES_HOUSEHOLD_ID"],
-                Membership.role == "owner",
-            ).limit(1)):
-                raise RuntimeError("Create a personal household owner before enabling the app")
-        engine.dispose()
         os.execvp("uvicorn", [
             "uvicorn", "mental_loader.app:create_app", "--factory", "--host", "0.0.0.0",
             "--port", str(port), "--workers", "1", "--timeout-graceful-shutdown", "20",

@@ -61,12 +61,39 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))
 
 
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class HouseholdCreation(Base):
+    __tablename__ = "household_creations"
+    request_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    household_id: Mapped[str] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), unique=True
+    )
+
+
 class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (CheckConstraint("role IN ('owner', 'member')"),)
     household_id: Mapped[str] = mapped_column(ForeignKey("households.id"), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     role: Mapped[str] = mapped_column(String(20))
+
+
+class HouseholdInvitation(Base):
+    __tablename__ = "household_invitations"
+    __table_args__ = (UniqueConstraint("household_id", "invitee_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    household_id: Mapped[str] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"))
+    invitee_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Conversation(Base):
