@@ -1,13 +1,12 @@
-"""Operator-provisioned accounts for the local sharing foundations.
-
-Personal codes are random bearer credentials, not user-chosen passwords. A hosted
-identity provider, recovery and public onboarding remain a later phase 2 decision.
-"""
+"""Operator-provisioned accounts, local passwords and offline recovery."""
 
 import secrets
 from dataclasses import dataclass
 from datetime import UTC
+from threading import BoundedSemaphore
 
+from cryptography.exceptions import InvalidKey
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from sqlalchemy import delete, select, update
 
 from mental_loader.storage import (
@@ -20,6 +19,28 @@ from mental_loader.storage import (
     User,
     digest,
 )
+
+# Keep simultaneous memory-hard operations bounded on the small hosted Web service.
+password_slots = BoundedSemaphore(2)
+
+
+def hash_password(password):
+    with password_slots:
+        return Argon2id(
+            salt=secrets.token_bytes(16), length=32, iterations=2, lanes=1, memory_cost=19 * 1024
+        ).derive_phc_encoded(password.encode())
+
+
+dummy_password_hash = hash_password(secrets.token_urlsafe(32))
+
+
+def verify_password(password, password_hash):
+    with password_slots:
+        try:
+            Argon2id.verify_phc_encoded(password.encode(), password_hash or dummy_password_hash)
+        except InvalidKey:
+            return False
+    return password_hash is not None
 
 
 @dataclass(frozen=True)
@@ -149,11 +170,7 @@ def grant_membership(db, household_id, user_id, role):
         db.add(Membership(household_id=household_id, user_id=user_id, role=role))
 
 
-def rotate_credentials(db, user):
-    """One-time recovery or operator reset invalidates sessions and device delivery."""
-    access = secrets.token_urlsafe(32)
-    user.access_hash = digest(access)
-    recovery = recovery_code(db, user)
+def revoke_account_access(db, user):
     for model, column in (
         (LoginSession, LoginSession.user_id),
         (PushSubscription, PushSubscription.user_id),
@@ -165,4 +182,12 @@ def rotate_credentials(db, user):
         .where(CareMcpAccess.user_id == user.id)
         .values(token_hash=None, expires_at=None)
     )
-    return {"access_code": access, "recovery_code": recovery}
+
+
+def rotate_credentials(db, user):
+    """Issue fresh bootstrap codes after legacy recovery or an operator reset."""
+    access = secrets.token_urlsafe(32)
+    user.access_hash = digest(access)
+    user.password_hash = None
+    revoke_account_access(db, user)
+    return {"access_code": access, "recovery_code": recovery_code(db, user)}

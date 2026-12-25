@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mental Loader · Sign-in preview</title>
+<style>
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --canvas: #f7f8f2; --paper: #fff; --ink: #263c35; --muted: #53695d;
+  --line: #dce5d9; --green: #245c50; --on-green: #fff; --error: #963934;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #171e1b; --paper: #222d27; --ink: #e5eee6; --muted: #b0c4b6;
+    --line: #3c4e43; --green: #a3d7bd; --on-green: #17342a; --error: #ffb5ac;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); }
+main { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.card { width: min(100%, 420px); padding: clamp(22px, 7vw, 38px); background: var(--paper); border: 1px solid var(--line); border-radius: 22px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; color: var(--green); margin-bottom: 26px; }
+.brand span { font: 26px Georgia, serif; }
+h1 { font: 37px/1.1 Georgia, serif; letter-spacing: -.6px; margin: 0 0 22px; }
+p { font-size: 14px; line-height: 1.55; color: var(--muted); }
+label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 7px; }
+input, button { font: inherit; min-height: 44px; }
+input { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--ink); }
+.field { margin-bottom: 16px; }
+.password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+button { cursor: pointer; border-radius: 10px; padding: 8px 12px; border: 1px solid var(--line); color: var(--green); background: var(--paper); }
+.primary { display: block; width: 100%; border: 0; background: var(--green); color: var(--on-green); font-weight: 650; }
+.link { border: 0; background: transparent; padding-inline: 0; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.feedback { color: var(--error); margin: 6px 0 12px; }
+.preview { border-top: 1px solid var(--line); margin: 14px 0 0; padding-top: 10px; font-size: 12px; }
+</style>
+<main>
+  <div class="card">
+    <div class="brand"><span aria-hidden="true">◇</span> Mental Loader</div>
+    <section id="sign-in">
+      <h1 tabindex="-1">Sign in</h1>
+      <form id="login">
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="username" autocapitalize="none" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password">
+            <input id="password" type="password" autocomplete="current-password" required>
+            <button id="toggle" type="button" aria-controls="password" aria-pressed="false">Show</button>
+          </div>
+        </div>
+        <p class="feedback" id="login-feedback" role="alert" hidden>Email or password is incorrect.</p>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+      <button class="link" type="button" data-screen="recovery">Forgot password?</button>
+      <p class="preview">Preview only. Use <strong>demo@example.com</strong> and <strong>demo-password</strong>.</p>
+    </section>
+    <section id="recovery" hidden>
+      <h1 tabindex="-1">Reset password</h1>
+      <p>Use your saved recovery code to choose a new password.</p>
+      <form id="reset">
+        <div class="field">
+          <label for="recovery-email">Email address</label>
+          <input id="recovery-email" type="email" autocomplete="username" autocapitalize="none" required>
+        </div>
+        <div class="field">
+          <label for="recovery-code">Recovery code</label>
+          <input id="recovery-code" type="password" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input id="new-password" type="password" autocomplete="new-password" minlength="15" required aria-describedby="password-hint">
+          <p id="password-hint">Use at least 15 characters.</p>
+        </div>
+        <p class="feedback" id="reset-feedback" role="alert" hidden>The email or recovery code could not be verified.</p>
+        <button class="primary" type="submit">Set new password</button>
+      </form>
+      <button class="link" type="button" data-screen="sign-in">Back to sign in</button>
+      <p class="preview">Preview recovery code <strong>demo-recovery</strong>.</p>
+    </section>
+    <section id="complete" hidden>
+      <h1 tabindex="-1" id="result-title"></h1>
+      <p id="result-detail"></p>
+      <button class="primary" type="button" data-screen="sign-in">Back to sign in</button>
+    </section>
+  </div>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const email = "demo@example.com";
+let demoPassword = "demo-password";
+
+function show(screen) {
+  for (const section of document.querySelectorAll(".card > section")) {
+    section.hidden = section.id !== screen;
+  }
+  byId("login-feedback").hidden = true;
+  byId("reset-feedback").hidden = true;
+  byId(screen).querySelector("h1").focus();
+}
+
+function finish(title, detail) {
+  byId("result-title").textContent = title;
+  byId("result-detail").textContent = detail;
+  show("complete");
+}
+
+document.querySelectorAll("[data-screen]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.screen === "recovery") {
+      byId("recovery-email").value = byId("email").value;
+    }
+    show(button.dataset.screen);
+  });
+});
+
+byId("toggle").addEventListener("click", () => {
+  const password = byId("password");
+  const visible = password.type === "password";
+  password.type = visible ? "text" : "password";
+  byId("toggle").textContent = visible ? "Hide" : "Show";
+  byId("toggle").setAttribute("aria-pressed", String(visible));
+});
+
+byId("login").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const valid = byId("email").value.toLowerCase() === email && byId("password").value === demoPassword;
+  byId("login-feedback").hidden = valid;
+  if (valid) {
+    byId("password").value = "";
+    finish("Signed in", "In the live app, you’d go straight to Planner.");
+  }
+});
+
+byId("reset").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const valid = byId("recovery-email").value.toLowerCase() === email && byId("recovery-code").value === "demo-recovery";
+  byId("reset-feedback").hidden = valid;
+  if (valid) {
+    demoPassword = byId("new-password").value;
+    byId("reset").reset();
+    finish("Password updated", "You can now sign in with your new demo password.");
+  }
+});
+</script>
+</html>

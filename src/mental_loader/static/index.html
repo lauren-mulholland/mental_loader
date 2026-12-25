@@ -21,29 +21,61 @@
 </head>
 <body>
   <div id="login-screen" class="login-wrap">
-    <div class="login-card"><form id="login-form">
-      <div class="brand-mark" aria-hidden="true">m.</div>
-      <p class="eyebrow">A little less to carry</p>
-      <h1>Your household,<br>a little lighter.</h1>
-      <p>A quiet place for the things you’re keeping in your head.</p>
-      <label for="access-code">Personal or local household access code</label>
-      <input id="access-code" type="password" autocomplete="current-password" required minlength="32">
-      <label id="household-select-label" for="household-select" hidden>Choose your household</label>
-      <select id="household-select" hidden></select>
-      <button type="submit">Open my household <span aria-hidden="true">↗</span></button>
-      <p class="fine">Use your personal code if your household has accounts. Otherwise, use the code in your local .local/access-codes.json file.</p>
-    </form>
-    <details class="recovery-panel"><summary>Recover your personal account</summary>
-      <form id="recovery-form">
-        <label for="recovery-code">Offline recovery code</label>
-        <input id="recovery-code" type="password" autocomplete="off" minlength="32" required>
-        <button type="submit">Recover account</button>
-      </form>
-    </details>
-    <div id="credential-result" hidden>
-      <p class="fine">Save both codes now. Your previous sign-in code and sessions have been revoked. Keep the recovery code somewhere private and separate.</p>
-      <textarea id="new-credentials" readonly rows="6" spellcheck="false" autocomplete="off" aria-label="New account credentials"></textarea>
-    </div></div>
+    <div class="login-card">
+      <div class="login-brand"><span aria-hidden="true">◇</span> Mental Loader</div>
+      <section id="sign-in-panel">
+        <h1 tabindex="-1">Sign in</h1>
+        <form id="login-form" method="post">
+          <div id="password-fields">
+            <label for="login-email">Email address</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            <label for="login-password">Password</label>
+            <div class="login-password">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+              <button id="show-password" type="button" class="secondary" aria-controls="login-password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          <div id="access-code-fields" hidden>
+            <label for="access-code">Access code</label>
+            <input id="access-code" type="password" autocomplete="off" minlength="32" maxlength="128" required disabled>
+          </div>
+          <label id="household-select-label" for="household-select" hidden>Choose your household</label>
+          <select id="household-select" hidden></select>
+          <p id="login-feedback" class="login-feedback" role="alert" hidden></p>
+          <button type="submit">Sign in</button>
+        </form>
+        <div class="login-options">
+          <button id="forgot-password" class="quiet" type="button">Forgot password?</button>
+          <button id="use-access-code" class="quiet" type="button">Use an access code</button>
+        </div>
+      </section>
+      <section id="recovery-panel" hidden>
+        <h1 id="recovery-title" tabindex="-1">Reset password</h1>
+        <p>Use your saved recovery code.</p>
+        <form id="recovery-form" method="post">
+          <div id="reset-email-field">
+            <label for="reset-email">Email address</label>
+            <input id="reset-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+          </div>
+          <label for="recovery-code">Recovery code</label>
+          <input id="recovery-code" type="password" autocomplete="off" minlength="32" maxlength="128" required>
+          <div id="reset-password-field">
+            <label for="reset-password">New password</label>
+            <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="256" aria-describedby="reset-password-hint" required>
+            <p id="reset-password-hint">Use at least 15 characters.</p>
+          </div>
+          <p id="recovery-feedback" class="login-feedback" role="alert" hidden></p>
+          <button id="reset-submit" type="submit">Set new password</button>
+        </form>
+        <button id="cancel-recovery" class="quiet login-link" type="button">Back to sign in</button>
+      </section>
+      <section id="credential-result" hidden>
+        <h1 tabindex="-1">Save your recovery code</h1>
+        <p>Keep it somewhere private. You’ll need it if you lose access to your account.</p>
+        <textarea id="new-credentials" readonly rows="4" spellcheck="false" autocomplete="off" aria-label="New account credentials"></textarea>
+        <button id="return-to-sign-in" type="button">Back to sign in</button>
+      </section>
+    </div>
   </div>
 
   <div id="workspace" class="workspace" hidden>
@@ -463,7 +495,19 @@
             <button id="disconnect-calendar" class="quiet" hidden>Disconnect calendar</button>
             <button id="read-calendar" class="quiet" hidden>Show upcoming events</button>
             <ul id="calendar-events"></ul>
-            <details><summary>Replace sign-in and recovery codes</summary>
+            <details id="password-setup" hidden><summary>Set up email sign-in</summary>
+              <form id="password-setup-form" method="post">
+                <label for="setup-code">Current personal code</label>
+                <input id="setup-code" type="password" autocomplete="off" minlength="32" maxlength="128" required>
+                <label for="setup-email">Email address</label>
+                <input id="setup-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+                <label for="setup-password">Password</label>
+                <input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="256" aria-describedby="setup-password-hint" required>
+                <p id="setup-password-hint" class="fine">Use at least 15 characters. You’ll receive a new recovery code and sign in again.</p>
+                <button type="submit" class="secondary">Save email sign-in</button>
+              </form>
+            </details>
+            <details id="legacy-rotate"><summary>Replace sign-in and recovery codes</summary>
               <form id="rotate-form">
                 <label for="current-code">Current personal code</label>
                 <input id="current-code" type="password" autocomplete="current-password" minlength="32" required>

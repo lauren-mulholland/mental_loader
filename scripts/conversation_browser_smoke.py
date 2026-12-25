@@ -111,25 +111,32 @@ def main():
                     assert not errors, errors
                     # Exercise the actual sign-in and one-time recovery controls.
                     page.locator("[data-view=settings]").click()
-                    page.locator("#account-panel details summary").click()
+                    page.locator("#legacy-rotate summary").click()
                     page.locator("#current-code").fill(owner_code)
                     page.get_by_role("button", name="Replace codes and sign out").click()
                     expect(page.locator("#credential-result")).to_be_visible()
                     result = page.locator("#new-credentials").input_value().splitlines()
                     new_code, recovery = result[1], result[4]
+                    page.locator("#return-to-sign-in").click()
+                    if page.locator("#access-code").is_hidden():
+                        page.get_by_role("button", name="Use an access code").click()
                     page.locator("#access-code").fill(new_code)
-                    page.get_by_role("button", name="Open my household").click()
+                    page.locator("#login-form button[type=submit]").click()
                     expect(page.locator("#workspace")).to_be_visible()
                     expect(page.locator("#connect-calendar")).to_be_disabled()
                     page.get_by_role("button", name="Sign out", exact=True).click()
-                    page.locator(".recovery-panel summary").click()
+                    page.get_by_role("button", name="Use an access code").click()
+                    page.locator("#forgot-password").click()
                     page.locator("#recovery-code").fill(recovery)
-                    page.get_by_role("button", name="Recover account", exact=True).click()
+                    page.locator("#reset-submit").click()
                     expect(page.locator("#credential-result")).to_be_visible()
                     recovered = page.locator("#new-credentials").input_value().splitlines()[1]
                     assert recovered != new_code
+                    page.locator("#return-to-sign-in").click()
+                    if page.locator("#access-code").is_hidden():
+                        page.get_by_role("button", name="Use an access code").click()
                     page.locator("#access-code").fill(recovered)
-                    page.get_by_role("button", name="Open my household").click()
+                    page.locator("#login-form button[type=submit]").click()
                     expect(page.locator("#workspace")).to_be_visible()
                     assert not errors, errors
             # No personal subscriptions or credentials were involved.

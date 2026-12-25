@@ -13,17 +13,15 @@ able to use the same application with their own isolated households. A household
 multiple members, and a person may belong to multiple households. Individual accounts,
 membership and permissions are required before sharing beyond the personal pilot.
 
-This is also a learning project: the first agent runtime is Hermes so its capabilities,
-costs and limitations can be understood through real household use.
+## Product direction: a household app that works with existing agents
 
-Use Hermes' native scheduling, memory, sessions, skills and delegation as part of the POC. Keep household tools in clean functions for possible future migration; do not avoid the native runtime features merely to make that hypothetical migration easier.
+Mental Loader is the home for household records, direct editing, and reminders. The owner
+uses an existing agent for new conversational workflows through scoped MCP tools. Keep the
+built-in Hermes Assistant as a fallback and freeze feature work on it. See the
+[external-agent plan](external-agent-plan.md) for the transition and hosting choices.
 
-## Product direction: a household app with built-in agent support
-
-The primary product is a household management application with an embedded agent, rather
-than a chat-only assistant. Over time, provide category views or tabs for Events, Meals,
-Shopping, Stock/Supplies and other household responsibilities. Keep the first version
-minimal; this is a product direction, not a requirement to build all tabs before hosting.
+Over time, provide category views for Events, Meals, Shopping, Stock/Supplies and other
+household responsibilities. Introduce categories incrementally.
 
 Users must be able to view, add, edit and complete supported records directly in the UI
 without sending a chat message. Examples include adding a shopping-list item, updating
@@ -34,8 +32,7 @@ surface is visible through the other.
 
 Use the agent for work involving judgement, synthesis or uncertain inputs: proposing meals,
 suggesting gifts, interpreting natural-language requests and identifying useful next steps.
-Preserve proactive help and existing Hermes runtime capabilities. This direction does not
-require replacing Hermes or moving its scheduler or native memory into custom services.
+Keep scheduled reminders dependable regardless of which agent the owner uses.
 
 ## Adaptive onboarding (fast follow after personal deployment)
 
@@ -50,9 +47,9 @@ when needed. Distinguish usual staples from timestamped confirmation of current 
 Offer an initial meal suggestion or small plan after the essential questions.
 
 Keep selected categories and onboarding progress in explicit household-scoped application
-records. Stable preferences continue to use Hermes native memory; transactional lists,
-stock and plans belong in structured records. Provide a way to inspect and correct answers,
-and ensure subsequent suggestions use corrections rather than an obsolete memory copy.
+records. Keep editable household facts, transactional lists, stock and plans in structured
+records. General preferences can live with the agent. Provide a way to inspect and correct
+app-owned answers so subsequent suggestions use the current values.
 These screens and records are planned, not implemented in the current spike.
 
 ## Intended capabilities
@@ -67,7 +64,7 @@ These screens and records are planned, not implemented in the current spike.
 | Email-to-calendar proposals | In a future opt-in workflow, detect upcoming events in a connected inbox, such as a daycare notice, and ask for approval before adding them to the user's designated Google appointments calendar. See [Events redesign](events-redesign.md#future-capability-add-calendar-events-from-email). |
 | Home responsibilities | Extend later to chores, maintenance, repairs and seasonal tasks. Associate responsibilities with an owner rather than defaulting everything to the organiser. |
 | Proactive help | Deliver timely reminders and suggested next actions; eventually support quiet hours, grouped digests, snooze, completion, cancellation and reassignment. |
-| Memory and history | Use Hermes' native memory for stable preferences and routines, session search for recall, and skills for procedures. Preserve the PWA-visible transcript across reloads and devices. Keep transactional facts such as task status and stock observations in structured records; let users inspect, correct and delete stored information. |
+| Memory and history | Preserve existing Assistant history. Keep authoritative facts such as task status and stock observations in structured app records. Let users inspect, correct and delete stored information. Agents can carry their own conversational context and reusable procedures. |
 
 An occasion and its preparation are different records. For example, a birthday may lead to
 choosing, ordering and wrapping a gift, each with its own deadline and completion state.
@@ -76,13 +73,14 @@ choosing, ordering and wrapping a gift, each with its own deadline and completio
 
 - One responsive web application must work on laptops and phones. A PWA provides optional
   Home Screen installation and push; App Store distribution and native app reviews are outside scope.
-- The current spike has chat, upcoming tasks and simple settings. The target app adds
-  direct category views alongside chat; users choose the appropriate interaction. Keep
-  frontend overhead low. WhatsApp integration is not required.
+- Keep Planner, Events and Care directly usable on phone and desktop. Users can switch
+  to their chosen agent for conversational workflows and return to relevant app records.
 - A notification should explain why it appeared and offer a small next action. Completed
   or cancelled tasks should stop generating new reminders.
-- A closed browser must not erase a submitted request or conversation. Use Hermes sessions for agent continuity and retain a visible transcript and durable request status in the app; make interrupted or failed work visible.
-- Begin locally, then move to a PaaS when useful. Local scheduled work requires the laptop, application backend and Hermes scheduler to remain running. Phone push testing needs trusted HTTPS and device permission.
+- Saved changes and reminder schedules must survive a closed browser. Preserve existing
+  Assistant transcripts and request status.
+- Scheduled work requires a running backend and a reliable trigger. Phone push testing
+  needs trusted HTTPS and device permission.
 - Keep running costs low. Use deterministic code for required actions, inexpensive model
   routes for appropriate requests, bounded delegation and visible usage limits.
 - Record relevant sources and confirmation dates for remembered facts. Ask when dates,
@@ -109,6 +107,6 @@ The first complete household workflow should notice an upcoming birthday for som
 gift list, create preparation tasks, send an actionable reminder, suggest gifts when wanted,
 and stop the relevant reminders when the gift has been bought.
 
-Before that, phase 1 must demonstrate the smaller foundation: saved chat, a deterministic
-reminder tool, an actual Hermes interaction, and real-device notification delivery. See
-[the implementation plan](implementation-plan.md) for the readiness criteria.
+The next validation is one Planner task and reminder created through an external agent and
+visible in the production app. Test iPhone delivery after that workflow is live. See the
+[implementation plan](implementation-plan.md).

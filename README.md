@@ -3,13 +3,9 @@
 A household assistant that helps people remember, prepare for, and share everyday
 responsibilities. It should proactively suggest the next useful action, so the user does not have to remember to check another list.
 
-The first version is a **Hermes learning POC**, with a web app for both laptop and phone.
-Deterministic household functions, storage and reminders live in plain Python; Hermes provides conversation and optional delegation through a native plugin. The code is structured so the agent runtime can be replaced later.
-
-The current build is a local technical-feasibility spike. Next is a private personal Railway
-deployment, followed by adaptive onboarding and category views alongside chat. The target
-is a household app with built-in agent support. It is not ready for a multi-user launch.
-No paid model calls run by default.
+Mental Loader is a household web app for laptop and phone. The app owns records, rules and
+reminders. The built-in Hermes Assistant is retained as a fallback, and new agent workflows
+will use existing assistants through MCP. Local model calls are off by default.
 
 ## Product and design documentation
 
@@ -20,6 +16,8 @@ No paid model calls run by default.
 | [Design decisions](docs/design-decisions.md) | Agreed choices, reasons, tradeoffs and open questions |
 | [Railway deployment](docs/deployment.md) | Personal hosting layout, setup responsibilities and launch checks |
 | [Implementation plan](docs/implementation-plan.md) | Staged delivery, testing and readiness criteria |
+| [External-agent plan](docs/external-agent-plan.md) | Current product direction, Hermes pause, hosting and the first MCP pilot |
+| [Sign-in design](docs/sign-in-design.md) | Approved email and password flow, account setup and recovery |
 | [Feasibility report](docs/feasibility.md) | Current evidence, setup instructions and outstanding live checks |
 
 The requirements describe the intended product. The feasibility report describes what has

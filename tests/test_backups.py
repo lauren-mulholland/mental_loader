@@ -150,6 +150,9 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     scope_name = "mental-loader-backup:v1"
     payload = vault.open(archive.read_text(), scope_name)
     payload["revisions"].remove("013")
+    payload["revisions"].remove("014")
+    for row in payload["tables"]["users"]:
+        del row["email"], row["password_hash"]
     for table in v013_planner.TABLES:
         del payload["tables"][table.name]
     archive.write_text(vault.seal(payload, scope_name))

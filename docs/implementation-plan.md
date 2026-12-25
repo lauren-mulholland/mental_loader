@@ -1,8 +1,8 @@
 # Implementation plan
 
-Agreed baseline: 26 October 2026; priorities updated 27 November 2026. Build the smallest useful household workflow first, learn from real use, and preserve clear application/agent boundaries. For the current working state and ordered next actions, start with [development handoff](handoff.md#next-thread-ui-design-and-hermesapplication-boundary).
+The current priority is to get Planner live and pilot one workflow with an existing agent. Test phone notifications once the pilot is working in production. Keep Hermes as the scheduler for the pilot and defer moving its scheduled jobs. See the [external-agent plan](external-agent-plan.md) for release criteria and the [development handoff](handoff.md) for the last verified implementation state.
 
-## Current delivery order — 27 November 2026
+## Previous delivery order — 27 November 2026
 
 The fresh personal Railway deployment is live and the user confirmed sign-in. The next
 requested work is **UI design and implementation of a logical boundary between Hermes and

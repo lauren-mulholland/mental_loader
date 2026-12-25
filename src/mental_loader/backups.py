@@ -116,8 +116,12 @@ def restore_backup(settings, source, target_url, homes_output):
     )
     revisions = [key for key, _ in REVISIONS]
     archive_revisions = payload.get("revisions")
-    before_planner = revisions[-1] == "013" and archive_revisions == revisions[:-1]
-    if payload.get("version") != 1 or (archive_revisions != revisions and not before_planner):
+    planner_index = revisions.index("013")
+    before_planner = archive_revisions == revisions[:planner_index]
+    before_passwords = archive_revisions == revisions[:revisions.index("014")]
+    if payload.get("version") != 1 or not (
+        archive_revisions == revisions or before_planner or before_passwords
+    ):
         raise ValueError("Restore requires compatible schema revisions")
     homes_output = Path(homes_output)
     if homes_output.exists():

@@ -57,6 +57,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     access_hash: Mapped[str] = mapped_column(String(64), unique=True)
     recovery_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
 
 
 class Membership(Base):

@@ -26,7 +26,7 @@ async function api(path, options = {}) {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options.headers },
   });
-  if (response.status === 401 && path !== '/api/login') {
+  if (response.status === 401 && !['/api/login', '/api/login/options', '/api/account/recover'].includes(path)) {
     signedOut();
     throw new Error('Please sign in to your household.');
   }
@@ -67,6 +67,12 @@ function signedOut() {
   $('#calendar-events').replaceChildren();
   $('#account-panel').hidden = true;
   $('#login-screen').hidden = false;
+  $('#password-setup-form').reset();
+  $('#rotate-form').reset();
+  $('#password-setup').open = false;
+  $('#legacy-rotate').open = false;
+  setLoginMode(false);
+  showAuthPanel('sign-in-panel');
 }
 
 function textElement(tag, text, className) {
@@ -209,6 +215,8 @@ async function enter() {
   $('#push-status').textContent = me.push_configured ? 'Ready to connect this device.' : 'Generate VAPID keys to enable push.';
   $('#login-screen').hidden = true;
   $('#workspace').hidden = false;
+  $('#password-setup').hidden = me.password_enabled;
+  $('#legacy-rotate').hidden = me.password_enabled;
   $('#credential-result').hidden = true;
   $('#new-credentials').value = '';
   setView(currentView);
@@ -233,41 +241,116 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh().catch((error) => notice(error.message));
 });
 
+function authFeedback(id, message = '') {
+  const target = $(id);
+  target.textContent = message;
+  target.hidden = !message;
+}
+
+function showAuthPanel(id, focus = false) {
+  for (const panel of document.querySelectorAll('.login-card > section')) {
+    panel.hidden = panel.id !== id;
+  }
+  if (id !== 'credential-result') $('#new-credentials').value = '';
+  authFeedback('#login-feedback');
+  authFeedback('#recovery-feedback');
+  if (focus) $(`#${id} h1`).focus();
+}
+
+function clearHouseholdChoices() {
+  $('#household-select').replaceChildren();
+  $('#household-select').hidden = true;
+  $('#household-select-label').hidden = true;
+}
+
+function setPasswordVisibility(visible) {
+  $('#login-password').type = visible ? 'text' : 'password';
+  $('#show-password').textContent = visible ? 'Hide' : 'Show';
+  $('#show-password').setAttribute('aria-pressed', String(visible));
+}
+
+function setLoginMode(useCode) {
+  $('#password-fields').hidden = useCode;
+  $('#login-email').disabled = useCode;
+  $('#login-password').disabled = useCode;
+  $('#access-code-fields').hidden = !useCode;
+  $('#access-code').disabled = !useCode;
+  $('#use-access-code').textContent = useCode ? 'Use email and password' : 'Use an access code';
+  $('#forgot-password').textContent = useCode ? 'Recover account' : 'Forgot password?';
+  $('#login-password').value = '';
+  $('#access-code').value = '';
+  setPasswordVisibility(false);
+  authFeedback('#login-feedback');
+  clearHouseholdChoices();
+}
+
+$('#show-password').onclick = () => setPasswordVisibility($('#login-password').type === 'password');
+$('#use-access-code').onclick = () => {
+  setLoginMode($('#access-code-fields').hidden);
+  $($('#access-code-fields').hidden ? '#login-email' : '#access-code').focus();
+};
+$('#forgot-password').onclick = () => {
+  const useCode = !$('#access-code-fields').hidden;
+  $('#recovery-form').reset();
+  $('#recovery-title').textContent = useCode ? 'Recover account' : 'Reset password';
+  $('#reset-submit').textContent = useCode ? 'Recover account' : 'Set new password';
+  $('#reset-email-field').hidden = useCode;
+  $('#reset-password-field').hidden = useCode;
+  $('#reset-email').disabled = useCode;
+  $('#reset-password').disabled = useCode;
+  $('#reset-email').value = useCode ? '' : $('#login-email').value;
+  $('#login-password').value = '';
+  $('#access-code').value = '';
+  clearHouseholdChoices();
+  showAuthPanel('recovery-panel', true);
+};
+$('#cancel-recovery').onclick = () => {
+  $('#recovery-form').reset();
+  showAuthPanel('sign-in-panel', true);
+};
+$('#return-to-sign-in').onclick = () => showAuthPanel('sign-in-panel', true);
+
+for (const selector of ['#login-email', '#login-password', '#access-code']) {
+  $(selector).addEventListener('input', clearHouseholdChoices);
+}
+
 $('#login-form').onsubmit = async (event) => {
   event.preventDefault();
   const button = event.submitter;
   button.disabled = true;
+  authFeedback('#login-feedback');
   try {
-    const access_code = $('#access-code').value.trim();
+    const credentials = $('#access-code-fields').hidden
+      ? { email: $('#login-email').value.trim(), password: $('#login-password').value }
+      : { access_code: $('#access-code').value.trim() };
     const choices = await api('/api/login/options', {
-      method: 'POST', body: JSON.stringify({ access_code }),
+      method: 'POST', body: JSON.stringify(credentials),
     });
     const selected = $('#household-select').value;
     if (choices.length > 1 && !choices.some((row) => row.id === selected)) {
-      $('#household-select').replaceChildren(textElement('option', 'Choose a household'));
-      $('#household-select').firstChild.value = '';
-      choices.forEach((row) => {
-        const option = textElement('option', row.name); option.value = row.id;
+      const placeholder = textElement('option', 'Choose a household');
+      placeholder.value = '';
+      $('#household-select').replaceChildren(placeholder);
+      for (const row of choices) {
+        const option = textElement('option', row.name);
+        option.value = row.id;
         $('#household-select').append(option);
-      });
-      $('#household-select').hidden = false;
+      }
       $('#household-select-label').hidden = false;
+      $('#household-select').hidden = false;
+      $('#household-select').focus();
       return;
     }
-    // A browser changing accounts must stop the previous account's device delivery.
-    // This also works when its old app session has expired and cannot unsubscribe by API.
+    // Stop any previous device delivery, including after an earlier session expired.
     const registration = await navigator.serviceWorker?.getRegistration();
     const subscription = await registration?.pushManager?.getSubscription();
     if (subscription) await subscription.unsubscribe();
     await api('/api/login', { method: 'POST', body: JSON.stringify({
-      access_code, household_id: choices.length === 1 ? choices[0].id : selected,
+      ...credentials, household_id: choices.length === 1 ? choices[0].id : selected,
     }) });
-    $('#access-code').value = '';
-    $('#household-select').replaceChildren();
-    $('#household-select').hidden = true;
-    $('#household-select-label').hidden = true;
+    setLoginMode(false);
     await enter();
-  } catch (error) { notice(error.message); }
+  } catch (error) { authFeedback('#login-feedback', error.message); }
   finally { button.disabled = false; }
 };
 
@@ -407,20 +490,41 @@ $('#read-calendar').onclick = async () => {
     if (!data.events.length) $('#calendar-events').append(textElement('li', 'No upcoming events.'));
   } catch (error) { notice(error.message); }
 };
-function showCredentials(data) {
+function showCredentials(data, email = '') {
   signedOut();
-  $('#credential-result').hidden = false;
-  $('#new-credentials').value = `Personal code:\n${data.access_code}\n\nRecovery code:\n${data.recovery_code}`;
+  if (data.access_code) setLoginMode(true);
+  if (email) $('#login-email').value = email;
+  showAuthPanel('credential-result', true);
+  const access = data.access_code ? `Personal code:\n${data.access_code}\n\n` : '';
+  $('#new-credentials').value = `${access}Recovery code:\n${data.recovery_code}`;
 }
 $('#recovery-form').onsubmit = async (event) => {
   event.preventDefault();
   event.submitter.disabled = true;
+  authFeedback('#recovery-feedback');
   try {
-    const data = await api('/api/account/recover', {
-      method: 'POST', body: JSON.stringify({ recovery_code: $('#recovery-code').value.trim() }),
-    });
-    $('#recovery-code').value = '';
-    showCredentials(data);
+    const body = { recovery_code: $('#recovery-code').value.trim() };
+    if (!$('#reset-email').disabled) {
+      body.email = $('#reset-email').value.trim();
+      body.password = $('#reset-password').value;
+    }
+    const data = await api('/api/account/recover', { method: 'POST', body: JSON.stringify(body) });
+    $('#recovery-form').reset();
+    showCredentials(data, body.email);
+  } catch (error) { authFeedback('#recovery-feedback', error.message); }
+  finally { event.submitter.disabled = false; }
+};
+$('#password-setup-form').onsubmit = async (event) => {
+  event.preventDefault();
+  event.submitter.disabled = true;
+  try {
+    const email = $('#setup-email').value.trim();
+    const data = await api('/api/account/password', { method: 'POST', body: JSON.stringify({
+      email,
+      password: $('#setup-password').value,
+      access_code: $('#setup-code').value.trim(),
+    }) });
+    showCredentials(data, email);
   } catch (error) { notice(error.message); }
   finally { event.submitter.disabled = false; }
 };

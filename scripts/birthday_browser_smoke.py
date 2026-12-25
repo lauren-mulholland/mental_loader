@@ -68,8 +68,10 @@ with tempfile.TemporaryDirectory() as temporary:
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto("http://localhost:8013")
+                if page.locator("#access-code").is_hidden():
+                    page.get_by_role("button", name="Use an access code").click()
                 page.locator("#access-code").fill(code)
-                page.locator("#login-form button").click()
+                page.locator("#login-form button[type=submit]").click()
                 expect(page.locator("#send")).to_be_enabled()
                 expect(page.locator("#planner-workspace")).to_be_visible()
                 expect(page.locator("#planner-calendar .calendar-key")).to_contain_text("Task due")

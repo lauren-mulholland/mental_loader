@@ -20,8 +20,10 @@ def main():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("http://localhost:8000")
+        if page.locator("#access-code").is_hidden():
+            page.get_by_role("button", name="Use an access code").click()
         page.locator("#access-code").fill(codes["My household"]["access_code"])
-        page.get_by_role("button", name="Open my household").click()
+        page.locator("#login-form button[type=submit]").click()
         page.locator("#workspace").wait_for(state="visible")
         expect(page.locator("#send")).to_be_enabled()
         page.locator("[data-view=assistant]").click()
@@ -42,8 +44,10 @@ def main():
         )
         mobile = phone.new_page()
         mobile.goto(conversation_url)
+        if mobile.locator("#access-code").is_hidden():
+            mobile.get_by_role("button", name="Use an access code").click()
         mobile.locator("#access-code").fill(codes["My household"]["access_code"])
-        mobile.get_by_role("button", name="Open my household").click()
+        mobile.locator("#login-form button[type=submit]").click()
         mobile.locator(".message.assistant").filter(has_text="Saved:").last.wait_for(timeout=10000)
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         mobile.screenshot(path=str(screenshot_dir / "mobile.png"), full_page=True)
@@ -51,8 +55,10 @@ def main():
         other = browser.new_context()
         other_page = other.new_page()
         other_page.goto(conversation_url)
+        if other_page.locator("#access-code").is_hidden():
+            other_page.get_by_role("button", name="Use an access code").click()
         other_page.locator("#access-code").fill(codes["Isolation test household"]["access_code"])
-        other_page.get_by_role("button", name="Open my household").click()
+        other_page.locator("#login-form button[type=submit]").click()
         other_page.locator(".welcome").wait_for(timeout=10000)
         assert other_page.locator(".message").count() == 0
         assert other_page.locator("#task-count").inner_text() == "0"

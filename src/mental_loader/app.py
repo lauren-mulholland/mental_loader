@@ -5,17 +5,28 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, timedelta
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from mental_loader.accounts import Principal, enrolled, remove_member, rotate_credentials
+from mental_loader.accounts import (
+    Principal,
+    enrolled,
+    hash_password,
+    recovery_code,
+    remove_member,
+    revoke_account_access,
+    rotate_credentials,
+    verify_password,
+)
 from mental_loader.agents import build_agent
 from mental_loader.application import ApplicationError, HouseholdOperations, ReminderInput
 from mental_loader.appointments import (
@@ -98,6 +109,29 @@ class LoginInput(BaseModel):
 class RecoveryInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     recovery_code: str = Field(min_length=32, max_length=128)
+
+
+EmailAddress = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$"),
+]
+
+
+class PasswordLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailAddress
+    password: str = Field(min_length=1, max_length=256)
+    household_id: UUID | None = None
+
+
+class PasswordSetup(LoginInput):
+    email: EmailAddress
+    password: str = Field(min_length=15, max_length=256)
+
+
+class PasswordReset(RecoveryInput):
+    email: EmailAddress
+    password: str = Field(min_length=15, max_length=256)
 
 
 class MessageInput(BaseModel):
@@ -234,6 +268,15 @@ def create_app(settings=None, start_worker=True):
     @app.exception_handler(ApplicationError)
     async def application_error(request, error):
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, error):
+        if request.url.path in {
+            "/api/login", "/api/login/options", "/api/account/password",
+            "/api/account/recover", "/api/account/rotate",
+        }:
+            return JSONResponse(status_code=422, content={"detail": "Check the sign-in details."})
+        return await request_validation_exception_handler(request, error)
 
     @app.exception_handler(IntegrityError)
     async def integrity_conflict(request, error):
@@ -481,37 +524,55 @@ def create_app(settings=None, start_worker=True):
     def health():
         return {"status": "ok", "phase": "technical-feasibility"}
 
-    @app.post("/api/login")
-    def login(body: LoginInput, request: Request, response: Response):
+    def check_login(db, body, request, *, lock=False):
         quota(f"login-ip:{request.client.host}", 60, 600)
-        quota(f"login-code:{digest(body.access_code)}", 20, 600)
-        with sessions.begin() as db:
-            user = db.scalar(select(User).where(User.access_hash == digest(body.access_code)))
-            user_id = None
-            tenant = None
-            if user:
-                query = select(Membership).where(Membership.user_id == user.id)
-                if body.household_id:
-                    query = query.where(Membership.household_id == str(body.household_id))
-                memberships = list(db.scalars(query))
-                if len(memberships) > 1:
-                    raise HTTPException(409, "Choose a household ID to sign in")
-                if memberships:
-                    tenant = db.get(Household, memberships[0].household_id)
-                    user_id = user.id
-            elif settings.allow_legacy_login:
-                tenant = db.scalar(
-                    select(Household).where(Household.access_hash == digest(body.access_code))
-                )
-                if tenant and (
-                    enrolled(db, tenant.id)
-                    or (body.household_id and str(body.household_id) != tenant.id)
-                ):
-                    tenant = None
-            if tenant is None:
-                raise HTTPException(401, "Invalid access code")
-            from sqlalchemy import delete
+        if isinstance(body, PasswordLogin):
+            email = body.email.lower()
+            quota(f"login-email:{digest(email)}", 20, 600)
+            query = select(User).where(User.email == email)
+            user = db.scalar(query.with_for_update() if lock else query)
+            if not verify_password(body.password, user.password_hash if user else None):
+                raise HTTPException(401, "Email or password is incorrect.")
+            return user, None
+        code_hash = digest(body.access_code)
+        if lock:
+            quota(f"login-code:{code_hash}", 20, 600)
+        query = select(User).where(User.access_hash == code_hash, User.password_hash.is_(None))
+        user = db.scalar(query.with_for_update() if lock else query)
+        if user is not None:
+            return user, None
+        if settings.allow_legacy_login:
+            tenant = db.scalar(select(Household).where(Household.access_hash == code_hash))
+            if tenant is not None and not enrolled(db, tenant.id):
+                return None, tenant
+        raise HTTPException(401, "Invalid access code")
 
+    def login_households(db, user, legacy_household, household_id=None):
+        if user is None:
+            return [legacy_household] if household_id in (None, legacy_household.id) else []
+        query = (
+            select(Household)
+            .join(Membership, Membership.household_id == Household.id)
+            .where(Membership.user_id == user.id)
+            .order_by(Household.name, Household.id)
+        )
+        if household_id is not None:
+            query = query.where(Household.id == household_id)
+        return list(db.scalars(query))
+
+    @app.post("/api/login")
+    def login(body: PasswordLogin | LoginInput, request: Request, response: Response):
+        with sessions.begin() as db:
+            user, legacy_household = check_login(db, body, request, lock=True)
+            choices = login_households(
+                db, user, legacy_household, str(body.household_id) if body.household_id else None
+            )
+            if not choices:
+                raise HTTPException(401, "Sign-in details or household are incorrect.")
+            if len(choices) > 1:
+                raise HTTPException(409, "Choose a household to sign in.")
+            tenant = choices[0]
+            user_id = user.id if user else None
             device = request.cookies.get("ml_device", "")
             if not (32 <= len(device) <= 128):
                 device = secrets.token_urlsafe(32)
@@ -549,49 +610,65 @@ def create_app(settings=None, start_worker=True):
         return {"ok": True}
 
     @app.post("/api/login/options")
-    def login_options(body: LoginInput, request: Request):
-        quota(f"login-ip:{request.client.host}", 60, 600)
+    def login_options(body: PasswordLogin | LoginInput, request: Request):
         with sessions() as db:
-            user = db.scalar(select(User).where(User.access_hash == digest(body.access_code)))
-            if user:
-                rows = db.scalars(
-                    select(Household)
-                    .join(Membership, Membership.household_id == Household.id)
-                    .where(Membership.user_id == user.id)
-                )
-                choices = [{"id": row.id, "name": row.name} for row in rows]
-                if choices:
-                    return choices
-            elif settings.allow_legacy_login:
-                row = db.scalar(
-                    select(Household).where(Household.access_hash == digest(body.access_code))
-                )
-                if row and not enrolled(db, row.id):
-                    return [{"id": row.id, "name": row.name}]
-            raise HTTPException(401, "Invalid access code")
+            user, legacy_household = check_login(db, body, request)
+            choices = login_households(db, user, legacy_household)
+            if not choices:
+                raise HTTPException(401, "No household is available for this account.")
+            return [{"id": row.id, "name": row.name} for row in choices]
 
-    @app.post("/api/account/recover")
-    def recover_account(body: RecoveryInput, request: Request, response: Response):
-        quota(f"recovery-ip:{request.client.host}", 20, 3600)
-        quota(f"recovery-code:{digest(body.recovery_code)}", 5, 3600)
+    @app.post("/api/account/password")
+    def set_up_password(body: PasswordSetup, response: Response, tenant=Depends(personal)):
+        quota(f"password-setup:{tenant.user_id}", 5, 3600)
+        code_hash = digest(body.access_code)
         with sessions.begin() as db:
-            user = db.scalar(
-                select(User)
-                .where(User.recovery_hash == digest(body.recovery_code))
-                .with_for_update()
-            )
-            if user is None:
-                raise HTTPException(401, "Invalid or already-used recovery code")
-            from sqlalchemy import update
-
+            user = db.scalar(select(User).where(User.id == tenant.user_id).with_for_update())
+            if user.password_hash is not None or user.access_hash != code_hash:
+                raise HTTPException(403, "Confirm your current personal access code.")
             claimed = db.execute(
                 update(User)
-                .where(User.id == user.id, User.recovery_hash == digest(body.recovery_code))
+                .where(
+                    User.id == user.id, User.access_hash == code_hash, User.password_hash.is_(None)
+                )
+                .values(email=body.email.lower(), password_hash=hash_password(body.password))
+            )
+            if not claimed.rowcount:
+                raise HTTPException(409, "Sign-in details changed. Sign in and try again.")
+            recovery = recovery_code(db, user)
+            revoke_account_access(db, user)
+        response.delete_cookie("ml_session")
+        return {"recovery_code": recovery}
+
+    @app.post("/api/account/recover")
+    def recover_account(body: PasswordReset | RecoveryInput, request: Request, response: Response):
+        quota(f"recovery-ip:{request.client.host}", 20, 3600)
+        code_hash = digest(body.recovery_code)
+        quota(f"recovery-code:{code_hash}", 5, 3600)
+        with sessions.begin() as db:
+            query = select(User).where(User.recovery_hash == code_hash)
+            if isinstance(body, PasswordReset):
+                query = query.where(
+                    User.email == body.email.lower(), User.password_hash.is_not(None)
+                )
+            else:
+                query = query.where(User.password_hash.is_(None))
+            user = db.scalar(query.with_for_update())
+            if user is None:
+                raise HTTPException(401, "The recovery details could not be verified.")
+            claimed = db.execute(
+                update(User)
+                .where(User.id == user.id, User.recovery_hash == code_hash)
                 .values(recovery_hash=None)
             )
             if not claimed.rowcount:
-                raise HTTPException(401, "Invalid or already-used recovery code")
-            result = rotate_credentials(db, user)
+                raise HTTPException(401, "The recovery details could not be verified.")
+            if isinstance(body, PasswordReset):
+                user.password_hash = hash_password(body.password)
+                result = {"recovery_code": recovery_code(db, user)}
+                revoke_account_access(db, user)
+            else:
+                result = rotate_credentials(db, user)
         response.delete_cookie("ml_session")
         return result
 
@@ -600,7 +677,7 @@ def create_app(settings=None, start_worker=True):
         quota(f"rotate:{tenant.user_id}", 5, 3600)
         with sessions.begin() as db:
             user = db.scalar(select(User).where(User.id == tenant.user_id).with_for_update())
-            if user.access_hash != digest(body.access_code):
+            if user.password_hash is not None or user.access_hash != digest(body.access_code):
                 raise HTTPException(403, "Confirm your current personal access code")
             result = rotate_credentials(db, user)
         response.delete_cookie("ml_session")
@@ -790,10 +867,14 @@ def create_app(settings=None, start_worker=True):
 
     @app.get("/api/me")
     def me(tenant=Depends(household)):
+        with sessions() as db:
+            user = db.get(User, tenant.user_id) if tenant.user_id else None
+            password_enabled = bool(user and user.password_hash)
         return {
             "household": tenant.name,
             "household_id": tenant.id,
             "user_id": tenant.user_id,
+            "password_enabled": password_enabled,
             "role": tenant.role,
             "conversation_visibility": "household",
             "timezone": tenant.timezone,

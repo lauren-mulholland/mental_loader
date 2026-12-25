@@ -1,5 +1,35 @@
 # Development handoff
 
+## Current direction
+
+Keep the built-in Assistant as a fallback and freeze feature work on it. Get Planner and
+one external-agent workflow live through MCP, then test iPhone push using the existing
+Hermes scheduler. The [external-agent plan](external-agent-plan.md) covers the optional
+model pause and deferred scheduler migration. Current hosted data is disposable.
+
+## Planner production verification — 25 December 2026 UTC
+
+Railway Web and Hermes are running GitHub commit `0ac4bc1`, which includes Planner.
+Postgres is running. The hosted `/healthz`, owner sign-in and authenticated `/api/planner`
+all returned HTTP 200. Recent Hermes dispatch requests also returned HTTP 200. The six
+local Planner tests passed. The production check was read-only for household records.
+External-agent access, a phone edit and iPhone notification delivery remain unverified.
+
+Later on 25 December, the owner requested that Hermes be paused to save compute. Its running
+deployment was stopped and its Railway GitHub source disconnected to prevent automatic starts.
+The repository, Railway service and attached `hermes-state` volume were retained. Web and
+Postgres remain online. Embedded chat, scheduled reminder delivery and scheduled syncs pause
+with Hermes. To resume, reconnect the Hermes service to the repository's `main` branch and
+deploy with the existing Hermes Dockerfile, variables and volume.
+
+## Email sign-in verified locally
+
+The [approved sign-in design](sign-in-design.md) is implemented locally with migration 014.
+Existing users can sign in once with their personal code, then set up email and password in
+Settings on the same account. Password recovery uses the offline code and displays its
+replacement after a reset. Desktop and mobile-width Chrome flows and the application tests
+passed. Railway still serves the prior sign-in screen.
+
 ## Latest local implementation — 3 December 2026
 
 Local commit `393b442` implements Planner with Calendar, Tasks, and Reminders. Events holds
