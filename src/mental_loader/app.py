@@ -33,6 +33,7 @@ from mental_loader.application import ApplicationError, HouseholdOperations, Rem
 from mental_loader.appointments import (
     Appointments,
     CalendarSelection,
+    CalendarsSelection,
     FollowUpAction,
     account_lock,
     clear_source,
@@ -905,6 +906,11 @@ def create_app(settings=None, start_worker=True):
         quota(f"appointment-select:{tenant.user_id}", 6, 300)
         return appointments.select_calendar(tenant, body)
 
+    @app.put("/api/appointments/calendars")
+    def select_appointment_calendars(body: CalendarsSelection, tenant=Depends(personal)):
+        quota(f"appointment-select:{tenant.user_id}", 6, 300)
+        return appointments.select_calendars(tenant, body.calendar_ids)
+
     @app.delete("/api/appointments/calendar")
     def stop_appointment_sync(tenant=Depends(personal)):
         return appointments.stop(tenant)
@@ -960,10 +966,20 @@ def create_app(settings=None, start_worker=True):
         return {"authorization_url": url}
 
     @app.get("/api/integrations/google/callback")
-    def google_callback(request: Request, state: str, code: str, tenant=Depends(personal)):
+    def google_callback(
+        request: Request,
+        state: str,
+        code: str | None = None,
+        error: str | None = None,
+        tenant=Depends(personal),
+    ):
         from mental_loader.integrations import finish_google
 
         quota(f"google-callback:{tenant.user_id}", 10, 600)
+        if error == "access_denied" and not code:
+            return RedirectResponse("/?google_calendar=cancelled", status_code=303)
+        if not code:
+            raise HTTPException(422, "Google Calendar did not return an authorization code")
         try:
             finish_google(
                 sessions,
@@ -981,7 +997,7 @@ def create_app(settings=None, start_worker=True):
             raise HTTPException(
                 502, "Calendar authorization failed; reconnect to try again"
             ) from error
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/?google_calendar=connected", status_code=303)
 
     @app.get("/api/integrations/google/events")
     def google_events(tenant=Depends(personal)):

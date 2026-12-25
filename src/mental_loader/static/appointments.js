@@ -13,11 +13,11 @@ function clearAppointments() {
   appointmentBusy = appointmentConnected = showAllFollowUps = false;
   appointmentNeedsConsent = false;
   followUpSignature = '';
-  $('#appointment-source').hidden = $('#appointment-follow-ups').hidden = true;
-  $('#appointment-calendar-form').hidden = true;
-  $('#appointment-calendar-choice').replaceChildren();
+  $('#appointment-setup').hidden = $('#appointment-manage').hidden = true;
+  $('#appointment-follow-ups').hidden = true;
+  $('#appointment-sources').close();
+  $('#appointment-calendar-options').replaceChildren();
   $('#appointment-source-feedback').textContent = '';
-  $('#appointment-source-status').textContent = '';
   $('#follow-ups-list').replaceChildren();
   $('#appointment-dialog').close();
   $('#appointment-dialog-title').textContent = '';
@@ -36,7 +36,7 @@ function appointmentDetails(event) {
   body.append(element('p', dateLabel(event.day, {weekday: 'long', day: 'numeric', month: 'long'})
     + ' · ' + appointmentTime(event)));
   if (event.location) body.append(element('p', event.location));
-  body.append(element('p', 'Google Calendar · Only me', 'fine'));
+  body.append(element('p', (event.calendar_name || 'Google Calendar') + ' · Only me', 'fine'));
   return body;
 }
 
@@ -51,7 +51,7 @@ function openAppointment(event) {
   details.append(actionButton('Add linked task', () => {
     $('#appointment-dialog').close();
     openPlannerTaskEditor({section: 'care', private: true, eventKind: 'appointment',
-      eventId: event.id, eventDay: event.day, due: event.day});
+      eventId: event.link_id || event.id, eventDay: event.day, due: event.day});
   }));
   showAppointmentDialog(event.title, details);
 }
@@ -60,40 +60,138 @@ function upcomingAppointments() {
   return appointmentState?.events || [];
 }
 
+function selectedAppointmentCalendars() {
+  return appointmentState?.calendars || [];
+}
+
+function nextAppointments() {
+  const today = inHouseholdDay();
+  const now = Date.now();
+  return upcomingAppointments().filter(event =>
+    event.all_day ? event.day >= today : new Date(event.starts_at).getTime() >= now);
+}
+
+function appointmentSyncTime(value) {
+  return new Date(value).toLocaleString([], {
+    timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short',
+  });
+}
+
 function renderAppointmentState(data = appointmentState) {
   appointmentState = data;
-  const calendar = data?.calendar;
-  $('#appointment-source').hidden = !me?.user_id;
-  $('#appointment-sync').hidden = $('#appointment-stop').hidden = !calendar;
-  $('#appointment-choose').hidden = !appointmentConnected;
+  const calendars = selectedAppointmentCalendars();
+  const selected = calendars.length > 0;
+  const setup = $('#appointment-setup');
+  setup.hidden = !me?.user_id || selected || (!me.google_available && !appointmentConnected);
+  $('#appointment-manage').hidden = !me?.user_id || !selected;
+  $('#appointment-setup-title').textContent = appointmentConnected
+    ? 'Finish Google Calendar setup' : 'See your Google events here';
+  $('#appointment-setup-copy').textContent = appointmentConnected
+    ? 'Choose which calendars to show here.' : 'Connect Google Calendar to bring events into your Planner.';
+  $('#appointment-start').textContent = appointmentConnected
+    ? 'Choose calendars' : 'Connect Google Calendar';
+  const accountAction = $('#manage-calendar');
+  accountAction.hidden = !appointmentConnected;
+  accountAction.textContent = selected ? 'Manage calendar sync' : 'Finish calendar setup';
+  $('#calendar-status').textContent = selected ? 'Google Calendar sync is on · Read-only · Only you'
+    : appointmentConnected ? 'Google Calendar connected · Calendar selection needed'
+    : me?.google_available ? 'Calendar not connected.' : 'Google Calendar setup is unavailable.';
+  $('#appointment-open-agenda').hidden = !selected;
+  $('#appointment-sync').hidden = $('#appointment-stop').hidden = !selected;
+  $('#appointment-choose').hidden = !appointmentConnected || appointmentNeedsConsent;
   $('#appointment-reconnect').hidden = appointmentConnected && !appointmentNeedsConsent;
   $('#appointment-reconnect').textContent = appointmentNeedsConsent
     ? 'Reconnect Google Calendar' : 'Connect Google Calendar';
   $('#appointment-reconnect').disabled = !me?.google_available;
-  if (!appointmentConnected) $('#appointment-calendar-form').hidden = true;
-  $('#appointment-choose').textContent = calendar ? 'Change calendar' : 'Choose calendar';
-  let status = appointmentConnected ? 'Choose the Google calendar you use for appointments.'
-    : 'Connect Google Calendar to see your appointments here.';
-  if (calendar) {
-    status = calendar.name + ' · Read-only · Only me';
-    if (data.sync_failed) status += ' · Couldn’t sync. Try again.';
-    else if (data.synced_at) {
-      status += ' · Last synced ' + new Date(data.synced_at).toLocaleString([], {
-        timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short',
-      });
-    }
-  }
-  if ($('#appointment-source-status').textContent !== status) {
-    $('#appointment-source-status').textContent = status;
+  $('#appointment-choose').textContent = selected ? 'Change calendars' : 'Choose calendars';
+  const statuses = $('#appointment-calendar-statuses');
+  statuses.hidden = !selected;
+  const signature = JSON.stringify(calendars);
+  if (statuses.dataset.signature !== signature) {
+    statuses.dataset.signature = signature;
+    statuses.replaceChildren(...calendars.map(calendar => {
+      const item = element('li', '');
+      const last = calendar.synced_at ? 'Last synced ' + appointmentSyncTime(calendar.synced_at) : '';
+      const state = calendar.sync_failed ? ['Couldn’t sync', last].filter(Boolean).join(' · ')
+        : last || 'Waiting for first sync';
+      item.append(element('strong', calendar.name), element('span', state, 'fine'));
+      return item;
+    }));
   }
   renderFollowUps();
-  if (me && eventBoard) {
-    renderCalendar();
-  }
+  if (me && eventBoard) renderCalendar();
+}
+
+function setCalendarSourcePanel(panel) {
+  $('#appointment-calendar-form').hidden = panel !== 'picker';
+  $('#appointment-stop-confirmation').hidden = panel !== 'stop';
+  $('#appointment-source-actions').hidden = panel !== 'summary';
+  $('#appointment-source-heading').textContent = panel === 'picker' ? 'Choose Google calendars'
+    : panel === 'stop' ? 'Stop calendar sync?' : 'Google Calendar';
+  $('#appointment-source-status').textContent = panel === 'picker'
+    ? 'Read-only · Only you. Unchecking a calendar removes its events from Planner.'
+    : 'Read-only · Only you. Checks for changes about every 30 minutes.';
+}
+
+async function chooseAppointmentCalendars() {
+  const options = $('#appointment-calendar-options');
+  await updateAppointmentSource($('#appointment-choose'), '/api/appointments/calendars', {}, (calendars, data) => {
+    if (!$('#appointment-sources').open) return;
+    renderAppointmentState(data);
+    const selected = new Map(selectedAppointmentCalendars().map(calendar => [calendar.id, calendar]));
+    const available = new Set(calendars.map(calendar => calendar.id));
+    const missing = [...selected.values()].filter(calendar => !available.has(calendar.id));
+    options.replaceChildren(...[...calendars, ...missing].map(calendar => {
+      const label = element('label', '', 'sync-person');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = 'calendar';
+      input.value = calendar.id;
+      input.checked = selected.has(calendar.id);
+      const missing = !available.has(calendar.id);
+      const details = element('span', calendar.name);
+      if (missing || calendar.primary) {
+        details.append(element('small', missing ? 'Google access unavailable' : 'Primary calendar', 'fine'));
+      }
+      label.append(input, details);
+      return label;
+    }));
+    setCalendarSourcePanel('picker');
+    updateCalendarSave();
+    const first = options.querySelector('input:enabled');
+    if (first) first.focus();
+    $('#appointment-source-feedback').textContent = calendars.length ? '' : 'No readable Google calendars were found.';
+  });
+}
+
+function updateCalendarSave() {
+  $('#appointment-save').disabled = !$('#appointment-calendar-options input:checked:enabled');
+}
+
+async function openCalendarSources(choose = false) {
+  setCalendarSourcePanel('summary');
+  $('#appointment-source-feedback').textContent = '';
+  const dialog = $('#appointment-sources');
+  if (!dialog.open) dialog.showModal();
+  if (choose && appointmentConnected && !appointmentNeedsConsent) await chooseAppointmentCalendars();
+}
+
+function reportAppointmentSync(data) {
+  const calendars = data.calendars;
+  const failed = calendars.filter(calendar => calendar.sync_failed).length;
+  const next = nextAppointments();
+  const summary = next.length
+    ? next.length + (next.length === 1 ? ' upcoming event' : ' upcoming events') +
+      ' · First event ' + dateLabel(next[0].day, {day: 'numeric', month: 'short'})
+    : 'No upcoming events on the selected calendars.';
+  $('#appointment-source-feedback').textContent = failed === calendars.length
+    ? 'Couldn’t sync the selected calendars. Try Sync now.'
+    : failed ? failed + ' of ' + calendars.length + ' calendars couldn’t sync. ' + summary
+    : 'Synced · ' + summary;
 }
 
 async function loadAppointments() {
-  if (!me?.user_id || !['events', 'planner'].includes(currentView) || appointmentBusy) return;
+  if (!appointmentConnected || !me?.user_id || !['events', 'planner', 'settings'].includes(currentView) || appointmentBusy) return;
   const version = ++appointmentRequest;
   appointmentBusy = true;
   try {
@@ -115,15 +213,23 @@ async function updateAppointmentSource(button, path, options, success, feedback 
   const version = ++appointmentRequest;
   appointmentBusy = true;
   button.disabled = true;
-  feedback.textContent = '';
+  const readingPicker = path === '/api/appointments/calendars' && !options.method;
+  const syncing = path === '/api/appointments/refresh?force=true' || options.method === 'PUT';
+  feedback.textContent = readingPicker ? 'Reading your Google calendars…'
+    : syncing ? 'Syncing selected calendars…' : '';
   try {
-    const data = await api(path, options);
+    const results = await Promise.allSettled([
+      api(path, options),
+      readingPicker ? api('/api/appointments') : Promise.resolve(),
+    ]);
     if (version !== appointmentRequest) return;
-    success(data);
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+    success(...results.map(result => result.value));
   } catch (error) {
     if (version !== appointmentRequest) return;
     feedback.textContent = error.message;
-    if (path.endsWith('/calendars') && error.status === 409) {
+    if (readingPicker && error.status === 409) {
       appointmentNeedsConsent = true;
       renderAppointmentState();
     }
@@ -136,7 +242,7 @@ async function updateAppointmentSource(button, path, options, success, feedback 
 function renderFollowUps() {
   const items = appointmentState?.suggestions || [];
   const panel = $('#appointment-follow-ups');
-  panel.hidden = !appointmentState?.calendar;
+  panel.hidden = !selectedAppointmentCalendars().length;
   const signature = JSON.stringify([items, showAllFollowUps, appointmentState?.sync_failed]);
   if (signature === followUpSignature) return;
   followUpSignature = signature;
@@ -158,7 +264,7 @@ function renderFollowUps() {
   for (const item of showAllFollowUps ? items : items.slice(0, 1)) {
     const row = element('li', '');
     row.append(actionButton(item.title, () => reviewFollowUp(item), 'follow-up-link'));
-    const subtitle = item.kind === 'booking' ? 'Google Calendar' : item.event.title;
+    const subtitle = item.kind === 'booking' ? item.source : item.event.title;
     row.append(element('small', subtitle + ' · ' + dateLabel(item.event.day, {
       day: 'numeric', month: 'short',
     }), 'fine'));
@@ -277,46 +383,73 @@ function editRecheck(item) {
 
 function bindAppointments() {
   $('#appointment-dialog-close').onclick = () => $('#appointment-dialog').close();
-  $('#appointment-reconnect').onclick = beginGoogleConnection;
-  const form = $('#appointment-calendar-form');
-  const choices = $('#appointment-calendar-choice');
-  $('#appointment-choose').onclick = event => {
-    updateAppointmentSource(event.currentTarget, '/api/appointments/calendars', {}, calendars => {
-      choices.replaceChildren(new Option('Choose a calendar', ''));
-      for (const calendar of calendars) choices.add(new Option(calendar.name, calendar.id));
-      choices.value = appointmentState?.calendar?.id || '';
-      form.hidden = false;
-      choices.focus();
-    });
+  $('#appointment-reconnect').onclick = () => beginGoogleConnection('planner');
+  $('#appointment-start').onclick = () => appointmentConnected
+    ? openCalendarSources(true) : beginGoogleConnection('planner');
+  $('#appointment-manage').onclick = () => openCalendarSources();
+  $('#manage-calendar').onclick = async () => {
+    plannerTab = 'calendar';
+    setView('planner');
+    return openCalendarSources(!selectedAppointmentCalendars().length);
   };
-  form.onsubmit = event => {
+  $('#appointment-source-close').onclick = () => $('#appointment-sources').close();
+  $('#appointment-choose').onclick = chooseAppointmentCalendars;
+  $('#appointment-calendar-options').onchange = updateCalendarSave;
+  $('#appointment-cancel').onclick = () => {
+    setCalendarSourcePanel('summary');
+    $('#appointment-choose').focus();
+  };
+  $('#appointment-calendar-form').onsubmit = async event => {
     event.preventDefault();
-    updateAppointmentSource(event.submitter, '/api/appointments/calendar', {
-      method: 'PUT', body: JSON.stringify({calendar_id: choices.value}),
+    const calendarIds = [...$('#appointment-calendar-options').querySelectorAll('input:checked:enabled')]
+      .map(input => input.value);
+    const fields = $('#appointment-calendar-choice');
+    fields.disabled = true;
+    await updateAppointmentSource(event.submitter, '/api/appointments/calendars', {
+      method: 'PUT', body: JSON.stringify({calendar_ids: calendarIds}),
     }, data => {
       renderAppointmentState(data);
-      form.hidden = true;
-      $('#appointment-choose').focus();
+      setCalendarSourcePanel('summary');
+      reportAppointmentSync(data);
+      $('#appointment-open-agenda').focus();
     });
+    fields.disabled = false;
+    updateCalendarSave();
   };
   $('#appointment-sync').onclick = event => {
     updateAppointmentSource(event.currentTarget, '/api/appointments/refresh?force=true',
-      {method: 'POST'}, renderAppointmentState);
+      {method: 'POST'}, data => {
+        renderAppointmentState(data);
+        reportAppointmentSync(data);
+      });
+  };
+  $('#appointment-open-agenda').onclick = () => {
+    $('#appointment-sources').close();
+    plannerTab = 'calendar';
+    setView('planner');
+    const first = nextAppointments()[0];
+    calendarDay = first?.day || inHouseholdDay();
+    calendarMonth = calendarDay.slice(0, 7);
+    agenda = true;
+    renderCalendar();
+    revealSection($('#calendar-view'));
   };
   $('#appointment-stop').onclick = () => {
-    const body = element('div', '', 'appointment-details');
-    const feedback = element('p', '', 'fine');
-    feedback.setAttribute('role', 'status');
-    const confirm = actionButton('Stop sync', () => {
-      updateAppointmentSource(confirm, '/api/appointments/calendar', {method: 'DELETE'}, data => {
-        renderAppointmentState(data);
-        form.hidden = true;
-        $('#appointment-dialog').close();
-        $('#appointment-choose').focus();
-      }, feedback);
-    }, '');
-    body.append(element('p', 'Imported appointments and suggestions will be removed. Your saved reminders will stay.'), confirm, feedback);
-    showAppointmentDialog('Stop appointment sync?', body);
+    setCalendarSourcePanel('stop');
+    $('#appointment-source-feedback').textContent = '';
+    $('#appointment-keep-sync').focus();
+  };
+  $('#appointment-keep-sync').onclick = () => {
+    setCalendarSourcePanel('summary');
+    $('#appointment-stop').focus();
+  };
+  $('#appointment-confirm-stop').onclick = event => {
+    updateAppointmentSource(event.currentTarget, '/api/appointments/calendar', {method: 'DELETE'}, data => {
+      renderAppointmentState(data);
+      $('#appointment-sources').close();
+      $('#appointment-start').focus();
+      notice('Google Calendar sync stopped.');
+    });
   };
   $('#follow-ups-more').onclick = () => {
     showAllFollowUps = !showAllFollowUps;

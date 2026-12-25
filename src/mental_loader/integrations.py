@@ -223,7 +223,11 @@ def read_calendar_pages(resource, **params):
 def appointment_calendars(sessions, settings, household_id, user_id):
     with calendar_service(sessions, settings, household_id, user_id, list_calendars=True) as api:
         return [
-            {"id": item["id"], "name": item.get("summaryOverride") or item["summary"]}
+            {
+                "id": item["id"],
+                "name": item.get("summaryOverride") or item["summary"],
+                "primary": item.get("primary", False),
+            }
             for item in read_calendar_pages(
                 api.calendarList(), minAccessRole="reader", maxResults=250
             )

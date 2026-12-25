@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import update
 
 from mental_loader.application import ApplicationError
-from mental_loader.appointments import account_lock, personal_reminder, words
+from mental_loader.appointments import account_lock, appointment_entries, personal_reminder, words
 from mental_loader.care_locations import country_name, region_name, regions
 from mental_loader.domain import complete_task
 from mental_loader.storage import (
@@ -498,11 +498,14 @@ class Care:
         today = self.today(tenant)
         appointment = db.get(AppointmentAccount, (tenant.id, tenant.user_id))
         connection = db.get(IntegrationConnection, (tenant.id, tenant.user_id, "google-calendar"))
-        events = (
-            appointment.data.get("events", [])
-            if appointment and connection and not appointment.data.get("sync_failed")
-            else []
-        )
+        events = []
+        if appointment and connection:
+            if "sources" not in appointment.data and not appointment.data.get("calendar"):
+                # Keep matching support for snapshots without source metadata.
+                if not appointment.data.get("sync_failed"):
+                    events = appointment.data.get("events", [])
+            else:
+                events = appointment_entries(appointment.data, include_stale=False)
         profiles = []
         for profile in data["profiles"].values():
             suggestions = []

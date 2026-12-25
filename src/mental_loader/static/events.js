@@ -62,7 +62,7 @@ function calendarEntries() {
     day: appointment.day,
     title: appointment.title,
     appointment,
-    source: appointmentTime(appointment) + ' · Google Calendar · Only me',
+    source: appointmentTime(appointment) + ' · ' + (appointment.calendar_name || 'Google Calendar') + ' · Only me',
   }));
   const tasks = allPlannerTasks().filter(task => task.status === 'open').flatMap(task => {
     const entry = {title: task.title, plannerTask: task};
@@ -287,7 +287,6 @@ async function openBirthdayPicker() {
   const scope = conversation;
   const button = $('#birthday-sync-toggle');
   button.disabled = true;
-  $('#calendar-sources').open = true;
   $('#birthday-sync-picker').hidden = false;
   revealSection($('#birthday-sync-heading'));
   $('#birthday-selection-error').textContent = 'Reading birthday names and dates…';
@@ -324,7 +323,7 @@ function renderSync(data, privateChat) {
   const owner = me?.role === 'owner' && !privateChat && data.can_manage !== false;
   const descriptions = {
     off: privateChat ? 'Calendar sync is available in shared chats.' :
-      'Connect Google Calendar in Settings, then choose whose birthdays to sync.',
+      'Review birthdays privately, then choose which names and dates to share with this chat.',
     review: 'Choose whose birthdays to sync before weekly refreshes begin.',
     waiting: 'Your selection is saved. Waiting to resync.',
     syncing: 'Checking Google Calendar…',
@@ -332,15 +331,13 @@ function renderSync(data, privateChat) {
     unavailable: 'Calendar unavailable. Check your Google connection in Settings.',
   };
   const status = data.paused ? 'Weekly sync paused.' : descriptions[data.state] || descriptions.off;
-  $('#calendar-sources-summary').textContent = owner && data.new_count
-    ? 'Manage calendar sources · ' + data.new_count + ' new' : 'Manage calendar sources';
   $('#birthday-sync-status').textContent = status +
     (data.enabled ? ' · ' + (data.selected_count || 0) + ' selected · Weekly resync' : '');
   const toggle = $('#birthday-sync-toggle');
-  toggle.hidden = !owner;
-  toggle.textContent = data.new_count ? 'Review ' + data.new_count + ' new' :
+  toggle.hidden = !owner || (!appointmentConnected && !me.google_available);
+  toggle.textContent = !appointmentConnected ? 'Connect Google Calendar' : data.new_count ? 'Review ' + data.new_count + ' new' :
     data.enabled ? 'Edit synced people' : data.paused ? 'Resume weekly sync' : 'Choose birthdays';
-  toggle.onclick = openBirthdayPicker;
+  toggle.onclick = () => appointmentConnected ? openBirthdayPicker() : beginGoogleConnection('events');
   $('#birthday-sync-now').hidden = !owner || !data.enabled;
   $('#birthday-pause-sync').hidden = !owner || !data.enabled;
   $('#assistant-calendar-review').hidden = !owner || !data.new_count;
@@ -576,8 +573,7 @@ function clearEventState() {
   clearHolidayState();
   calendarSignature = '';
   $('#occasion-panel').hidden = true;
-  $('#calendar-sources').open = $('#planning-settings').open = false;
-  $('#calendar-sources-summary').textContent = 'Manage calendar sources';
+  $('#planning-settings').open = false;
   $('#occasion-picker').replaceChildren();
   $('#occasion-picker').hidden = true;
   $('#occasion-picker-label').hidden = true;

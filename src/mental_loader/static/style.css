@@ -210,7 +210,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   padding: 0 14px 12px;
 }
 .events-management > details > summary { padding: 9px 0; font-weight: 600; }
-.events-management .calendar-source { margin: 6px 0 0; }
+#birthday-source .calendar-source { margin: 0; }
 .events-management #holiday-summary { margin: 9px 0 0; }
 #birthday-editor { max-width: 640px; }
 .calendar-cell-title.calendar-appointment { background: var(--blue); color: var(--navy); }
@@ -220,18 +220,28 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   color: var(--on-green);
   border-radius: 50%;
 }
-.appointment-source { padding: 7px 0 12px; }
-.appointment-source > h3 { margin: 0 0 4px; font-size: 13px; }
-#appointment-dialog {
+.calendar-setup {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  flex-basis: 100%; gap: 10px; border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; padding: 12px;
+}
+.calendar-setup p { margin: 3px 0 0; }
+#appointment-sources button, #appointment-manage, #birthday-source button, .calendar-setup button { min-height: 44px; }
+.calendar-statuses { list-style: none; padding: 0; margin: 12px 0; }
+.calendar-statuses li {
+  display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+#appointment-calendar-options { display: grid; gap: 6px; margin-top: 6px; }
+#appointment-calendar-options label { min-height: 44px; overflow-wrap: anywhere; }
+#appointment-sources, #appointment-dialog {
   width: min(420px, calc(100% - 24px));
   border: 1px solid var(--line);
   border-radius: 15px;
   color: inherit;
   padding: 18px;
 }
-#appointment-dialog::backdrop { background: var(--backdrop); }
-#appointment-dialog .panel-heading { margin-bottom: 10px; }
-#appointment-dialog .panel-heading h2 { font: 23px Georgia, serif; }
+#appointment-sources::backdrop, #appointment-dialog::backdrop { background: var(--backdrop); }
+#appointment-sources .panel-heading, #appointment-dialog .panel-heading { margin-bottom: 10px; }
+#appointment-sources .panel-heading h2, #appointment-dialog .panel-heading h2 { font: 23px Georgia, serif; }
 .appointment-details { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .appointment-details p { margin: 0; }
 #appointment-follow-ups > p { margin: 5px 0; }

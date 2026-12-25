@@ -73,7 +73,6 @@ function signedOut() {
   $('#workspace').hidden = true;
   $('#participants-panel').hidden = true;
   $('#participants-list').replaceChildren();
-  $('#calendar-events').replaceChildren();
   $('#account-panel').hidden = true;
   $('#login-screen').hidden = false;
   $('#password-setup-form').reset();
@@ -244,8 +243,21 @@ async function enter() {
   setView(currentView);
   if (me.user_id) await loadConnections();
   $('#new-private-chat').disabled = !me.user_id;
-  await loadConversations(new URLSearchParams(location.search).get('conversation'));
+  const calendarOrigin = calendarReturn?.household === me.household_id ? calendarReturn : null;
+  const calendarStatus = calendarReturnStatus;
+  calendarReturnStatus = null;
+  if (calendarStatus) setView(calendarOrigin?.view === 'events' ? 'events' : 'planner');
+  await loadConversations(calendarOrigin?.conversation || new URLSearchParams(location.search).get('conversation'));
   await refresh();
+  if (calendarStatus === 'connected' && appointmentConnected) {
+    if (currentView === 'events' && calendarOrigin?.conversation === conversation
+        && !$('#birthday-sync-toggle').hidden) await openBirthdayPicker();
+    else {
+      setView('planner');
+      await openCalendarSources(true);
+    }
+  }
+  if (calendarStatus === 'cancelled') notice('Google Calendar connection was cancelled.');
   if (plannerNotification) {
     const notification = plannerNotification;
     plannerNotification = null;
@@ -480,37 +492,46 @@ async function loadConnections() {
   appointmentConnected = connected;
   if (!connected) clearAppointments();
   renderAppointmentState();
-  $('#calendar-status').textContent = connected ? 'Your calendar is connected with read-only access.'
-    : me.google_available ? 'Calendar not connected.' : 'Google connection needs local OAuth client setup.';
+  if (currentView === 'settings' && connected) void loadAppointments();
   $('#connect-calendar').disabled = !me.google_available;
   $('#connect-calendar').hidden = connected;
   $('#disconnect-calendar').hidden = !connected;
-  $('#read-calendar').hidden = !connected;
-  if (!connected) $('#calendar-events').replaceChildren();
 }
-async function beginGoogleConnection() {
+
+const calendarReturnKey = 'mental-loader-google-calendar-return';
+let calendarReturnStatus = new URLSearchParams(location.search).get('google_calendar');
+
+function readCalendarReturn() {
+  if (!calendarReturnStatus) return null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(calendarReturnKey) || 'null');
+    sessionStorage.removeItem(calendarReturnKey);
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+const calendarReturn = readCalendarReturn();
+
+async function beginGoogleConnection(view = 'planner') {
   try {
     const data = await api('/api/integrations/google/connect', { method: 'POST' });
     const url = new URL(data.authorization_url);
     if (url.protocol !== 'https:' || url.hostname !== 'accounts.google.com') throw new Error('Invalid authorization destination.');
+    try {
+      sessionStorage.setItem(calendarReturnKey, JSON.stringify({view, conversation, household: me.household_id}));
+    } catch {
+      // Planner is the fallback if this browser blocks session storage.
+    }
     location.assign(url.href);
   } catch (error) { notice(error.message); }
 }
-$('#connect-calendar').onclick = beginGoogleConnection;
+$('#connect-calendar').onclick = () => beginGoogleConnection('planner');
 $('#disconnect-calendar').onclick = async () => {
   try {
     await api('/api/integrations/google', { method: 'DELETE' });
     await loadConnections();
-  } catch (error) { notice(error.message); }
-};
-$('#read-calendar').onclick = async () => {
-  try {
-    const data = await api('/api/integrations/google/events');
-    $('#calendar-events').replaceChildren();
-    data.events.forEach((item) => {
-      $('#calendar-events').append(textElement('li', `${item.summary || 'Untitled event'} · ${item.start?.dateTime || item.start?.date || ''}`));
-    });
-    if (!data.events.length) $('#calendar-events').append(textElement('li', 'No upcoming events.'));
   } catch (error) { notice(error.message); }
 };
 function showCredentials(data, email = '') {

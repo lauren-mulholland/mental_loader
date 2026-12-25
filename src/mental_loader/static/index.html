@@ -319,7 +319,11 @@
         <div id="planner-calendar" class="events-overview">
               <div class="events-calendar-controls">
                 <div class="panel-heading planner-calendar-heading">
-                  <h2>Calendar</h2><button type="button" id="planner-add-event">+ Add event</button>
+                  <h2>Calendar</h2>
+                  <div class="planner-actions">
+                    <button type="button" id="appointment-manage" class="quiet" hidden>Calendar sources</button>
+                    <button type="button" id="planner-add-event">+ Add event</button>
+                  </div>
                 </div>
                 <div class="calendar-controls">
                   <h3 id="calendar-month" aria-live="polite"></h3>
@@ -330,6 +334,13 @@
                 <div class="calendar-views" role="group" aria-label="Calendar display">
                   <button type="button" id="calendar-month-view" class="quiet" aria-pressed="true">Month</button>
                   <button type="button" id="calendar-view" class="quiet" aria-pressed="false">Agenda</button>
+                </div>
+                <div id="appointment-setup" class="calendar-setup" hidden>
+                  <div>
+                    <strong id="appointment-setup-title">See your Google events here</strong>
+                    <p id="appointment-setup-copy" class="fine">Connect Google Calendar to bring events into your Planner.</p>
+                  </div>
+                  <button type="button" id="appointment-start">Connect Google Calendar</button>
                 </div>
               </div>
               <section class="events-calendar" aria-label="Calendar and agenda">
@@ -354,6 +365,39 @@
         </div>
         <div id="planner-lists" hidden></div>
       </section>
+      <dialog id="appointment-sources" aria-labelledby="appointment-source-heading">
+        <div class="panel-heading">
+          <h2 id="appointment-source-heading">Google Calendar</h2>
+          <button type="button" id="appointment-source-close" class="quiet">Close</button>
+        </div>
+        <p id="appointment-source-status" class="fine">Read-only · Only you</p>
+        <ul id="appointment-calendar-statuses" class="calendar-statuses" aria-label="Calendar sync status" hidden></ul>
+        <p id="appointment-source-feedback" class="fine" role="status"></p>
+        <form id="appointment-calendar-form" class="record-form" hidden>
+          <fieldset id="appointment-calendar-choice" class="sync-people">
+            <legend>Calendars to sync</legend>
+            <div id="appointment-calendar-options"></div>
+          </fieldset>
+          <div class="events-actions">
+            <button type="submit" id="appointment-save">Sync selected calendars</button>
+            <button type="button" id="appointment-cancel" class="quiet">Cancel</button>
+          </div>
+        </form>
+        <div id="appointment-source-actions" class="events-actions">
+          <button type="button" id="appointment-open-agenda" class="secondary" hidden>Open Planner agenda</button>
+          <button type="button" id="appointment-choose" class="secondary" hidden>Choose calendars</button>
+          <button type="button" id="appointment-sync" class="quiet" hidden>Sync now</button>
+          <button type="button" id="appointment-stop" class="quiet" hidden>Stop sync</button>
+          <button type="button" id="appointment-reconnect" class="secondary" hidden>Connect Google Calendar</button>
+        </div>
+        <div id="appointment-stop-confirmation" hidden>
+          <p>Synced events and suggested follow-ups will be removed from Planner. Your saved reminders will stay.</p>
+          <div class="events-actions">
+            <button type="button" id="appointment-confirm-stop">Stop sync</button>
+            <button type="button" id="appointment-keep-sync" class="quiet">Cancel</button>
+          </div>
+        </div>
+      </dialog>
       <div id="category-planner" hidden></div>
       <dialog id="planner-dialog" aria-labelledby="planner-dialog-title">
         <div class="panel-heading">
@@ -365,6 +409,34 @@
       <div class="main-grid" id="view-grid">
         <div id="events-workspace">
           <section id="events-panel" class="task-panel" aria-label="Events settings">
+            <section id="birthday-source" class="task-panel planner-panel" aria-labelledby="birthday-source-heading">
+                <div class="calendar-source">
+                  <div>
+                    <h2 id="birthday-source-heading">Google Calendar birthdays</h2>
+                    <p id="birthday-sync-status" class="fine" role="status"></p>
+                  </div>
+                  <button type="button" id="birthday-sync-toggle" class="secondary" hidden>Choose birthdays</button>
+                  <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
+                  <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
+                </div>
+                <section id="birthday-sync-picker" class="record-detail" hidden aria-labelledby="birthday-sync-heading">
+                  <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to sync</h3>
+                  <p class="fine">Only selected birthdays are shared with this chat and get reminders. New people stay unchecked.</p>
+                  <div class="events-actions">
+                    <button type="button" id="birthday-select-all" class="quiet">Select all</button>
+                    <button type="button" id="birthday-deselect-all" class="quiet">Deselect all</button>
+                    <p id="birthday-selection-count" class="fine" role="status"></p>
+                  </div>
+                  <fieldset id="birthday-sync-people" class="sync-people">
+                    <legend class="sr-only">People in Google Calendar</legend>
+                  </fieldset>
+                  <p id="birthday-selection-error" class="fine" role="status"></p>
+                  <div class="events-actions">
+                    <button type="button" id="birthday-save-selection" class="secondary">Save selection and resync</button>
+                    <button type="button" id="birthday-close-picker" class="quiet">Cancel</button>
+                  </div>
+                </section>
+            </section>
             <section class="task-panel planner-panel" aria-labelledby="events-people-title">
               <div class="panel-heading">
                 <h2 id="events-people-title">People</h2>
@@ -405,48 +477,6 @@
                 </section>
             </section>
             <div class="events-management">
-              <details id="calendar-sources">
-                <summary id="calendar-sources-summary">Manage calendar sources</summary>
-                <section id="appointment-source" class="appointment-source" aria-labelledby="appointment-source-heading" hidden>
-                  <h3 id="appointment-source-heading">Google appointments calendar</h3>
-                  <p id="appointment-source-status" class="fine" role="status"></p>
-                  <div class="events-actions">
-                    <button type="button" id="appointment-choose" class="secondary">Choose calendar</button>
-                    <button type="button" id="appointment-sync" class="quiet" hidden>Sync now</button>
-                    <button type="button" id="appointment-stop" class="quiet" hidden>Stop appointment sync</button>
-                    <button type="button" id="appointment-reconnect" class="quiet" hidden>Connect Google Calendar</button>
-                  </div>
-                  <form id="appointment-calendar-form" class="record-form" hidden>
-                    <label>Calendar to sync<select id="appointment-calendar-choice" required></select></label>
-                    <p class="fine">Appointments from this calendar are visible only to you in Mental Loader.</p>
-                    <button type="submit">Sync this calendar</button>
-                  </form>
-                  <p id="appointment-source-feedback" class="fine" role="status"></p>
-                </section>
-                <div class="calendar-source">
-                  <div><strong>Google Calendar birthdays</strong><p id="birthday-sync-status" class="fine" role="status"></p></div>
-                  <button type="button" id="birthday-sync-toggle" class="quiet" hidden>Choose birthdays</button>
-                  <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
-                  <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
-                </div>
-                <section id="birthday-sync-picker" class="record-detail" hidden aria-labelledby="birthday-sync-heading">
-                  <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to sync</h3>
-                  <p class="fine">Only selected birthdays are shared with this chat and get reminders. New people stay unchecked.</p>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-select-all" class="quiet">Select all</button>
-                    <button type="button" id="birthday-deselect-all" class="quiet">Deselect all</button>
-                    <p id="birthday-selection-count" class="fine" role="status"></p>
-                  </div>
-                  <fieldset id="birthday-sync-people" class="sync-people">
-                    <legend class="sr-only">People in Google Calendar</legend>
-                  </fieldset>
-                  <p id="birthday-selection-error" class="fine" role="status"></p>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-save-selection" class="secondary">Save selection and resync</button>
-                    <button type="button" id="birthday-close-picker" class="quiet">Cancel</button>
-                  </div>
-                </section>
-              </details>
               <details id="planning-settings">
                 <summary>Planning settings</summary>
                 <div class="events-actions">
@@ -568,8 +598,7 @@
             <p id="calendar-status" class="fine">Calendar not connected.</p>
             <button id="connect-calendar" class="secondary">Connect Google Calendar</button>
             <button id="disconnect-calendar" class="quiet" hidden>Disconnect calendar</button>
-            <button id="read-calendar" class="quiet" hidden>Show upcoming events</button>
-            <ul id="calendar-events"></ul>
+            <button id="manage-calendar" class="secondary" hidden>Finish calendar setup</button>
             <details id="password-setup" hidden><summary>Set up email sign-in</summary>
               <form id="password-setup-form" method="post">
                 <label for="setup-code">Current personal code</label>

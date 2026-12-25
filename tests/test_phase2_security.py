@@ -579,3 +579,89 @@ def test_appointment_calendar_and_follow_ups_stay_with_the_connected_account(sec
     assert disconnected["events"] == []
     assert disconnected["reminder_details"] == {task_id: due[:7]}
     assert any(item["id"] == task_id for item in client.get("/api/tasks").json())
+
+
+def test_multi_calendar_selection_preserves_legacy_snapshot_and_refreshes_each_source(
+    secured, monkeypatch
+):
+    from mental_loader import appointments
+    from mental_loader.storage import AppointmentAccount
+
+    app, client, households, settings = secured
+    household_id = households[0][0]
+    user_id, code = account(app, household_id)
+    integrations.save_connection(
+        app.state.sessions, settings, household_id, user_id, {"refresh_token": "fixture"}
+    )
+    clock = now()
+    day = (clock + timedelta(days=10)).date().isoformat()
+    personal = {"id": "personal", "name": "Personal"}
+    appointments_calendar = {"id": "appointments", "name": "Appointments"}
+    legacy = {
+        "id": "same-id",
+        "title": "Old snapshot",
+        "day": day,
+        "starts_at": day + "T09:00:00+00:00",
+        "ends_at": day + "T10:00:00+00:00",
+    }
+    with app.state.sessions.begin() as db:
+        db.add(
+            AppointmentAccount(
+                household_id=household_id,
+                user_id=user_id,
+                data={
+                    "calendar": personal,
+                    "events": [legacy],
+                    "last_attempt": clock.isoformat(),
+                    "synced_at": clock.isoformat(),
+                },
+            )
+        )
+
+    calls = []
+    failures = set()
+
+    def read_events(sessions, config, household, user, calendar_id):
+        assert (household, user) == (household_id, user_id)
+        calls.append(calendar_id)
+        if calendar_id in failures:
+            raise OSError("Calendar unavailable")
+        return [
+            {
+                "id": "same-id",
+                "summary": calendar_id + " event",
+                "start": {"date": day},
+                "end": {"date": day},
+            }
+        ]
+
+    monkeypatch.setattr(
+        integrations, "appointment_calendars", lambda *args: [personal, appointments_calendar]
+    )
+    monkeypatch.setattr(integrations, "appointment_events", read_events)
+    monkeypatch.setattr(appointments, "now", lambda: clock)
+    sign_in(client, code)
+    assert client.get("/api/appointments").json()["calendars"][0]["id"] == "personal"
+
+    selected = {"calendar_ids": ["personal", "appointments"]}
+    response = client.put("/api/appointments/calendars", json=selected)
+    assert response.status_code == 200
+    data = response.json()
+    assert calls == ["appointments"]
+    assert {event["title"] for event in data["events"]} == {"Old snapshot", "appointments event"}
+    assert len({event["link_id"] for event in data["events"]}) == 2
+    assert all(calendar["synced_at"] for calendar in data["calendars"])
+    assert client.post("/api/appointments/refresh").json() == data
+
+    clock += timedelta(minutes=30)
+    failures.add("appointments")
+    data = client.post("/api/appointments/refresh").json()
+    assert calls == ["appointments", "personal", "appointments"]
+    assert [calendar["sync_failed"] for calendar in data["calendars"]] == [False, True]
+    assert {event["title"] for event in data["events"]} == {"personal event", "appointments event"}
+
+    monkeypatch.setattr(integrations, "appointment_calendars", lambda *args: [personal])
+    assert client.put("/api/appointments/calendars", json=selected).json() == data
+    response = client.put("/api/appointments/calendars", json={"calendar_ids": ["personal"]})
+    assert [event["calendar_id"] for event in response.json()["events"]] == ["personal"]
+    assert calls == ["appointments", "personal", "appointments"]

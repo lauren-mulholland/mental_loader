@@ -79,3 +79,39 @@ Planner can save a local event. Writing events to Google is a later increment,
 and existing imported Google appointments use read-only sync. The category
 mockups show where task lists sit in Meals, Shopping, and Stock & supplies.
 Each category’s separate planning features remain future work.
+
+## Google Calendar setup
+
+The [approved calendar setup mockup](mockups/google-calendar-setup.html) shows
+the first-time flow from Planner, the calendar checklist, and private calendar
+events in the agenda. Settings links into the same setup after connecting.
+Planner's **Calendar sources** takes over choosing, changing, refreshing, and
+stopping appointment sync from the Events settings. Settings keeps the account
+disconnect action. The primary-calendar preview in Settings gives way to the
+Planner agenda and its source labels.
+
+The current selection opens checked. Adding calendars preserves saved copies
+from existing sources, and removing one hides only that source's events and
+follow-up suggestions. Saved private tasks and reminders stay. Each calendar
+shows its last successful sync. **Sync now** refreshes the selection and the
+background check considers each source due after 30 minutes. **Open Planner
+agenda** goes to the month of the first upcoming synced event.
+
+Events exposes **Google Calendar birthdays** directly to the calendar owner in
+a shared chat. It uses the same account connection and asks whom to include
+after sign-in. Shared birthday selection, manual resync, and pausing weekly
+refresh stay in Events. Google-typed birthdays continue to come from the
+primary calendar; private appointment sync uses ordinary events from the
+selected calendars.
+
+The prototype shows sample events, simulated Google consent, and a simplified
+agenda. The live flow uses the existing Planner calendar and Google
+authorization. Selecting calendars across multiple Google accounts and writing
+events back to Google are outside this increment.
+
+The acceptance check used an isolated database and simulated Google responses
+at 1440px desktop and 390px mobile. It exercised first-time connection,
+returning to the correct setup, changing the selection, restoring it after
+reload, manual refresh, empty calendars, stopping sync, and separate birthday
+review. The server regression test covers existing single-calendar data and
+one source failing while another refreshes.

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Google Calendar setup · Mental Loader</title>
+</head>
+<body style="margin:0">
+<div id="mental-loader-sync" class="viz-dotted-background">
+  <section class="ml-app" aria-label="Mental Loader calendar setup">
+    <header class="ml-header">
+      <strong>Mental Loader</strong>
+      <nav aria-label="App navigation">
+        <button data-view="planner" aria-current="page">Planner</button>
+        <button data-view="events">Events</button>
+        <button data-view="settings">Settings</button>
+      </nav>
+    </header>
+    <main class="ml-body">
+      <section id="ml-planner" aria-labelledby="ml-planner-title">
+        <h1 id="ml-planner-title">Planner</h1>
+        <p class="ml-muted">Calendar, tasks and reminders</p>
+        <div class="ml-calendar-head">
+          <h2>Calendar</h2>
+          <button class="ml-link" data-open>Calendar sources</button>
+        </div>
+        <div class="ml-setup-note" id="ml-setup-note">
+          <div>
+            <strong id="ml-setup-title">See your Google events here</strong>
+            <p id="ml-setup-copy">Connect Google Calendar to bring events into your Planner.</p>
+          </div>
+          <button class="ml-primary" id="ml-planner-action" data-open>Connect Google Calendar</button>
+        </div>
+        <section class="ml-agenda" aria-labelledby="ml-agenda-title">
+          <div class="ml-agenda-head"><h3 id="ml-agenda-title">January 2027</h3><span>Agenda</span></div>
+          <div id="ml-agenda-items">
+            <p class="ml-muted">Nothing scheduled in January.</p>
+          </div>
+        </section>
+      </section>
+      <section id="ml-events" aria-labelledby="ml-events-title" hidden>
+        <h1 id="ml-events-title">Events</h1>
+        <p class="ml-muted">People, occasions and holiday plans</p>
+        <section class="ml-settings-card" aria-labelledby="ml-birthdays-title">
+          <h2 id="ml-birthdays-title">Google Calendar birthdays</h2>
+          <p class="ml-muted">Review birthdays privately. Only the people you choose will be shared with this household chat and get preparation reminders.</p>
+          <p id="ml-birthday-status" role="status"></p>
+          <button class="ml-primary" id="ml-birthday-action">Connect Google Calendar</button>
+        </section>
+      </section>
+      <section id="ml-settings" aria-labelledby="ml-settings-title" hidden>
+        <h1 id="ml-settings-title">Settings</h1>
+        <p class="ml-muted">Your account, connections and notifications.</p>
+        <section class="ml-settings-card">
+          <h2>Google Calendar</h2>
+          <p id="ml-settings-status">Connect to see Google Calendar events in Planner.</p>
+          <button class="ml-primary" id="ml-settings-action" data-open>Connect Google Calendar</button>
+        </section>
+      </section>
+      <section class="ml-source" id="ml-source" aria-labelledby="ml-source-title" hidden>
+        <div class="ml-source-head">
+          <h2 id="ml-source-title">Choose Google calendars</h2>
+          <button class="ml-link" id="ml-close">Close</button>
+        </div>
+        <div id="ml-source-body"></div>
+        <p class="ml-muted ml-status" id="ml-sync-status" role="status"></p>
+      </section>
+    </main>
+  </section>
+</div>
+<style>
+  #mental-loader-sync {
+    color-scheme: light dark;
+    --ml-bg: light-dark(#f4f7f2, #171e1a);
+    --ml-panel: light-dark(#fff, #202c24);
+    --ml-soft: light-dark(#e4efe6, #2c4537);
+    --ml-ink: light-dark(#18261e, #e9f3ec);
+    --ml-muted: light-dark(#4b6254, #b2c7b8);
+    --ml-line: light-dark(#c6d7ca, #415549);
+    --ml-action: light-dark(#23583f, #a9d9c0);
+    --ml-on-action: light-dark(#fff, #142e22);
+    padding: clamp(8px, 3vw, 24px);
+    font: 15px/1.48 system-ui, sans-serif;
+  }
+  #mental-loader-sync * { box-sizing: border-box; }
+  #mental-loader-sync [hidden] { display: none !important; }
+  #mental-loader-sync .ml-app {
+    margin: auto; max-width: 720px; border: 1px solid var(--ml-line); border-radius: 18px;
+    background: var(--ml-bg); color: var(--ml-ink); overflow: hidden;
+  }
+  #mental-loader-sync h1, #mental-loader-sync h2, #mental-loader-sync h3 {
+    font: 500 1.55rem/1.17 Georgia, serif; margin: 0;
+  }
+  #mental-loader-sync h1 { font-size: 2.4rem; }
+  #mental-loader-sync h3 { font-size: 1.28rem; }
+  #mental-loader-sync p { margin: 5px 0 0; }
+  #mental-loader-sync .ml-muted { color: var(--ml-muted); }
+  #mental-loader-sync .ml-header, #mental-loader-sync .ml-calendar-head,
+  #mental-loader-sync .ml-source-head, #mental-loader-sync .ml-agenda-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap;
+  }
+  #mental-loader-sync .ml-header {
+    padding: 9px clamp(12px, 4vw, 26px); background: var(--ml-panel); border-bottom: 1px solid var(--ml-line);
+  }
+  #mental-loader-sync nav { display: flex; gap: 4px; }
+  #mental-loader-sync .ml-body { padding: clamp(14px, 4vw, 28px); }
+  #mental-loader-sync button {
+    font: inherit; font-weight: 650; padding: 9px 12px; min-height: 44px;
+    color: var(--ml-action); background: transparent; border: 1px solid transparent; border-radius: 9px;
+  }
+  #mental-loader-sync [aria-current="page"], #mental-loader-sync .ml-secondary {
+    background: var(--ml-soft); color: var(--ml-ink); border-color: var(--ml-line);
+  }
+  #mental-loader-sync .ml-primary { background: var(--ml-action); color: var(--ml-on-action); }
+  #mental-loader-sync .ml-primary:disabled { opacity: .5; }
+  #mental-loader-sync .ml-calendar-head { margin: 26px 0 8px; }
+  #mental-loader-sync .ml-setup-note {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 15px; border: 1px solid var(--ml-line); border-radius: 13px; background: var(--ml-soft);
+  }
+  #mental-loader-sync .ml-agenda, #mental-loader-sync .ml-source, #mental-loader-sync .ml-settings-card {
+    padding: clamp(13px, 3vw, 20px); border: 1px solid var(--ml-line); border-radius: 13px;
+    background: var(--ml-panel); margin-top: 14px;
+  }
+  #mental-loader-sync .ml-agenda-head { border-bottom: 1px solid var(--ml-line); padding-bottom: 11px; }
+  #mental-loader-sync .ml-agenda-head span { color: var(--ml-muted); font-size: .9em; }
+  #mental-loader-sync #ml-agenda-items { margin-top: 11px; }
+  #mental-loader-sync .ml-agenda-item {
+    display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: start; gap: 10px;
+    padding: 10px 0;
+  }
+  #mental-loader-sync .ml-agenda-item + .ml-agenda-item { border-top: 1px solid var(--ml-line); }
+  #mental-loader-sync .ml-agenda-item time { color: var(--ml-action); font-weight: 650; }
+  #mental-loader-sync small { display: block; color: var(--ml-muted); }
+  #mental-loader-sync .ml-source-head { margin-bottom: 5px; }
+  #mental-loader-sync .ml-choices { margin: 17px 0; min-width: 0; padding: 0; border: 0; }
+  #mental-loader-sync legend { font-weight: 650; margin-bottom: 7px; padding: 0; }
+  #mental-loader-sync .ml-choice {
+    display: flex; align-items: center; gap: 12px; min-height: 48px;
+    border: 1px solid var(--ml-line); border-radius: 9px; padding: 8px 12px; margin-bottom: 6px;
+  }
+  #mental-loader-sync input { width: 18px; height: 18px; margin: 0; accent-color: var(--ml-action); }
+  #mental-loader-sync .ml-choice:has(:checked) { background: var(--ml-soft); }
+  #mental-loader-sync .ml-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 15px; }
+  #mental-loader-sync .ml-settings-card button { margin-top: 14px; }
+  #mental-loader-sync .ml-status:empty { margin: 0; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('mental-loader-sync');
+  const find = (selector) => root.querySelector(selector);
+  const planner = find('#ml-planner');
+  const settings = find('#ml-settings');
+  const events = find('#ml-events');
+  const source = find('#ml-source');
+  const sourceTitle = find('#ml-source-title');
+  const sourceBody = find('#ml-source-body');
+  const status = find('#ml-sync-status');
+  const calendars = {
+    personal: {name: 'Personal', note: 'Primary calendar', events: [
+      {day: '12', name: 'Dental check-up', time: '9:30 am'},
+      {day: '21', name: 'Car service', time: '8:00 am'}
+    ]},
+    appointments: {name: 'Appointments', note: 'Secondary calendar', events: [
+      {day: '15', name: 'Vet check-up', time: '3:00 pm'}
+    ]},
+    spare: {name: 'Spare calendar', note: 'Secondary calendar', events: []},
+  };
+  const birthdays = [
+    {id: 'maya', name: 'Maya Chen', day: '21'},
+    {id: 'sam', name: 'Sam Rivera', day: '28'},
+  ];
+  let birthdaySelection = [];
+  let birthdaySyncOn = false;
+  let view = 'planner';
+  let connected = false;
+  let synced = [];
+  let returnTo;
+
+  function showView(next) {
+    view = next;
+    planner.hidden = next !== 'planner';
+    settings.hidden = next !== 'settings';
+    events.hidden = next !== 'events';
+    source.hidden = true;
+    for (const button of root.querySelectorAll('[data-view]')) {
+      if (button.dataset.view === next) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+  }
+
+  function renderPlanner() {
+    const names = synced.map(id => calendars[id].name).join(', ');
+    find('#ml-setup-note').hidden = Boolean(synced.length);
+    find('#ml-setup-title').textContent = connected
+      ? 'Finish Google Calendar setup' : 'See your Google events here';
+    find('#ml-setup-copy').textContent = connected
+      ? 'Choose which calendars to show here.'
+      : 'Connect Google Calendar to bring events into your Planner.';
+    find('#ml-planner-action').textContent = connected
+      ? 'Choose calendars' : 'Connect Google Calendar';
+    find('#ml-settings-status').textContent = synced.length
+      ? names + ' · Sync is on · Only you'
+      : connected ? 'Connected · Calendar selection needed'
+      : 'Connect to see Google Calendar events in Planner.';
+    find('#ml-settings-action').textContent = synced.length ? 'Manage calendar sync'
+      : connected ? 'Finish setup' : 'Connect Google Calendar';
+    const agendaItems = synced.flatMap(id => calendars[id].events.map(event => ({
+      ...event,
+      detail: event.time + ' · ' + calendars[id].name + ' · Only you',
+    })));
+    for (const birthday of birthdays.filter(person => birthdaySelection.includes(person.id))) {
+      agendaItems.push({
+        day: birthday.day,
+        name: birthday.name + '’s birthday',
+        detail: 'All day · Shared with this household chat',
+      });
+    }
+    agendaItems.sort((left, right) => left.day.localeCompare(right.day));
+    find('#ml-agenda-items').innerHTML = agendaItems.length
+      ? agendaItems.map(event => `
+        <div class="ml-agenda-item">
+          <time datetime="2027-01-${event.day}">${event.day} Jan</time>
+          <div><strong>${event.name}</strong><small>${event.detail}</small></div>
+        </div>`).join('')
+      : '<p class="ml-muted">Nothing scheduled in January.</p>';
+  }
+
+  function renderEvents() {
+    find('#ml-birthday-action').textContent = !connected ? 'Connect Google Calendar'
+      : birthdaySyncOn ? 'Edit synced birthdays' : 'Choose birthdays';
+    find('#ml-birthday-status').textContent = birthdaySyncOn
+      ? `${birthdaySelection.length} selected · Weekly sync` : '';
+  }
+
+  function showBirthdayPicker() {
+    sourceTitle.textContent = 'Choose birthdays';
+    status.textContent = '';
+    sourceBody.innerHTML = `
+      <p class="ml-muted">From your primary Google calendar. Only the names and dates you select will be shared with this household chat.</p>
+      <form>
+        <fieldset class="ml-choices">
+          <legend>Birthdays to share</legend>
+          ${birthdays.map(person => `
+            <label class="ml-choice">
+              <input class="cursor-interaction" type="checkbox" name="birthday" value="${person.id}" ${birthdaySelection.includes(person.id) ? 'checked' : ''}>
+              <span><strong>${person.name}</strong><small>${person.day} January</small></span>
+            </label>`).join('')}
+        </fieldset>
+        <button type="submit" class="ml-primary cursor-interaction">Save selection and resync</button>
+      </form>`;
+    const form = sourceBody.querySelector('form');
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      birthdaySelection = new FormData(form).getAll('birthday');
+      birthdaySyncOn = true;
+      renderEvents();
+      renderPlanner();
+      closeSource();
+    });
+    form.querySelector('input').focus();
+  }
+
+  function closeSource() {
+    showView(view);
+    if (returnTo && !returnTo.closest('[hidden]')) returnTo.focus();
+    else find('#ml-planner .ml-calendar-head button').focus();
+  }
+
+  function showConnection(onConnected) {
+    sourceTitle.textContent = 'Connect Google Calendar';
+    status.textContent = '';
+    sourceBody.innerHTML = `
+      <p>Google will ask you to grant read-only access. When you return, you can choose which calendars to sync.</p>
+      <div class="ml-actions">
+        <button class="ml-primary cursor-interaction" data-authorize>Continue with Google</button>
+      </div>`;
+    const authorize = find('[data-authorize]');
+    authorize.onclick = () => {
+      connected = true;
+      renderPlanner();
+      renderEvents();
+      onConnected();
+    };
+    authorize.focus();
+  }
+
+  function showPicker() {
+    sourceTitle.textContent = synced.length ? 'Change Google calendars' : 'Choose Google calendars';
+    status.textContent = '';
+    sourceBody.innerHTML = `
+      <p class="ml-muted">Events appear in your Planner and are visible only to you. Access is read-only.</p>
+      <form>
+        <fieldset class="ml-choices">
+          <legend>Calendars to sync</legend>
+          ${Object.entries(calendars).map(([id, calendar]) => `
+            <label class="ml-choice">
+              <input class="cursor-interaction" type="checkbox" name="calendar" value="${id}" ${synced.includes(id) ? 'checked' : ''}>
+              <span><strong>${calendar.name}</strong><small>${calendar.note}</small></span>
+            </label>`).join('')}
+        </fieldset>
+        <button type="submit" class="ml-primary cursor-interaction" ${synced.length ? '' : 'disabled'}>Sync selected calendars</button>
+      </form>`;
+    const form = sourceBody.querySelector('form');
+    form.addEventListener('change', () => {
+      form.querySelector('button').disabled = !form.querySelector('input:checked');
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      synced = new FormData(form).getAll('calendar');
+      renderPlanner();
+      showSummary(true);
+    });
+    sourceBody.querySelector('input:checked, input').focus();
+  }
+
+  function showSummary(justSynced = false) {
+    const selectedCalendars = synced.map(id => calendars[id]);
+    const upcoming = selectedCalendars.flatMap(calendar => calendar.events)
+      .sort((left, right) => left.day.localeCompare(right.day));
+    const count = upcoming.length;
+    sourceTitle.textContent = 'Google Calendar';
+    sourceBody.innerHTML = `
+      <p><strong>${selectedCalendars.map(calendar => calendar.name).join(', ')}</strong> · Read-only · Only you</p>
+      <div class="ml-actions">
+        <button class="ml-primary cursor-interaction" data-agenda>Open Planner agenda</button>
+        <button class="ml-secondary cursor-interaction" data-refresh>Sync now</button>
+        <button class="cursor-interaction" data-change>Change calendars</button>
+        <button class="cursor-interaction" data-stop>Stop sync</button>
+      </div>`;
+    status.textContent = justSynced
+      ? (count ? `Synced · ${count} upcoming ${count === 1 ? 'event' : 'events'} · First event ${upcoming[0].day} Jan`
+        : 'Synced · No upcoming events on the selected calendars.')
+      : 'Sync is on.';
+    find('[data-agenda]').onclick = () => {
+      showView('planner');
+      find('#ml-planner .ml-calendar-head button').focus();
+    };
+    find('[data-refresh]').onclick = () => {
+      status.textContent = count ? `Sync complete · ${count} upcoming ${count === 1 ? 'event' : 'events'}`
+        : 'Sync complete · No upcoming events on the selected calendars.';
+    };
+    find('[data-change]').onclick = showPicker;
+    find('[data-stop]').onclick = () => {
+      sourceTitle.textContent = 'Stop calendar sync?';
+      status.textContent = '';
+      sourceBody.innerHTML = `
+        <p>Synced events will be removed from Planner. Your saved reminders will stay.</p>
+        <div class="ml-actions">
+          <button class="ml-primary cursor-interaction" data-confirm-stop>Stop sync</button>
+          <button class="cursor-interaction" data-keep-sync>Cancel</button>
+        </div>`;
+      find('[data-keep-sync]').onclick = () => showSummary();
+      find('[data-confirm-stop]').onclick = () => {
+        synced = [];
+        renderPlanner();
+        showView(view);
+        find(view === 'planner' ? '.ml-setup-note button' : '#ml-settings-action').focus();
+      };
+      find('[data-keep-sync]').focus();
+    };
+    find('[data-agenda]').focus();
+  }
+
+  for (const button of root.querySelectorAll('button')) button.classList.add('cursor-interaction');
+  for (const button of root.querySelectorAll('[data-view]')) {
+    button.onclick = () => showView(button.dataset.view);
+  }
+  for (const button of root.querySelectorAll('[data-open]')) {
+    button.onclick = () => {
+      returnTo = button;
+      planner.hidden = settings.hidden = events.hidden = true;
+      source.hidden = false;
+      if (synced.length) showSummary();
+      else if (connected) showPicker();
+      else showConnection(showPicker);
+    };
+  }
+  find('#ml-birthday-action').onclick = event => {
+    returnTo = event.currentTarget;
+    events.hidden = true;
+    source.hidden = false;
+    if (connected) showBirthdayPicker();
+    else showConnection(showBirthdayPicker);
+  };
+  find('#ml-close').onclick = closeSource;
+  renderPlanner();
+  renderEvents();
+})();
+</script>
+</body>
+</html>

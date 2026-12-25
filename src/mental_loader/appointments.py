@@ -3,7 +3,7 @@
 import logging
 import re
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
@@ -33,9 +33,17 @@ REFRESH_INTERVAL = timedelta(minutes=30)
 logger = logging.getLogger(__name__)
 
 
+CalendarId = Annotated[str, Field(min_length=1, max_length=1024)]
+
+
 class CalendarSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    calendar_id: str = Field(min_length=1, max_length=1024)
+    calendar_id: CalendarId
+
+
+class CalendarsSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    calendar_ids: list[CalendarId] = Field(min_length=1, max_length=250)
 
 
 class FollowUpAction(BaseModel):
@@ -98,6 +106,36 @@ def personal_reminder(db, tenant, day, title, request_id, clock=None):
 def clear_source(row):
     if row:
         row.data = {"resolutions": row.data.get("resolutions", {})}
+
+
+def calendar_sources(data):
+    # Read snapshots created by the single-calendar version until they are next saved.
+    if "sources" in data:
+        return dict(data["sources"])
+    calendar = data.get("calendar")
+    if not calendar:
+        return {}
+    fields = ("calendar", "events", "last_attempt", "synced_at", "sync_failed")
+    return {calendar["id"]: {key: data[key] for key in fields if key in data}}
+
+
+def appointment_entries(data, *, include_stale=True):
+    entries = [
+        {
+            **event,
+            "calendar_id": calendar_id,
+            "calendar_name": source["calendar"]["name"],
+            "link_id": digest(f"{calendar_id}:{event['id']}"),
+        }
+        for calendar_id, source in calendar_sources(data).items()
+        if include_stale or not source.get("sync_failed")
+        for event in source.get("events", [])
+    ]
+    return sorted(entries, key=lambda event: event["starts_at"])
+
+
+def store_sources(row, sources):
+    row.data = {"resolutions": row.data.get("resolutions", {}), "sources": sources}
 
 
 def private_conversation(db, conversation_id):
@@ -179,22 +217,27 @@ class Appointments:
             ) from error
 
     def select_calendar(self, tenant, selection):
-        calendar = next(
-            (item for item in self.calendars(tenant) if item["id"] == selection.calendar_id), None
-        )
-        if calendar is None:
-            raise ApplicationError(422, "Choose a calendar from your Google account.")
+        return self.select_calendars(tenant, [selection.calendar_id])
+
+    def select_calendars(self, tenant, calendar_ids):
+        available = {item["id"]: item for item in self.calendars(tenant)}
         with self.sessions.begin() as db:
             account_lock(db, tenant)
             if not self.connection(db, tenant):
-                raise ApplicationError(409, "Reconnect Google Calendar in Settings.")
+                raise ApplicationError(409, "Reconnect Google Calendar.")
             row = self.account(db, tenant)
             if not row:
                 row = AppointmentAccount(household_id=tenant.id, user_id=tenant.user_id, data={})
                 db.add(row)
-            if row.data.get("calendar") != calendar:
-                clear_source(row)
-                row.data = {**row.data, "calendar": calendar}
+            sources = calendar_sources(row.data)
+            selected = {}
+            for calendar_id in calendar_ids:
+                source = sources.get(calendar_id, {})
+                calendar = available.get(calendar_id) or source.get("calendar")
+                if not calendar:
+                    raise ApplicationError(422, "Choose calendars from your Google account.")
+                selected[calendar_id] = {**source, "calendar": calendar}
+            store_sources(row, selected)
         return self.refresh(tenant)
 
     def stop(self, tenant):
@@ -207,13 +250,23 @@ class Appointments:
         with self.sessions() as db:
             row = self.account(db, tenant)
             data = row.data if row and self.connection(db, tenant) else {}
+            sources = list(calendar_sources(data).values())
+            first = sources[0] if sources else {}
             return {
-                "calendar": data.get("calendar"),
-                "events": data.get("events", []),
+                "calendar": first.get("calendar"),
+                "calendars": [
+                    {
+                        **source["calendar"],
+                        "synced_at": source.get("synced_at"),
+                        "sync_failed": source.get("sync_failed", False),
+                    }
+                    for source in sources
+                ],
+                "events": appointment_entries(data),
                 "suggestions": self.suggestions(db, tenant, data),
-                "synced_at": data.get("synced_at"),
-                "sync_failed": data.get("sync_failed", False),
-                "refresh_due": self.refresh_due(data),
+                "synced_at": first.get("synced_at"),
+                "sync_failed": any(source.get("sync_failed") for source in sources),
+                "refresh_due": any(self.refresh_due(source) for source in sources),
                 "reminder_details": {
                     value["task_id"]: value["recheck_month"]
                     for value in (row.data if row else {}).get("resolutions", {}).values()
@@ -229,38 +282,41 @@ class Appointments:
         )
 
     def refresh(self, tenant, force=False):
-        clock = now()
-        calendar = None
+        attempt = now().isoformat()
+        selected = []
         with self.sessions.begin() as db:
             account_lock(db, tenant)
             row = self.account(db, tenant)
-            if row and self.connection(db, tenant) and (force or self.refresh_due(row.data)):
-                calendar = row.data.get("calendar")
-                if calendar:
-                    row.data = {**row.data, "last_attempt": clock.isoformat()}
-        if not calendar:
-            return self.read(tenant)
-        events = None
-        try:
-            rows = integrations.appointment_events(
-                self.sessions, self.settings, tenant.id, tenant.user_id, calendar["id"]
-            )
-            events = appointment_snapshot(rows, tenant.timezone)
-        except Exception as error:
-            # Keep the last successful snapshot and expose the sync failure in Events.
-            logger.warning("Appointment sync failed: %s", type(error).__name__)
-        with self.sessions.begin() as db:
-            account_lock(db, tenant)
-            row = self.account(db, tenant)
-            if (
-                row
-                and self.connection(db, tenant)
-                and row.data.get("last_attempt") == clock.isoformat()
-            ):
-                result = {"sync_failed": events is None}
-                if events is not None:
-                    result.update(events=events, synced_at=now().isoformat())
-                row.data = {**row.data, **result}
+            if row and self.connection(db, tenant):
+                sources = calendar_sources(row.data)
+                selected = [
+                    calendar_id
+                    for calendar_id, source in sources.items()
+                    if force or self.refresh_due(source)
+                ]
+                if selected:
+                    for calendar_id in selected:
+                        sources[calendar_id] = {**sources[calendar_id], "last_attempt": attempt}
+                    store_sources(row, sources)
+        for calendar_id in selected:
+            try:
+                rows = integrations.appointment_events(
+                    self.sessions, self.settings, tenant.id, tenant.user_id, calendar_id
+                )
+                events = appointment_snapshot(rows, tenant.timezone)
+                result = {"events": events, "synced_at": now().isoformat(), "sync_failed": False}
+            except Exception as error:
+                # A failed source keeps its own last successful snapshot.
+                logger.warning("Appointment sync failed: %s", type(error).__name__)
+                result = {"sync_failed": True}
+            with self.sessions.begin() as db:
+                account_lock(db, tenant)
+                row = self.account(db, tenant)
+                sources = calendar_sources(row.data) if row else {}
+                source = sources.get(calendar_id, {})
+                if source.get("last_attempt") == attempt and self.connection(db, tenant):
+                    sources[calendar_id] = {**source, **result}
+                    store_sources(row, sources)
         return self.read(tenant)
 
     def refresh_due_account(self, household):
@@ -268,25 +324,25 @@ class Appointments:
             rows = db.scalars(
                 select(AppointmentAccount).where(AppointmentAccount.household_id == household.id)
             )
-            due = sorted(
-                (row for row in rows if self.refresh_due(row.data)),
-                key=lambda row: row.data.get("last_attempt", ""),
-            )
+            due = [
+                (source.get("last_attempt", ""), str(row.user_id), row.user_id)
+                for row in rows
+                for source in calendar_sources(row.data).values()
+                if self.refresh_due(source)
+            ]
             if not due:
                 return
-            member = db.get(Membership, (household.id, due[0].user_id))
+            member = db.get(Membership, (household.id, min(due)[2]))
             if not member:
                 return
             tenant = Principal(household, member.user_id, member.role)
         self.refresh(tenant)
 
     def suggestions(self, db, tenant, data):
-        if not data.get("calendar") or data.get("sync_failed"):
-            return []
         clock = now()
         results = []
         booking = {}
-        for event in data.get("events", []):
+        for event in appointment_entries(data, include_stale=False):
             starts = datetime.fromisoformat(event["starts_at"])
             ends = datetime.fromisoformat(event["ends_at"])
             title = words(event["title"])
@@ -297,7 +353,6 @@ class Appointments:
             ):
                 results.append(
                     self.suggestion(
-                        data,
                         "recheck",
                         event,
                         "Check whether the vet recommended a recheck",
@@ -334,7 +389,6 @@ class Appointments:
                     results.insert(
                         0,
                         self.suggestion(
-                            data,
                             "booking",
                             event,
                             "Already booked? " + event["title"],
@@ -346,14 +400,14 @@ class Appointments:
         return [result for result in results if result["id"] not in resolutions][:12]
 
     @staticmethod
-    def suggestion(data, kind, event, title, reason, task_id=None):
+    def suggestion(kind, event, title, reason, task_id=None):
         return {
-            "id": digest(f"{data['calendar']['id']}:{kind}:{event['id']}:{task_id or ''}"),
+            "id": digest(f"{event['calendar_id']}:{kind}:{event['id']}:{task_id or ''}"),
             "kind": kind,
             "title": title,
             "reason": reason,
             "event": event,
-            "source": data["calendar"]["name"],
+            "source": event["calendar_name"],
             "task_id": task_id,
         }
 
