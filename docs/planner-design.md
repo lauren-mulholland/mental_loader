@@ -130,7 +130,11 @@ new-birthday review. Confirm the household defaults, choose people, and
 review who will be shared with the chat before importing. **Edit birthday
 defaults** moves beside the birthday source and retains the option to update
 upcoming birthdays using defaults. Weekly refresh and pause controls stay
-with the birthday source. Individual plans stay under People.
+with the birthday source. **Use household defaults** and all individual
+celebration actions are available in each person's defaults in People.
+The confirmed import plan stays with the selection through the first
+successful refresh, so a later edit to shared defaults cannot silently
+change the plan already reviewed.
 
 Google consent returns to the action that requested it. After import,
 **View birthdays in Planner** opens the month of the first imported birthday.
@@ -145,9 +149,17 @@ opens the birthday plan. Calendar shows the birthday and applicable task
 deadlines. Tasks and Reminders continue to show the work and its scheduled
 alerts. The advance notification stays outside those views.
 
-Implementation should retire legacy automatic heads-up tasks and cancel
-their pending deliveries. Preserve saved individual timing for review.
-Skip a heads-up if its date has passed or a birthday action reminder is
-already due on the same day.
+Migration 016 retires automatic heads-up tasks and cancels their pending
+deliveries. Any saved individual timing remains available for review. The
+private setting follows the person across annual occurrences. The existing
+notification worker sends it once per active device on its scheduled
+household date, with the same retry policy as task reminders. Tapping
+opens the birthday plan, where milestone ages remain visible. The preview
+shows the same generic text as live push. The person's details stay inside
+the signed-in app.
+
+A heads-up is skipped if its scheduled date has passed, if the user opted
+in after its scheduled time, or if a birthday action reminder already falls
+on the same day. Existing AI gift suggestions run from gift preparation tasks.
 
 Editing per-person overrides during import is a later increment.

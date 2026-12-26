@@ -192,32 +192,31 @@ with tempfile.TemporaryDirectory() as temporary:
                 expect(
                     page.locator("#people-panel").get_by_label("Birthday card", exact=True)
                 ).not_to_be_checked()
-                page.locator("#people-next").click()
-                expect(page.locator("#people-heading")).to_be_focused()
-                expect(page.locator("#people-heading")).to_be_in_viewport()
-                expect(page.locator("#people-fields")).to_contain_text(recipient)
-                if viewport["width"] == 1440:
-                    person = page.locator("#people-fields .person-default").filter(
-                        has_text=recipient
-                    )
-                    person.get_by_label("Use my usual defaults").uncheck()
-                    person.get_by_label("Gift budget (AUD)").fill("83")
-                    response = page.request.post(
-                        "http://localhost:8013/api/events/people",
-                        headers={"Origin": "http://localhost:8013"},
-                        data={
-                            "conversation_id": page.evaluate("conversation"),
-                            "person_id": str(uuid4()),
-                            "name": "Newly synced person",
-                        },
-                    )
-                    assert response.ok, response.text()
-                    page.evaluate("refresh()")
-                    expect(page.locator("#people-fields")).to_contain_text("Newly synced person")
-                    expect(person.get_by_label("Gift budget (AUD)")).to_have_value("83")
-                page.locator("#people-next").click()
+                budget = page.locator("#people-fields").get_by_label("Gift budget (AUD)")
+                budget.fill("83")
+                response = page.request.post(
+                    "http://localhost:8013/api/events/people",
+                    headers={"Origin": "http://localhost:8013"},
+                    data={
+                        "conversation_id": page.evaluate("conversation"),
+                        "person_id": str(uuid4()),
+                        "name": "Newly synced person " + recipient,
+                    },
+                )
+                assert response.ok, response.text()
+                page.evaluate("refresh()")
+                expect(budget).to_have_value("83")
                 page.locator("#people-next").click()
                 expect(page.locator("#people-panel")).to_be_hidden()
+                person = page.locator("#events-people .planner-row").filter(
+                    has=page.get_by_text(recipient, exact=True)
+                )
+                person.get_by_role("button", name="Edit birthday defaults").click()
+                person_dialog = page.locator("#planner-dialog")
+                person_dialog.get_by_label("Use household defaults").uncheck()
+                person_dialog.get_by_label("Gift budget (AUD)").fill("64")
+                person_dialog.get_by_role("button", name="Save defaults").click()
+                expect(person_dialog).to_be_hidden()
                 for _ in range(2):
                     page.locator("#assistant-toggle").click()
                     expect(page.locator("#assistant-panel")).to_be_visible()

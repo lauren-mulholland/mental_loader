@@ -83,19 +83,25 @@ function renderAppointmentState(data = appointmentState) {
   const selected = calendars.length > 0;
   const setup = $('#appointment-setup');
   setup.hidden = !me?.user_id || selected || (!me.google_available && !appointmentConnected);
-  $('#appointment-manage').hidden = !me?.user_id || !selected;
+  $('#appointment-manage').hidden = !me?.user_id;
   $('#appointment-setup-title').textContent = appointmentConnected
     ? 'Finish Google Calendar setup' : 'See your Google events here';
   $('#appointment-setup-copy').textContent = appointmentConnected
     ? 'Choose which calendars to show here.' : 'Connect Google Calendar to bring events into your Planner.';
   $('#appointment-start').textContent = appointmentConnected
     ? 'Choose calendars' : 'Connect Google Calendar';
-  const accountAction = $('#manage-calendar');
-  accountAction.hidden = !appointmentConnected;
-  accountAction.textContent = selected ? 'Manage calendar sync' : 'Finish calendar setup';
-  $('#calendar-status').textContent = selected ? 'Google Calendar sync is on · Read-only · Only you'
-    : appointmentConnected ? 'Google Calendar connected · Calendar selection needed'
-    : me?.google_available ? 'Calendar not connected.' : 'Google Calendar setup is unavailable.';
+  const failed = calendars.filter(calendar => calendar.sync_failed).length;
+  $('#calendar-status').textContent = appointmentConnected ? 'Google connected · Read-only' :
+    me?.google_available ? 'Google Calendar not connected.' : 'Google Calendar setup is unavailable.';
+  $('#settings-private-calendar-status').textContent = (
+    !appointmentConnected ? 'Google Calendar connection needed' :
+      appointmentNeedsConsent ? 'Reconnect to choose calendars' :
+      failed ? failed + (failed === 1 ? ' calendar needs attention' : ' calendars need attention') :
+      !selected ? 'Ready to choose calendars' :
+      calendars.every(calendar => !calendar.synced_at) ? 'Waiting for first sync' :
+      calendars.length + (calendars.length === 1 ? ' calendar syncing' : ' calendars syncing')
+  ) + ' · Only you';
+  renderBirthdaySourceLinks();
   $('#appointment-open-agenda').hidden = !selected;
   $('#appointment-sync').hidden = $('#appointment-stop').hidden = !selected;
   $('#appointment-choose').hidden = !appointmentConnected || appointmentNeedsConsent;
@@ -127,7 +133,7 @@ function setCalendarSourcePanel(panel) {
   $('#appointment-stop-confirmation').hidden = panel !== 'stop';
   $('#appointment-source-actions').hidden = panel !== 'summary';
   $('#appointment-source-heading').textContent = panel === 'picker' ? 'Choose Google calendars'
-    : panel === 'stop' ? 'Stop calendar sync?' : 'Google Calendar';
+    : panel === 'stop' ? 'Stop calendar sync?' : 'Calendar sources';
   $('#appointment-source-status').textContent = panel === 'picker'
     ? 'Read-only · Only you. Unchecking a calendar removes its events from Planner.'
     : 'Read-only · Only you. Checks for changes about every 30 minutes.';
@@ -149,7 +155,7 @@ async function chooseAppointmentCalendars() {
       input.value = calendar.id;
       input.checked = selected.has(calendar.id);
       const missing = !available.has(calendar.id);
-      const details = element('span', calendar.name);
+      const details = element('span', calendar.name, 'appointment-calendar-name');
       if (missing || calendar.primary) {
         details.append(element('small', missing ? 'Google access unavailable' : 'Primary calendar', 'fine'));
       }
@@ -392,6 +398,11 @@ function bindAppointments() {
     setView('planner');
     return openCalendarSources(!selectedAppointmentCalendars().length);
   };
+  $('#planner-manage-birthdays').onclick = () => {
+    $('#appointment-sources').close();
+    return openBirthdaySource();
+  };
+  $('#settings-manage-birthdays').onclick = openBirthdaySource;
   $('#appointment-source-close').onclick = () => $('#appointment-sources').close();
   $('#appointment-choose').onclick = chooseAppointmentCalendars;
   $('#appointment-calendar-options').onchange = updateCalendarSave;

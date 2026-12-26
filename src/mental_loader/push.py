@@ -23,19 +23,35 @@ def validate_endpoint(endpoint: str) -> str:
 
 
 def send_push(subscription: dict, task_id: str, conversation_id: str | None, settings):
-    validate_endpoint(subscription["endpoint"])
     url = f"/?view=planner&notification={task_id}"
     if conversation_id:
         url += f"&conversation={conversation_id}"
+    return send_notification(
+        subscription, settings, url, task_id, "A household reminder is ready. Open to view it."
+    )
+
+
+def send_birthday_heads_up(subscription, birthday_id, tag, settings):
+    return send_notification(
+        subscription,
+        settings,
+        f"/?view=events&birthday={birthday_id}",
+        tag,
+        "You have an upcoming birthday. Open to view the birthday plan.",
+    )
+
+
+def send_notification(subscription, settings, url, tag, body):
+    validate_endpoint(subscription["endpoint"])
     try:
         webpush(
             subscription_info=subscription,
             data=json.dumps(
                 {
                     "title": "Mental Loader",
-                    "body": "A household reminder is ready. Open to view it.",
+                    "body": body,
                     "url": url,
-                    "tag": task_id,
+                    "tag": tag,
                 }
             ),
             vapid_private_key=str(settings.vapid_private_key_path),

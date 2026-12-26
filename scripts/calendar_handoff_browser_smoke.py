@@ -1,0 +1,196 @@
+"""Verify the approved calendar handoffs against an isolated app and simulated Google."""
+
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+from playwright.sync_api import expect, sync_playwright
+
+from mental_loader.accounts import provision_account
+from mental_loader.storage import Household, IntegrationConnection, database, digest
+
+ORIGIN = "http://localhost:8016"
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+MOCK_GOOGLE = """
+from datetime import timedelta
+import uvicorn
+from mental_loader import birthday_sync, integrations
+from mental_loader.app import create_app
+from mental_loader.storage import now
+
+birthday_sync.calendar_events = lambda *args, **kwargs: [{
+    "id": "birthday-instance", "recurringEventId": "alex", "eventType": "birthday",
+    "summary": "Alex", "start": {"date": (now() + timedelta(days=20)).date().isoformat()},
+}]
+integrations.appointment_calendars = lambda *args: [{
+    "id": "primary", "name": "Personal calendar", "primary": True,
+}, {
+    "id": "work", "name": "Work, travel and longer calendar names stay beside the checkbox",
+    "primary": False,
+}]
+integrations.appointment_events = lambda *args: []
+uvicorn.run(create_app(start_worker=False), port=8016, access_log=False)
+"""
+
+
+def check_handoffs(page, code, width):
+    page.set_default_timeout(7000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(ORIGIN)
+    if page.locator("#access-code").is_hidden():
+        page.get_by_role("button", name="Use an access code").click()
+    page.locator("#access-code").fill(code)
+    page.locator("#login-form button[type=submit]").click()
+    expect(page.locator("#send")).to_be_enabled()
+    page.locator("[data-view=settings]").click()
+    expect(page.locator("#calendar-status")).to_contain_text("Google connected")
+    expect(page.locator("#settings-birthday-status")).to_contain_text("Ready to review")
+    page.locator("#manage-calendar").click()
+    picker = page.locator("#appointment-sources")
+    expect(picker.get_by_role("heading", name="Choose Google calendars")).to_be_visible()
+    short = picker.get_by_label("Personal calendar", exact=False)
+    short.check()
+    row = short.locator("..")
+    box = short.bounding_box()
+    name = row.locator(".appointment-calendar-name").bounding_box()
+    assert box["x"] + box["width"] <= name["x"]
+    assert box["y"] < name["y"] + name["height"] and name["y"] < box["y"] + box["height"]
+    picker.get_by_role("button", name="Sync selected calendars").click()
+    expect(picker.locator("#appointment-source-feedback")).to_contain_text("Synced")
+    picker.get_by_role("button", name="Manage birthdays").click()
+    expect(page.locator("#birthday-source-heading")).to_be_focused()
+
+    # The callback uses the same Events draft shown after real Google consent.
+    page.evaluate("""() => sessionStorage.setItem('mental-loader-google-calendar-return',
+      JSON.stringify({view: 'events', conversation, household: me.household_id}))""")
+    page.goto(ORIGIN + "/?google_calendar=connected")
+    expect(page.locator("#birthday-import-defaults-heading")).to_be_focused()
+    page.locator("#birthday-import-defaults-form").get_by_label("Gift budget (AUD)").fill("25")
+    page.get_by_role("button", name="Continue to choose people").click()
+    alex = page.locator("#birthday-sync-people").get_by_label("Alex", exact=False)
+    expect(alex).not_to_be_checked()
+    alex.check()
+    page.get_by_role("button", name="Review import", exact=True).click()
+    expect(page.locator("#birthday-import-summary")).to_contain_text("AUD 25")
+    expect(page.locator("#birthday-import-summary")).to_contain_text(
+        "Off for newly imported people"
+    )
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    page.get_by_role("button", name="Import 1 birthday").click()
+    page.get_by_role("button", name="View birthdays in Planner").click()
+    expect(page.locator("#calendar-view")).to_have_attribute("aria-pressed", "true")
+    month = page.locator("#calendar-month").inner_text()
+    birthday = page.locator("#calendar-day").get_by_role("button", name="Alex’s birthday")
+    birthday.click()
+    expect(page.locator("#occasion-heading")).to_be_focused()
+    advance = page.get_by_label("Send me a heads-up")
+    expect(advance).to_be_enabled()
+    expect(advance).not_to_be_checked()
+    advance.check()
+    page.get_by_label("Days before", exact=True).fill("10")
+    page.get_by_role("button", name="Save notification").click()
+    expect(page.locator("#birthday-heads-up-status")).to_have_text("Private notification saved.")
+    page.get_by_role("button", name="Preview notification").click()
+    expect(page.locator("#birthday-notification-preview-heading")).to_be_focused()
+    page.get_by_role("button", name="Dismiss", exact=True).click()
+    page.get_by_role("button", name="Back to Planner").click()
+    expect(birthday).to_be_focused()
+    expect(page.locator("#calendar-month")).to_have_text(month)
+    expect(page.locator("#calendar-view")).to_have_attribute("aria-pressed", "true")
+    page.locator("#calendar-month-view").click()
+    selected_date = page.locator('.calendar-cell[aria-pressed="true"]').get_attribute("aria-label")
+    birthday.click()
+    page.get_by_role("button", name="Back to Planner").click()
+    expect(page.locator("#calendar-month-view")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('.calendar-cell[aria-pressed="true"]')).to_have_attribute(
+        "aria-label", selected_date
+    )
+    for tab in ("tasks", "reminders"):
+        page.locator(f"[data-planner-tab={tab}]").click()
+        expect(page.locator("#planner-lists")).not_to_contain_text("Upcoming birthday")
+        expect(page.locator("#planner-lists")).to_contain_text("Call or message")
+    birthday_id = page.request.get(ORIGIN + "/api/birthdays").json()[0]["id"]
+    page.goto(ORIGIN + "/?view=events&birthday=" + birthday_id)
+    expect(page.locator("#occasion-heading")).to_be_focused()
+    expect(page.get_by_label("Days before", exact=True)).to_have_value("10")
+    page.locator("[data-view=settings]").click()
+    expect(page.locator("#settings-private-calendar-status")).to_contain_text("1 calendar syncing")
+    expect(page.locator("#settings-birthday-status")).to_contain_text("1 synced")
+    page.locator("#settings-manage-birthdays").click()
+    expect(page.locator("#birthday-source-heading")).to_be_focused()
+    page.locator("#people-setup").click()
+    page.locator("#people-fields").get_by_label("Gift budget (AUD)").fill("30")
+    page.get_by_label("Also update upcoming birthdays that still use defaults").check()
+    page.locator("#people-next").click()
+    expect(page.locator("#people-panel")).to_be_hidden()
+    expect(page.locator("#birthday-defaults-summary")).to_contain_text("AUD 30")
+    assert page.request.get(ORIGIN + "/api/birthdays").json()[0]["budget"] == "30"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    assert not errors, errors
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory() as temporary:
+        url = f"sqlite:///{temporary}/browser.db"
+        engine, sessions = database(url)
+        codes = []
+        with sessions.begin() as db:
+            for width in (1440, 390, 320):
+                household = Household(
+                    name=f"Calendar fixture {width}", access_hash=digest(str(uuid4()))
+                )
+                db.add(household)
+                db.flush()
+                user, code = provision_account(db, household.id, "Owner", "owner")
+                db.flush()
+                codes.append((width, code))
+                db.add(
+                    IntegrationConnection(
+                        household_id=household.id,
+                        user_id=user.id,
+                        provider="google-calendar",
+                        encrypted_credentials="fixture",
+                    )
+                )
+        engine.dispose()
+        env = {
+            **os.environ,
+            "DATABASE_URL": url,
+            "PUBLIC_ORIGIN": ORIGIN,
+            "PYTHONPATH": str(root / "src"),
+            "AI_ENABLED": "false",
+        }
+        with subprocess.Popen([os.sys.executable, "-c", MOCK_GOOGLE], cwd=root, env=env) as server:
+            try:
+                for _ in range(50):
+                    try:
+                        if httpx.get(ORIGIN + "/health").is_success:
+                            break
+                    except httpx.HTTPError:
+                        pass
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("Calendar fixture did not start")
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(executable_path=CHROME)
+                    for width, code in codes:
+                        page = browser.new_page(
+                            viewport={"width": width, "height": 900},
+                            has_touch=width < 500,
+                            is_mobile=width < 500,
+                        )
+                        check_handoffs(page, code, width)
+                        page.close()
+                        print(f"PASS: calendar handoffs and birthday import at {width}px")
+            finally:
+                server.terminate()
+
+
+if __name__ == "__main__":
+    main()

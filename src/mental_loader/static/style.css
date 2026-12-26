@@ -83,10 +83,9 @@
 .record-detail{border-top:1px solid var(--line);margin:16px 0;padding:15px 0}
 .record-detail h3{margin:0 0 8px}.record-detail .record-form{padding-top:4px}
 .plan-options,.plan-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin:0 0 12px;padding:0;border:0;min-width:0}
-.record-form label.plan-option,.person-default>label,#people-update-label{display:flex;align-items:center;gap:7px}
+.record-form label.plan-option,#people-update-label{display:flex;align-items:center;gap:7px}
 .plan-option{padding:8px;border:1px solid var(--line);border-radius:8px}
 .record-form input[type=checkbox]{width:16px;min-width:16px;height:16px;margin:0;accent-color:var(--green)}
-.person-default{padding:12px 0;border-top:1px solid var(--line)}.person-default>label{margin:8px 0}
 .birthday-plan summary{padding:4px 0}.birthday-plan .record-form{padding:12px 0}
 #birthday-legacy-fields label{margin-bottom:10px}
 .assistant-previews:not(:empty){padding:0 20px 14px}.gift-preview{padding:8px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);margin-bottom:6px}
@@ -117,7 +116,6 @@
 .calendar-entry-link{background:transparent;color:var(--green);padding:0;text-align:left;font-size:13px}
 .calendar-entry-link:hover{text-decoration:underline}
 .calendar-more{display:block;font-size:10px}
-#people-progress{font-weight:600;color:var(--green);margin-bottom:6px}
 @media(max-width:600px){.occasion-panel{padding:14px}.calendar-legend{gap:8px;flex-wrap:wrap}.calendar-more{display:none}}
 
 #holiday-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin:15px 0}
@@ -231,7 +229,15 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
 }
 #appointment-calendar-options { display: grid; gap: 6px; margin-top: 6px; }
-#appointment-calendar-options label { min-height: 44px; overflow-wrap: anywhere; }
+#appointment-calendar-options label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+#appointment-calendar-options input { width: 17px; padding: 0; margin: 0; }
+.appointment-calendar-name { min-width: 0; }
 #appointment-sources, #appointment-dialog {
   width: min(420px, calc(100% - 24px));
   border: 1px solid var(--line);
@@ -242,6 +248,41 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 #appointment-sources::backdrop, #appointment-dialog::backdrop { background: var(--backdrop); }
 #appointment-sources .panel-heading, #appointment-dialog .panel-heading { margin-bottom: 10px; }
 #appointment-sources .panel-heading h2, #appointment-dialog .panel-heading h2 { font: 23px Georgia, serif; }
+.source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.source-row > div { flex: 1 1 175px; min-width: 0; }
+.source-row :is(h3, h4, p) { margin: 0; overflow-wrap: anywhere; }
+.source-row p { margin-top: 3px; }
+.source-row .secondary { width: auto; min-height: 44px; }
+#birthday-source .record-form .events-actions button,
+#birthday-heads-up .events-actions button { width: auto; }
+#birthday-import-result:empty, #birthday-import-error:empty { display: none; }
+#birthday-import-summary { display: grid; gap: 4px; font-size: 13px; }
+#birthday-import-summary dt { font-weight: 600; }
+#birthday-import-summary dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+#birthday-heads-up h3, #appointment-sources h3 { margin: 0 0 6px; }
+#birthday-heads-up .plan-option, #occasion-panel .events-actions button { min-height: 44px; }
+#birthday-heads-up-days { max-width: 200px; }
+#settings-google-heading, #birthday-source-heading, #birthday-import-review-heading,
+#birthday-import-defaults-heading, #birthday-sync-heading, #occasion-heading { scroll-margin-top: 16px; }
+@media (max-width: 480px) {
+  #birthday-source .calendar-source { gap: 10px; padding: 12px; }
+  #birthday-source .calendar-source > div { flex-basis: 100%; }
+  #birthday-source .calendar-source .events-actions button:first-child { flex: 1 1 100%; }
+  #birthday-source .record-form .events-actions button[type=submit],
+  #birthday-import-review .events-actions button:first-child,
+  #birthday-sync-picker > .events-actions:last-child button:first-child,
+  #birthday-heads-up .events-actions button[type=submit] { flex: 1 1 100%; }
+  #birthday-heads-up .events-actions button { min-height: 44px; }
+  #occasion-panel .panel-heading { flex-wrap: wrap; }
+}
 .appointment-details { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .appointment-details p { margin: 0; }
 #appointment-follow-ups > p { margin: 5px 0; }
@@ -387,6 +428,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .planner-form .planner-check, .planner-check { display: flex; align-items: center; gap: 8px; }
 .planner-form .planner-check input, .planner-check input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--green); }
 .planner-form { padding-top: 0; }
+.person-plan-fields { min-width: 0; border: 0; padding: 0; margin: 0; }
 .planner-panel .empty { margin-bottom: 0; }
 #events-panel { display: grid; gap: 14px; }
 #category-planner { margin-top: 16px; }

@@ -16,7 +16,11 @@ from test_feasibility import submit
 from mental_loader.backups import create_backup, restore_backup
 from mental_loader.care_mcp_access import issue_token
 from mental_loader.integrations import save_connection, scope
-from mental_loader.migrations import v013_planner, v015_household_onboarding
+from mental_loader.migrations import (
+    v013_planner,
+    v015_household_onboarding,
+    v016_birthday_heads_ups,
+)
 from mental_loader.security import Vault
 from mental_loader.storage import (
     Birthday,
@@ -152,9 +156,14 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     payload["revisions"].remove("013")
     payload["revisions"].remove("014")
     payload["revisions"].remove("015")
+    payload["revisions"].remove("016")
     for row in payload["tables"]["users"]:
         del row["email"], row["password_hash"]
-    for table in (*v013_planner.TABLES, *v015_household_onboarding.TABLES):
+    for table in (
+        *v013_planner.TABLES,
+        *v015_household_onboarding.TABLES,
+        *v016_birthday_heads_ups.TABLES,
+    ):
         del payload["tables"][table.name]
     archive.write_text(vault.seal(payload, scope_name))
     restore_backup(settings, archive, restore_database_url, tmp_path / "homes")

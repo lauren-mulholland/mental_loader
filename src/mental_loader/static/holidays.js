@@ -44,6 +44,8 @@ function renderSelectedHoliday() {
   const showPicker = !record && $('#occasion-picker').options.length > 1;
   $('#occasion-picker').hidden = $('#occasion-picker-label').hidden = !showPicker;
   panel.hidden = !record;
+  renderBirthdayHeadsUp();
+  renderOccasionNavigation();
   const signature = JSON.stringify(record || null);
   if (panel.dataset.signature === signature) return;
   panel.dataset.signature = signature;

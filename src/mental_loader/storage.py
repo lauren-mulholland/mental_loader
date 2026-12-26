@@ -203,6 +203,42 @@ class OccasionSettings(Base):
     document: Mapped[str] = mapped_column(Text, default="{}")
 
 
+class BirthdayHeadsUp(Base):
+    __tablename__ = "birthday_heads_ups"
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    person_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    days_before: Mapped[int] = mapped_column(Integer)
+    enabled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BirthdayHeadsUpDelivery(Base):
+    __tablename__ = "birthday_heads_up_deliveries"
+    __table_args__ = (
+        UniqueConstraint(
+            "conversation_id", "person_id", "user_id", "occasion_year", "subscription_id"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    household_id: Mapped[str] = mapped_column(ForeignKey("households.id"), index=True)
+    birthday_id: Mapped[str] = mapped_column(ForeignKey("birthdays.id", ondelete="CASCADE"))
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    person_id: Mapped[str] = mapped_column(String(36))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    occasion_year: Mapped[int]
+    subscription_id: Mapped[str] = mapped_column(String(36))
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    claim_token: Mapped[str | None] = mapped_column(String(36))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class GiftEditPreview(Base):
     __tablename__ = "gift_edit_previews"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)

@@ -112,7 +112,7 @@ def test_past_birth_date_schedules_next_celebration(context, monkeypatch, endpoi
     assert response.json()["age_at_occasion"] == 34
     enqueue_due(app.state.sessions, clock)
     tasks = client.get("/api/tasks").json()
-    assert len(tasks) == (3 if "events" in endpoint else 1)
+    assert len(tasks) == (2 if "events" in endpoint else 1)
     assert all("2027-06-10" in task["title"] and task["notified_at"] is None for task in tasks)
     assert all(datetime.fromisoformat(task["due_at"]) > clock for task in tasks)
 
@@ -129,7 +129,7 @@ def test_migration_repairs_old_birthday_and_reschedules_push(context, monkeypatc
         birthday = db.get(Birthday, birthday_id)
         birthday.occasion_date = date(1993, 6, 10)
         tasks = list(db.scalars(select(Task).order_by(Task.due_at)))
-        nudge_id = tasks[0].id
+        gift_id = tasks[0].id
         subscription = PushSubscription(
             household_id=households[0][0], endpoint_hash="fixture", subscription={}
         )
@@ -145,7 +145,7 @@ def test_migration_repairs_old_birthday_and_reschedules_push(context, monkeypatc
                     household_id=households[0][0],
                     task_id=task.id,
                     subscription_id=subscription.id,
-                    status="sent" if task.id == nudge_id else "pending",
+                    status="sent" if task.id == gift_id else "pending",
                     next_attempt_at=clock,
                 )
             )
@@ -165,12 +165,12 @@ def test_migration_repairs_old_birthday_and_reschedules_push(context, monkeypatc
 
     deliver_pending(app.state.sessions, settings, sender=sender, clock=clock)
     assert sent == []
-    due = preparation_deadline(date(2027, 6, 10), 14, "Australia/Sydney")
+    due = preparation_deadline(date(2027, 6, 10), 7, "Australia/Sydney")
     enqueue_due(app.state.sessions, due - timedelta(seconds=1))
     enqueue_due(app.state.sessions, due)
     enqueue_due(app.state.sessions, due)
     deliver_pending(app.state.sessions, settings, sender=sender, clock=due)
-    assert sent == [nudge_id]
+    assert sent == [gift_id]
     with app.state.sessions() as db:
         assert len(list(db.scalars(select(Message).where(Message.content.like("Reminder:%"))))) == 1
 

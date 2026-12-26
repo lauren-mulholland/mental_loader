@@ -163,6 +163,7 @@ class HouseholdOperations:
                 .where(
                     Task.household_id == tenant.id,
                     ~Task.id.in_(select(PlannerOccurrence.task_id)),
+                    ~Run.input.startswith("Birthday nudge:"),
                     visible_conversations(tenant.id, getattr(tenant, "user_id", None)),
                 )
                 .order_by(Task.due_at)

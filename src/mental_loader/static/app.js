@@ -4,7 +4,7 @@ let me = null;
 let birthdayDraft = null;
 let poll = null;
 let pendingRequest = null;
-let refreshing = false;
+let refreshing = null;
 let refreshAgain = false;
 let activeRuns = false;
 const ACTIVE_POLL_MS = 2500;
@@ -133,15 +133,19 @@ async function refresh() {
   poll = null;
   if (!conversation || document.hidden || $('#workspace').hidden) return;
   // Actions and conversation switches during a fetch must get a fresh read afterwards.
-  if (refreshing) { refreshAgain = true; return; }
-  refreshing = true;
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = refreshLoop();
+  return refreshing;
+}
+
+async function refreshLoop() {
   try {
     do {
       refreshAgain = false;
       await refreshOnce();
     } while (refreshAgain && conversation && !document.hidden && !$('#workspace').hidden);
   } finally {
-    refreshing = false;
+    refreshing = null;
     if (conversation && !document.hidden && !$('#workspace').hidden) {
       poll = setTimeout(() => refresh().catch((error) => notice(error.message)),
         activeRuns ? ACTIVE_POLL_MS : IDLE_POLL_MS);
@@ -246,13 +250,15 @@ async function enter() {
   const calendarOrigin = calendarReturn?.household === me.household_id ? calendarReturn : null;
   const calendarStatus = calendarReturnStatus;
   calendarReturnStatus = null;
-  if (calendarStatus) setView(calendarOrigin?.view === 'events' ? 'events' : 'planner');
+  if (calendarStatus) setView(calendarOrigin?.view || 'planner');
   await loadConversations(calendarOrigin?.conversation || new URLSearchParams(location.search).get('conversation'));
   await refresh();
   if (calendarStatus === 'connected' && appointmentConnected) {
     if (currentView === 'events' && calendarOrigin?.conversation === conversation
-        && !$('#birthday-sync-toggle').hidden) await openBirthdayPicker();
-    else {
+        && !$('#birthday-sync-toggle').hidden) startBirthdayImport();
+    else if (currentView === 'settings') {
+      revealSection($('#settings-google-heading'));
+    } else if (currentView === 'planner') {
       setView('planner');
       await openCalendarSources(true);
     }
@@ -265,6 +271,13 @@ async function enter() {
       const target = await api('/api/planner/notifications/' + encodeURIComponent(notification));
       openPlannerTask(target.id);
     } catch (error) { notice(error.message); }
+  }
+  if (birthdayNotification) {
+    const id = birthdayNotification;
+    birthdayNotification = null;
+    const birthday = eventBirthdays.find(item => item.id === id && item.gift_status !== 'cancelled');
+    if (birthday) await openCalendarOccasion({birthday: id, scope: birthday.conversation_id}, false);
+    else notice('This birthday plan is no longer available.');
   }
   $('#send').disabled = false;
 }
@@ -495,7 +508,8 @@ async function loadConnections() {
   if (currentView === 'settings' && connected) void loadAppointments();
   $('#connect-calendar').disabled = !me.google_available;
   $('#connect-calendar').hidden = connected;
-  $('#disconnect-calendar').hidden = !connected;
+  $('#disconnect-calendar-panel').hidden = !connected;
+  if (!connected) $('#disconnect-calendar-panel').open = false;
 }
 
 const calendarReturnKey = 'mental-loader-google-calendar-return';
@@ -527,11 +541,13 @@ async function beginGoogleConnection(view = 'planner') {
     location.assign(url.href);
   } catch (error) { notice(error.message); }
 }
-$('#connect-calendar').onclick = () => beginGoogleConnection('planner');
+$('#connect-calendar').onclick = () => beginGoogleConnection('settings');
 $('#disconnect-calendar').onclick = async () => {
   try {
     await api('/api/integrations/google', { method: 'DELETE' });
     await loadConnections();
+    await refresh();
+    revealSection($('#settings-google-heading'));
   } catch (error) { notice(error.message); }
 };
 function showCredentials(data, email = '') {
@@ -750,6 +766,7 @@ const viewCopy = {
 };
 let currentView = 'planner';
 let plannerNotification = new URLSearchParams(location.search).get('notification');
+let birthdayNotification = new URLSearchParams(location.search).get('birthday');
 let assistantOpen = false;
 function openAssistant(target = $('#chat-heading')) {
   if (currentView !== 'events') setView('assistant');

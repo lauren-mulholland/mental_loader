@@ -311,7 +311,6 @@ def reconcile_task(db, tenant, row, *, today=None):
 
 def reconcile_other_actions(db, tenant, row, plan, expired):
     actions = {
-        "nudge": ("Upcoming birthday", plan["nudge_days"]),
         "call": ("Call or message", 0),
         "card": ("Send a birthday card to", 3),
         "meal": ("Plan a birthday meal for", 7),
@@ -326,7 +325,7 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
             not expired
             and not row.sync_excluded
             and row.gift_status != "cancelled"
-            and (action == "nudge" or action in plan["actions"])
+            and action in plan["actions"]
         )
         request_id = str(uuid5(NAMESPACE_URL, f"mental-loader:birthday:{row.id}:{action}"))
         run = db.scalar(
@@ -347,10 +346,6 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
         task = db.scalar(select(Task).where(Task.run_id == run.id))
         due = preparation_deadline(row.occasion_date, days, tenant.timezone)
         title = f"{label}: {row.recipient} ({occasion_label(row)})"
-        if action == "nudge" and is_milestone(age := birthday_age(row)):
-            title = (
-                f"Upcoming milestone birthday: {row.recipient} turns {age} ({row.occasion_date})"
-            )
         if task is None:
             task = Task(
                 household_id=tenant.id,

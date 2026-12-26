@@ -385,7 +385,11 @@ function plannerReminderRow(task, reminder, title = true) {
   row.append(element('p', [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
     plannerVisibility(task)].filter(Boolean).join(' · '), 'fine'));
   const actions = element('div', '', 'planner-actions');
-  if (title) actions.append(actionButton('Open task', () => openPlannerTask(task.id)));
+  if (title) {
+    const open = actionButton('Open task', () => openPlannerTask(task.id));
+    open.dataset.plannerTask = task.id;
+    actions.append(open);
+  }
   const path = reminderPath(task, reminder) + (task.legacy ? '' : '/action');
   actions.append(
     actionButton('Snooze', () => openPlannerSnooze(task, reminder)),
@@ -485,10 +489,13 @@ function openPlannerTask(id) {
   }
   if (open && task.legacy && !alerts.length) reminders.append(actionButton('Schedule another reminder',
     () => openPlannerReminder(task)));
-  if (task.legacy && task.birthday_id && task.conversation_id === conversation) {
+  const birthday = task.legacy ? task.birthday_id : task.event_kind === 'birthday' ? task.event_id : null;
+  if (birthday) {
     reminders.append(actionButton('Birthday plan', () => {
       $('#planner-dialog').close();
-      focusBirthday(task.birthday_id, true);
+      const record = eventBirthdays.find(item => item.id === birthday);
+      return openCalendarOccasion({birthday, scope: record?.conversation_id || task.conversation_id, task: id},
+        currentView === 'planner');
     }));
   }
   if (task.legacy && task.holiday_occurrence && task.conversation_id === conversation) {
@@ -517,7 +524,9 @@ function plannerTaskRow(task) {
     task.checklist.length && left + ' checklist items left',
     next && 'Next reminder ' + plannerWhen(next.reminder.next_at),
   ].filter(Boolean).join(' · '), 'fine'));
-  row.append(copy, actionButton('Open task', () => openPlannerTask(task.id)));
+  const open = actionButton('Open task', () => openPlannerTask(task.id));
+  open.dataset.plannerTask = task.id;
+  row.append(copy, open);
   return row;
 }
 
@@ -672,7 +681,8 @@ function renderPlannerPeople() {
   const host = $('#events-people');
   host.replaceChildren();
   for (const person of eventBoard?.people || []) {
-    const birthday = eventBirthdays.find(item => item.person_id === person.id);
+    const birthdays = eventBirthdays.filter(item => item.person_id === person.id && item.gift_status !== 'cancelled');
+    const birthday = birthdays.find(item => item.occasion_date >= inHouseholdDay()) || birthdays.at(-1);
     const row = element('div', '', 'planner-row');
     row.append(element('strong', person.name));
     if (birthday) row.append(element('p', 'Birthday ' + dateLabel(birthday.occasion_date, {day: 'numeric', month: 'short'}), 'fine'));
@@ -681,7 +691,8 @@ function renderPlannerPeople() {
     actions.append(actionButton('Edit birthday defaults', () => editPlannerPersonDefaults(person)),
       actionButton('Gift ideas', () => openGiftIdeas(person.id)));
     if (birthday) {
-      actions.append(actionButton('Birthday plan', () => focusBirthday(birthday.id, true)));
+      actions.append(actionButton('Birthday plan', () =>
+        openCalendarOccasion({birthday: birthday.id, scope: birthday.conversation_id}, false)));
       for (const [action, label] of [['call', 'Plan birthday message'], ['gift', 'Plan birthday gift']]) {
         if (!person.effective.actions.includes(action)) continue;
         const gift = action === 'gift';
@@ -709,31 +720,33 @@ function renderPlannerPeople() {
 
 function editPlannerPersonDefaults(person) {
   const board = eventBoard;
-  const options = person.effective;
+  const scope = conversation;
+  const options = structuredClone(person.effective);
   const {form, finish} = plannerForm('Save defaults', async feedback => {
-    const actions = options.actions.filter(action => !['call', 'gift'].includes(action));
-    if (message.checked) actions.push('call');
-    if (gift.checked) actions.push('gift');
+    const latest = eventBoard?.people.find(item => item.id === person.id);
+    if (scope !== conversation || !latest) return;
+    if (JSON.stringify(latest.effective) !== JSON.stringify(person.effective) ||
+        latest.reminder_time !== person.reminder_time) {
+      feedback.textContent = 'This person’s defaults changed. Reopen the form to review them.';
+      return;
+    }
     try {
       await api('/api/events/people', {method: 'PUT', body: scopedBody({
-        revision: board.revision, defaults: board.defaults, overrides: {
-          [person.id]: {...options, actions, lead_days: Number(lead.value), budget: Number(budget.value)},
-        }, reminder_times: {[person.id]: time.value}, update_upcoming: false,
+        revision: eventBoard.revision, defaults: eventBoard.defaults,
+        overrides: {[person.id]: inherit.checked ? null : options},
+        reminder_times: {[person.id]: time.value}, update_upcoming: false,
       })});
       $('#planner-dialog').close();
       await refresh();
     } catch (error) { feedback.textContent = error.message; }
   });
-  const message = plannerField(form, 'Message on their birthday', 'checkbox', options.actions.includes('call'));
-  const gift = plannerField(form, 'Plan a birthday gift', 'checkbox', options.actions.includes('gift'));
-  const lead = plannerField(form, 'Start gift prep this many days before', 'number', options.lead_days);
-  lead.min = 0;
-  lead.max = 90;
-  lead.required = true;
-  const budget = plannerField(form, 'Usual gift budget (AUD)', 'number', options.budget);
-  budget.min = 0;
-  budget.max = 100000;
-  budget.required = true;
+  const inherit = plannerField(form, 'Use household defaults', 'checkbox', !person.override);
+  const fields = element('fieldset', '', 'person-plan-fields');
+  fields.append(element('legend', 'Birthday plan', 'sr-only'));
+  addPlanFields(fields, options);
+  form.append(fields);
+  inherit.onchange = () => { fields.hidden = fields.disabled = inherit.checked; };
+  inherit.onchange();
   const time = plannerField(form, 'Reminder time · ' + me.timezone, 'time', person.reminder_time);
   time.required = true;
   finish();

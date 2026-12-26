@@ -60,7 +60,7 @@ def test_annual_birthday_rolls_forward_with_independent_tasks_and_mcp_ages(conte
     assert first["occasion_date"] == "2027-06-10"
     assert first["age_at_occasion"] == 40 and first["milestone"]
     tasks = client.get("/api/tasks").json()
-    assert any("milestone birthday: Alex turns 40" in task["title"] for task in tasks)
+    assert len(tasks) == 2 and all("Upcoming" not in task["title"] for task in tasks)
     assert client.post(f"/api/tasks/{first['task_id']}/complete").status_code == 200
 
     clock = datetime(2027, 6, 10, 14, tzinfo=UTC)  # Midnight on 11 June in Sydney.
@@ -78,7 +78,7 @@ def test_annual_birthday_rolls_forward_with_independent_tasks_and_mcp_ages(conte
     tasks = client.get("/api/tasks").json()
     assert all(task["status"] != "open" for task in tasks if task["birthday_id"] == first["id"])
     upcoming_tasks = [task for task in tasks if task["birthday_id"] == upcoming["id"]]
-    assert len(upcoming_tasks) == 3
+    assert len(upcoming_tasks) == 2
     assert all(task["status"] == "open" and task["notified_at"] is None for task in upcoming_tasks)
     assert all(datetime.fromisoformat(task["due_at"]) > clock for task in upcoming_tasks)
 
@@ -233,14 +233,46 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     review = client.post("/api/events/sync/people", json=scope).json()
     assert review["people"] == [{"name": "Sam", "date": day, "selected": False, "new": False}]
     assert client.get("/api/birthdays").json() == []
+    defaults = client.get("/api/events/" + chat).json()["defaults"]
+    reviewed = {**defaults, "budget": 23, "lead_days": 5}
+    selection = {
+        **scope,
+        "enabled": True,
+        "review_id": review["review_id"],
+        "selected": [0],
+        "defaults": reviewed,
+    }
     assert (
         client.put(
             "/api/events/sync",
             json={
+                **selection,
+                "expected_defaults": {**defaults, "budget": 10},
+            },
+        ).status_code
+        == 409
+    )
+    assert client.get("/api/birthdays").json() == []
+    assert (
+        client.put(
+            "/api/events/sync",
+            json={
+                **selection,
+                "expected_defaults": defaults,
+            },
+        ).status_code
+        == 200
+    )
+    configured = client.get("/api/events/" + chat).json()
+    later = {**configured["defaults"], "budget": 35}
+    assert (
+        client.put(
+            "/api/events/people",
+            json={
                 **scope,
-                "enabled": True,
-                "review_id": review["review_id"],
-                "selected": [0],
+                "revision": configured["revision"],
+                "defaults": later,
+                "overrides": {},
             },
         ).status_code
         == 200
@@ -251,6 +283,11 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     synced = board["birthdays"][0]
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
     assert synced["birth_date"] is None
+    assert synced["budget"] == "23" and synced["lead_days"] == 5
+    assert board["defaults"] == later
+    assert client.get(f"/api/events/birthdays/{synced['id']}/heads-up").json() == {
+        "days_before": None
+    }
     assert all(day not in task["title"] for task in client.get("/api/tasks").json())
 
     # Simulate a later occurrence imported before sync kept only the nearest one.
@@ -292,7 +329,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert response.json()["age_at_occasion"] == 40 and response.json()["occasion_date"] == day
     assert (
         len([task for task in client.get("/api/tasks").json() if task["status"] != "cancelled"])
-        == 3
+        == 2
     )
 
     events[:] = [{"id": "instance-1", "status": "cancelled"}]
@@ -310,7 +347,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert future["age_at_occasion"] == 41 and future["person_id"] == synced["person_id"]
 
 
-def test_birthday_nudge_queues_at_most_one_model_request(context):
+def test_birthday_gift_task_queues_at_most_one_model_request(context):
     from sqlalchemy import select
 
     from mental_loader.storage import Run
@@ -318,7 +355,7 @@ def test_birthday_nudge_queues_at_most_one_model_request(context):
 
     app, client, households, _ = context
     body, birthday = seed(client, households)
-    clock = now() + timedelta(days=24)
+    clock = now() + timedelta(days=29)
     for _ in range(2):
         enqueue_due(
             app.state.sessions, clock=clock, household_id=households[0][0], suggest_gifts=True

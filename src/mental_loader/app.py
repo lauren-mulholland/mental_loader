@@ -39,6 +39,7 @@ from mental_loader.appointments import (
     clear_source,
     private_conversation,
 )
+from mental_loader.birthday_notifications import BirthdayNotifications, HeadsUpInput
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.care import Care, CareDecision, CareSetting, Profile
@@ -235,6 +236,7 @@ def create_app(settings=None, start_worker=True):
     agent = build_agent(sessions, settings)
     operations = HouseholdOperations(sessions)
     planning = BirthdaySync(sessions, settings)
+    birthday_notifications = BirthdayNotifications(sessions)
     holidays = Holidays(sessions)
 
     async def worker():
@@ -499,9 +501,10 @@ def create_app(settings=None, start_worker=True):
             household_id=tenant.id,
             allow_legacy=not settings.hosted_mode,
             suggest_gifts=settings.ai_enabled,
+            planner=planner,
         )
         if settings.vapid_public_key:
-            deliver_pending(sessions, settings, household_id=tenant.id)
+            deliver_pending(sessions, settings, household_id=tenant.id, planner=planner)
         holidays.roll_forward(tenant)
         due_scope = planning.due(tenant.id)
         if due_scope:
@@ -587,6 +590,14 @@ def create_app(settings=None, start_worker=True):
     @app.put("/api/events/birthday-plan")
     def edit_birthday_plan(body: BirthdayPlan, tenant=Depends(household)):
         return planning.edit_plan(tenant, body)
+
+    @app.get("/api/events/birthdays/{birthday_id}/heads-up")
+    def birthday_heads_up(birthday_id: UUID, tenant=Depends(personal)):
+        return birthday_notifications.preference(tenant, str(birthday_id))
+
+    @app.put("/api/events/birthdays/{birthday_id}/heads-up")
+    def save_birthday_heads_up(birthday_id: UUID, body: HeadsUpInput, tenant=Depends(personal)):
+        return birthday_notifications.preference(tenant, str(birthday_id), body)
 
     @app.post("/api/events/people")
     def add_event_person(body: PersonInput, tenant=Depends(household)):
@@ -1555,6 +1566,7 @@ def create_app(settings=None, start_worker=True):
         "events.js",
         "appointments.js",
         "care.js",
+        "planner.js",
         "households.js",
         "app.js",
     ):

@@ -7,18 +7,20 @@ from contextlib import contextmanager
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import case, exists, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
 from mental_loader.accounts import subscription_authorized
 from mental_loader.agents import HermesResponseError
 from mental_loader.appointments import private_conversation
+from mental_loader.birthday_notifications import enqueue_heads_ups, heads_up_target
 from mental_loader.birthdays import birthday_age, birthday_suggestion_id, is_milestone
 from mental_loader.permissions import can_access
-from mental_loader.push import send_push
+from mental_loader.push import send_birthday_heads_up, send_push
 from mental_loader.storage import (
     Birthday,
+    BirthdayHeadsUpDelivery,
     Conversation,
     Delivery,
     Household,
@@ -191,21 +193,25 @@ def process_run(sessions, agent):
 
 
 def queue_birthday_suggestions(db, task, clock):
-    source = db.get(Run, task.run_id)
-    prefix = "Birthday nudge:"
-    if not source or not source.input.startswith(prefix):
+    birthday = db.scalar(select(Birthday).where(Birthday.task_id == task.id))
+    if not birthday:
         return
-    birthday = db.get(Birthday, source.input.removeprefix(prefix))
     chat = db.get(Conversation, task.conversation_id)
-    plan = json.loads(birthday.actions or "{}") if birthday else {}
+    plan = json.loads(birthday.actions or "{}")
+    request_id = birthday_suggestion_id(birthday.id)
     if (
-        not birthday
-        or birthday.sync_excluded
+        birthday.sync_excluded
         or chat.visibility != "household"
         or "gift" not in plan.get("actions", [])
         or birthday.gift_status != "planning"
         or birthday.occasion_date
         < clock.astimezone(ZoneInfo(db.get(Household, task.household_id).timezone)).date()
+        or db.scalar(
+            select(Run.id).where(
+                Run.household_id == task.household_id,
+                Run.request_id == request_id,
+            )
+        )
     ):
         return
     age = birthday_age(birthday)
@@ -216,32 +222,43 @@ def queue_birthday_suggestions(db, task, clock):
         Run(
             household_id=task.household_id,
             conversation_id=task.conversation_id,
-            request_id=birthday_suggestion_id(birthday.id),
+            request_id=request_id,
+            status="pending",
             input=(
                 f"An upcoming birthday ({birthday.id}) is due for a gift suggestion.{occasion} "
                 "Use the application MCP gift settings and saved ideas. Provide a short suggestion "
                 "within budget in this chat. Do not change records or handle other occasions."
             ),
-            status="pending",
         )
     )
 
 
-def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, suggest_gifts=False):
+def enqueue_due(
+    sessions, clock=None, household_id=None, allow_legacy=True, suggest_gifts=False, planner=None
+):
     from mental_loader.planner import enqueue_planner_occurrences
 
     clock = clock or now()
     with sessions.begin() as db:
+        if db.bind.dialect.name == "sqlite":
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        enqueue_heads_ups(db, clock, household_id, planner)
+    with sessions.begin() as db:
         enqueue_planner_occurrences(db, clock, household_id)
         db.flush()
-        query = select(Task).where(
-            Task.status == "open",
-            Task.notified_at.is_(None),
-            Task.due_at <= clock,
+        query = (
+            select(Task)
+            .join(Run)
+            .where(
+                Task.status == "open",
+                Task.notified_at.is_(None),
+                Task.due_at <= clock,
+                ~Run.input.startswith("Birthday nudge:"),
+            )
         )
         if household_id is not None:
             query = query.where(Task.household_id == household_id)
-        for task in db.scalars(query.with_for_update(skip_locked=True)):
+        for task in db.scalars(query.with_for_update(of=Task, skip_locked=True)):
             # CAS protects SQLite too; PostgreSQL locks also prevent concurrent completion.
             claimed = db.execute(
                 update(Task)
@@ -296,80 +313,113 @@ def enqueue_due(sessions, clock=None, household_id=None, allow_legacy=True, sugg
                 delivery.claim_token = delivery.lease_until = None
 
 
-def deliver_pending(sessions, settings, sender=send_push, clock=None, household_id=None):
+def task_push_target(db, delivery, subscription):
+    task = db.get(Task, delivery.task_id)
+    if (
+        task is None
+        or task.status != "open"
+        or task.household_id != delivery.household_id
+        or not can_access(db, task.household_id, task.conversation_id, subscription.user_id)
+    ):
+        return None
+    route = None if private_conversation(db, task.conversation_id) else task.conversation_id
+    return task.id, route
+
+
+def deliver_pending(
+    sessions,
+    settings,
+    sender=send_push,
+    clock=None,
+    household_id=None,
+    *,
+    birthday_sender=send_birthday_heads_up,
+    planner=None,
+):
     clock = clock or now()
+    deliver_queue(sessions, settings, Delivery, sender, task_push_target, clock, household_id)
+
+    def birthday_target(db, delivery, subscription):
+        birthday_id = heads_up_target(db, delivery, subscription, clock, planner)
+        if birthday_id:
+            return birthday_id, delivery.id
+        return None
+
+    deliver_queue(
+        sessions,
+        settings,
+        BirthdayHeadsUpDelivery,
+        birthday_sender,
+        birthday_target,
+        clock,
+        household_id,
+    )
+
+
+def deliver_queue(sessions, settings, model, sender, target, clock, household_id):
     # Expired transport claims are at-least-once retries with stable notification tags.
     with sessions.begin() as db:
-        query = update(Delivery).where(Delivery.status == "sending", Delivery.lease_until <= clock)
+        query = update(model).where(model.status == "sending", model.lease_until <= clock)
         if household_id is not None:
-            query = query.where(Delivery.household_id == household_id)
-        from sqlalchemy import case
+            query = query.where(model.household_id == household_id)
 
         db.execute(
             query.values(
-                status=case((Delivery.attempts >= 3, "failed"), else_="pending"),
+                status=case((model.attempts >= 3, "failed"), else_="pending"),
                 claim_token=None,
                 lease_until=None,
             )
         )
-        query = select(Delivery.id).where(
-            Delivery.status == "pending",
-            Delivery.next_attempt_at <= clock,
+        query = select(model.id).where(
+            model.status == "pending",
+            model.next_attempt_at <= clock,
         )
         if household_id is not None:
-            query = query.where(Delivery.household_id == household_id)
+            query = query.where(model.household_id == household_id)
         delivery_ids = list(db.scalars(query.limit(20)))
     for delivery_id in delivery_ids:
         token = identifier()
         with sessions.begin() as db:
             claimed = db.execute(
-                update(Delivery)
+                update(model)
                 .where(
-                    Delivery.id == delivery_id,
-                    Delivery.status == "pending",
+                    model.id == delivery_id,
+                    model.status == "pending",
                 )
                 .values(
                     status="sending",
                     claim_token=token,
-                    attempts=Delivery.attempts + 1,
+                    attempts=model.attempts + 1,
                     lease_until=clock + timedelta(seconds=LEASE_SECONDS),
                 )
             )
             if not claimed.rowcount:
                 continue
-        with heartbeat(sessions, Delivery, delivery_id, token), sessions() as db:
-            delivery = db.get(Delivery, delivery_id)
-            task = db.get(Task, delivery.task_id)
+        with heartbeat(sessions, model, delivery_id, token), sessions() as db:
+            delivery = db.get(model, delivery_id)
+            if delivery is None or delivery.status != "sending" or delivery.claim_token != token:
+                continue
             subscription = db.scalar(
                 select(PushSubscription).where(
                     PushSubscription.id == delivery.subscription_id,
                     PushSubscription.household_id == delivery.household_id,
                 )
             )
-            if (
-                task is None
-                or task.status != "open"
-                or task.household_id != delivery.household_id
-                or subscription is None
-                or not subscription_authorized(db, subscription, not settings.hosted_mode)
-                or not can_access(db, task.household_id, task.conversation_id, subscription.user_id)
-            ):
-                outcome = "cancelled"
-            else:
+            outcome = "cancelled"
+            if subscription and subscription_authorized(db, subscription, not settings.hosted_mode):
                 try:
-                    route = None if private_conversation(db, task.conversation_id) else (
-                        task.conversation_id
-                    )
-                    outcome = sender(subscription.subscription, task.id, route, settings)
+                    arguments = target(db, delivery, subscription)
+                    if arguments is not None:
+                        outcome = sender(subscription.subscription, *arguments, settings)
                 except Exception as error:
                     logger.warning("Push transport failed: %s", type(error).__name__)
                     outcome = "pending" if delivery.attempts < 3 else "failed"
             db.execute(
-                update(Delivery)
+                update(model)
                 .where(
-                    Delivery.id == delivery_id,
-                    Delivery.claim_token == token,
-                    Delivery.status == "sending",
+                    model.id == delivery_id,
+                    model.claim_token == token,
+                    model.status == "sending",
                 )
                 .values(
                     status=outcome,

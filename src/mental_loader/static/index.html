@@ -367,9 +367,10 @@
       </section>
       <dialog id="appointment-sources" aria-labelledby="appointment-source-heading">
         <div class="panel-heading">
-          <h2 id="appointment-source-heading">Google Calendar</h2>
+          <h2 id="appointment-source-heading">Calendar sources</h2>
           <button type="button" id="appointment-source-close" class="quiet">Close</button>
         </div>
+        <h3>Private calendar events</h3>
         <p id="appointment-source-status" class="fine">Read-only · Only you</p>
         <ul id="appointment-calendar-statuses" class="calendar-statuses" aria-label="Calendar sync status" hidden></ul>
         <p id="appointment-source-feedback" class="fine" role="status"></p>
@@ -397,6 +398,13 @@
             <button type="button" id="appointment-keep-sync" class="quiet">Cancel</button>
           </div>
         </div>
+        <section class="source-row" aria-labelledby="planner-birthday-source-title">
+          <div>
+            <h3 id="planner-birthday-source-title">Google birthdays</h3>
+            <p id="planner-birthday-status" class="fine"></p>
+          </div>
+          <button type="button" id="planner-manage-birthdays" class="secondary">Manage birthdays</button>
+        </section>
       </dialog>
       <div id="category-planner" hidden></div>
       <dialog id="planner-dialog" aria-labelledby="planner-dialog-title">
@@ -412,16 +420,38 @@
             <section id="birthday-source" class="task-panel planner-panel" aria-labelledby="birthday-source-heading">
                 <div class="calendar-source">
                   <div>
-                    <h2 id="birthday-source-heading">Google Calendar birthdays</h2>
+                    <h2 id="birthday-source-heading" tabindex="-1">Google Calendar birthdays</h2>
                     <p id="birthday-sync-status" class="fine" role="status"></p>
                   </div>
-                  <button type="button" id="birthday-sync-toggle" class="secondary" hidden>Choose birthdays</button>
-                  <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
-                  <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
+                  <div class="events-actions">
+                    <button type="button" id="birthday-sync-toggle" hidden>Review birthday import</button>
+                    <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
+                    <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
+                  </div>
                 </div>
+                <p id="birthday-import-result" class="fine" role="status"></p>
+                <button type="button" id="birthday-view-in-planner" class="secondary" hidden>View birthdays in Planner</button>
+                <div class="source-row">
+                  <div>
+                    <h3>Birthday defaults</h3>
+                    <p id="birthday-defaults-summary" class="fine"></p>
+                  </div>
+                  <button type="button" id="people-setup" class="secondary" aria-controls="people-panel">Edit birthday defaults</button>
+                </div>
+                <section id="birthday-import-defaults" class="record-detail" hidden>
+                  <h3 id="birthday-import-defaults-heading" tabindex="-1">Birthday defaults</h3>
+                  <p class="fine">Confirm the plan new birthdays will use in this chat. Advance notifications are off at import.</p>
+                  <form id="birthday-import-defaults-form" class="record-form">
+                    <div id="birthday-import-fields"></div>
+                    <div class="events-actions">
+                      <button type="submit">Continue to choose people</button>
+                      <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
+                    </div>
+                  </form>
+                </section>
                 <section id="birthday-sync-picker" class="record-detail" hidden aria-labelledby="birthday-sync-heading">
-                  <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to sync</h3>
-                  <p class="fine">Only selected birthdays are shared with this chat and get reminders. New people stay unchecked.</p>
+                  <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to import</h3>
+                  <p class="fine">Only selected names and dates are shared with this chat and shown in Planner. New people start unchecked.</p>
                   <div class="events-actions">
                     <button type="button" id="birthday-select-all" class="quiet">Select all</button>
                     <button type="button" id="birthday-deselect-all" class="quiet">Deselect all</button>
@@ -432,14 +462,40 @@
                   </fieldset>
                   <p id="birthday-selection-error" class="fine" role="status"></p>
                   <div class="events-actions">
-                    <button type="button" id="birthday-save-selection" class="secondary">Save selection and resync</button>
-                    <button type="button" id="birthday-close-picker" class="quiet">Cancel</button>
+                    <button type="button" id="birthday-review-selection">Review import</button>
+                    <button type="button" id="birthday-back-defaults" class="quiet">Back</button>
+                    <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
                   </div>
+                </section>
+                <section id="birthday-import-review" class="record-detail" hidden>
+                  <h3 id="birthday-import-review-heading" tabindex="-1">Review birthday import</h3>
+                  <dl id="birthday-import-summary"></dl>
+                  <p id="birthday-import-error" class="fine" role="alert"></p>
+                  <div class="events-actions">
+                    <button type="button" id="birthday-save-selection">Import birthdays</button>
+                    <button type="button" id="birthday-back-people" class="quiet">Back</button>
+                    <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
+                  </div>
+                </section>
+                <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
+                  <h3 id="people-heading" tabindex="-1">Edit birthday defaults</h3>
+                  <p class="fine">Set the plan for future birthdays in this chat. Edit exceptions in People.</p>
+                  <form id="people-form" class="record-form">
+                    <div id="people-fields"></div>
+                    <label id="people-update-label"><input type="checkbox" name="upcoming">
+                      Also update upcoming birthdays that still use defaults</label>
+                    <p class="fine">Individually edited birthday plans keep their settings.</p>
+                    <div class="events-actions">
+                      <button type="submit" id="people-next">Save defaults</button>
+                      <button type="button" id="people-close" class="quiet">Cancel</button>
+                    </div>
+                    <p id="people-feedback" class="fine" role="alert"></p>
+                  </form>
                 </section>
             </section>
             <section class="task-panel planner-panel" aria-labelledby="events-people-title">
               <div class="panel-heading">
-                <h2 id="events-people-title">People</h2>
+                <h2 id="events-people-title" tabindex="-1">People</h2>
                 <div class="planner-actions">
                   <button type="button" id="planner-add-person" class="quiet">Add person</button>
                   <button type="button" id="planner-bulk-gifts" class="quiet">Bulk gift settings</button>
@@ -448,10 +504,40 @@
               <div id="events-people"></div>
             </section>
             <section id="occasion-panel" class="occasion-panel" aria-labelledby="occasion-heading" hidden>
-              <div class="panel-heading"><h2 id="occasion-heading" tabindex="-1">Birthday plan</h2></div>
+              <div class="panel-heading">
+                <h2 id="occasion-heading" tabindex="-1">Birthday plan</h2>
+                <div class="events-actions">
+                  <button type="button" id="occasion-back-planner" class="quiet" hidden>Back to Planner</button>
+                  <button type="button" id="occasion-back-people" class="quiet" hidden>Back to People</button>
+                </div>
+              </div>
               <label id="occasion-picker-label" for="occasion-picker" class="fine" hidden>Choose a birthday</label>
               <select id="occasion-picker" hidden></select>
               <div id="birthdays"></div>
+              <form id="birthday-heads-up" class="record-form record-detail" hidden>
+                <h3>Advance notification</h3>
+                <p class="fine">Get a private heads-up on your devices. Enable notifications in Settings to receive it.</p>
+                <label class="plan-option"><input type="checkbox" name="advance" disabled> Send me a heads-up</label>
+                <label id="birthday-heads-up-days" hidden>Days before
+                  <input name="days" type="number" min="1" max="90" inputmode="numeric" required disabled>
+                </label>
+                <div class="events-actions">
+                  <button type="submit" disabled>Save notification</button>
+                  <button type="button" id="birthday-heads-up-preview" class="quiet" hidden>Preview notification</button>
+                  <button type="button" id="birthday-heads-up-settings" class="quiet">Notification settings</button>
+                </div>
+                <p id="birthday-heads-up-status" class="fine" role="status"></p>
+                <section id="birthday-notification-preview" class="source-row" hidden>
+                  <div>
+                    <h4 id="birthday-notification-preview-heading" tabindex="-1">Notification preview</h4>
+                    <p class="fine">You have an upcoming birthday. Open to view the birthday plan.</p>
+                  </div>
+                  <div class="events-actions">
+                    <button type="button" id="birthday-notification-preview-open" class="quiet">Open birthday plan</button>
+                    <button type="button" id="birthday-notification-preview-close" class="quiet">Dismiss</button>
+                  </div>
+                </section>
+              </form>
               <div id="holiday-plan" hidden></div>
               <div id="occasion-steps"></div>
             </section>
@@ -480,24 +566,9 @@
               <details id="planning-settings">
                 <summary>Planning settings</summary>
                 <div class="events-actions">
-                  <button type="button" id="people-setup" class="secondary" aria-controls="people-panel">People &amp; defaults</button>
                   <button type="button" id="gift-idea-open" class="secondary" aria-controls="gift-idea-panel">Save a gift idea</button>
                   <button type="button" id="browse-birthday-plans" class="quiet" aria-controls="occasion-panel">Browse birthday plans</button>
                 </div>
-                <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
-                  <h3 id="people-heading" tabindex="-1">Your usual birthday plan</h3>
-                  <p id="people-progress" class="fine"></p><p id="people-step-copy" class="fine"></p>
-                  <form id="people-form" class="record-form">
-                    <div id="people-fields"></div>
-                    <label id="people-update-label" hidden><input type="checkbox" name="upcoming" checked>
-                      Also update upcoming birthdays that still use defaults</label>
-                    <div class="events-actions">
-                      <button type="button" id="people-back" class="quiet" hidden>Back</button>
-                      <button type="submit" id="people-next">Personalise by person →</button>
-                      <button type="button" id="people-close" class="quiet">Finish later</button>
-                    </div>
-                  </form>
-                </section>
                 <section id="gift-idea-panel" class="record-detail" hidden aria-labelledby="gift-idea-heading">
                   <h3 id="gift-idea-heading">Gift ideas</h3><p class="fine">Save an idea for someone anytime, even before you have a date.</p>
                   <form id="gift-idea-form" class="record-form">
@@ -595,10 +666,26 @@
           </section>
           <section id="account-panel" class="task-panel" hidden>
             <h2>Your account</h2>
-            <p id="calendar-status" class="fine">Calendar not connected.</p>
-            <button id="connect-calendar" class="secondary">Connect Google Calendar</button>
-            <button id="disconnect-calendar" class="quiet" hidden>Disconnect calendar</button>
-            <button id="manage-calendar" class="secondary" hidden>Finish calendar setup</button>
+            <section class="record-detail" aria-labelledby="settings-google-heading">
+              <h3 id="settings-google-heading" tabindex="-1">Google Calendar</h3>
+              <p id="calendar-status" class="fine" role="status">Google Calendar not connected.</p>
+              <div class="source-row">
+                <div><h4>Private calendar events</h4><p id="settings-private-calendar-status" class="fine"></p></div>
+                <button id="manage-calendar" class="secondary">Manage in Planner</button>
+              </div>
+              <div class="source-row">
+                <div><h4>Shared birthdays</h4><p id="settings-birthday-status" class="fine"></p></div>
+                <button id="settings-manage-birthdays" class="secondary">Manage in Events</button>
+              </div>
+              <div class="events-actions">
+                <button id="connect-calendar" class="secondary">Connect Google Calendar</button>
+              </div>
+              <details id="disconnect-calendar-panel" hidden>
+                <summary>Disconnect Google Calendar</summary>
+                <p class="fine">This stops refreshes for private calendar events and shared birthdays from this account.</p>
+                <button id="disconnect-calendar" class="quiet">Disconnect</button>
+              </details>
+            </section>
             <details id="password-setup" hidden><summary>Set up email sign-in</summary>
               <form id="password-setup-form" method="post">
                 <label for="setup-code">Current personal code</label>
@@ -650,7 +737,6 @@
             <p class="eyebrow">Your household, your way</p><h2>Setup at your pace.</h2>
             <p class="muted">Events is ready for birthdays and reminders. Meals, shopping and supplies are next.</p>
             <p class="fine">Guided category setup, skip/resume and editable answers are planned. No setup answers are being collected yet.</p>
-            <p class="fine">Calendar access is read-only. Choose which calendar to sync from Events.</p>
           </section>
       </div>
     </main>

@@ -13,7 +13,12 @@ from pathlib import Path
 
 from sqlalchemy import Date, DateTime, create_engine, func, inspect, select, text
 
-from mental_loader.migrations import REVISIONS, v013_planner, v015_household_onboarding
+from mental_loader.migrations import (
+    REVISIONS,
+    v013_planner,
+    v015_household_onboarding,
+    v016_birthday_heads_ups,
+)
 from mental_loader.security import Vault
 from mental_loader.storage import Base, database
 
@@ -130,6 +135,8 @@ def restore_backup(settings, source, target_url, homes_output):
     added = {table.name for table in v013_planner.TABLES} if before_planner else set()
     if "015" not in archive_revisions:
         added.update(table.name for table in v015_household_onboarding.TABLES)
+    if "016" not in archive_revisions:
+        added.update(table.name for table in v016_birthday_heads_ups.TABLES)
     if set(tables) != expected - added:
         raise ValueError("Backup table manifest does not match the schema")
     tables.update({name: [] for name in added})
@@ -183,6 +190,8 @@ def restore_backup(settings, source, target_url, homes_output):
                             row[column.name] = date.fromisoformat(row[column.name])
                 if rows:
                     db.execute(table.insert(), rows)
+            if "016" not in archive_revisions:
+                v016_birthday_heads_ups.retire_automatic_heads_ups(db)
             # Use private staging files; a DB failure leaves no partially restored home.
             homes_output.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(
