@@ -115,3 +115,39 @@ returning to the correct setup, changing the selection, restoring it after
 reload, manual refresh, empty calendars, stopping sync, and separate birthday
 review. The server regression test covers existing single-calendar data and
 one source failing while another refreshes.
+
+## Birthday import and calendar handoffs
+
+The [birthday import and calendar handoff mockup](mockups/birthday-import.html)
+shows separate private calendar and shared birthday statuses in Settings.
+Connection and disconnect stay in Settings. **Manage in Planner** opens the
+private calendar controls, and **Manage in Events** opens birthday settings
+for the selected shared chat. Planner's calendar sources also links to
+birthdays in Events. Calendar choices use a single tappable row per calendar.
+
+In Events, **Review birthday import** takes over the first-time selection and
+new-birthday review. Confirm the household defaults, choose people, and
+review who will be shared with the chat before importing. **Edit birthday
+defaults** moves beside the birthday source and retains the option to update
+upcoming birthdays using defaults. Weekly refresh and pause controls stay
+with the birthday source. Individual plans stay under People.
+
+Google consent returns to the action that requested it. After import,
+**View birthdays in Planner** opens the month of the first imported birthday.
+**Back to Planner** restores the date and view when a Planner event opened
+its plan in Events. Calendar rows, source actions, and form fields reflow on
+small screens.
+
+The mockup also shows **Advance notification** in each person's birthday
+plan. Import leaves it off. A person can opt in to a single private
+notification a chosen number of days before that birthday. The notification
+opens the birthday plan. Calendar shows the birthday and applicable task
+deadlines. Tasks and Reminders continue to show the work and its scheduled
+alerts. The advance notification stays outside those views.
+
+Implementation should retire legacy automatic heads-up tasks and cancel
+their pending deliveries. Preserve saved individual timing for review.
+Skip a heads-up if its date has passed or a birthday action reminder is
+already due on the same day.
+
+Editing per-person overrides during import is a later increment.
