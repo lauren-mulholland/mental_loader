@@ -11,7 +11,7 @@ Events opens with Google Calendar, then Household defaults, People, Bulk edit, m
 | Find and import Google birthdays | **Events → Review birthday import**. Choose names and review what will be shared. **Edit defaults** returns to the selected names. **View birthdays in Planner** opens the month containing the first newly imported birthday, or the first synced birthday when there are no new ones. |
 | Connect Google Calendar | **Events → Connect Google Calendar** for the shared chat owner, or **Settings → Google Calendar**. Consent started from Events returns to birthday import. |
 | Refresh, pause or resume | **Events → Manage sync**. Resuming takes the owner through the current calendar selection. |
-| Set the usual birthday tasks, budget or gift reminder | **Events → Household defaults**. Saving updates upcoming birthdays that inherit the changed settings. |
+| Set the usual birthday tasks, timing and gift budget | **Events → Household defaults**. Each enabled task shows its reminder timing. The gift task also shows its budget. Saving opens Planner Reminders. When opened from import, saving returns to the import selection. |
 | Edit one person, their date of birth or gift ideas | **Events → People → Choose a person**. Custom settings override individual fields and tasks. **Use household defaults** clears the overrides. Add a person without a birthday when you only want to save ideas. **View birthday in Planner** opens their date. |
 | Change tasks or gift budgets for several people | **Events → Bulk edit → Choose people**. Search the list, select people, and check or uncheck the birthday tasks you want to change. **Varies by person** shows a mixed selection. Leaving that checkbox untouched preserves each person's setting. **Review changes** shows the actual changes per person, **Back to selection** keeps the draft, and **Apply changes** returns to Events with an undo action. |
 | Add a birthday manually | **Events → Add a birthday manually**, or **People → Add birthday** for someone without a date. Saving opens that birthday's month in Planner. |
@@ -24,6 +24,20 @@ Events opens with Google Calendar, then Household defaults, People, Bulk edit, m
 Household defaults, per-person settings and bulk edits all reconcile the open task plan for upcoming birthdays immediately. Future imports and annual birthdays use the person's effective settings. Completed tasks, gift progress and notes stay with their occurrence. Settings edits leave past occurrences alone.
 
 The live Planner handoff uses the existing calendar and agenda rather than the compact sample list in the mockup. The import confirmation and holiday forms retain the existing sharing review and celebration options. All approved flows are in this increment. There is no later implementation increment for this mockup.
+
+### Birthday task timing and budget
+
+Approved on 27 December 2026. The [task settings mockup](mockups/birthday-task-reminder-timing.html)
+shows reminder timing beside each enabled task. The gift budget sits on the gift task
+and is visible in Planner Tasks, Reminders and task details. People can override
+individual timings and the gift budget. Bulk gift budget changes use the same saved
+settings. Saving adjusts the dates of existing open birthday tasks that inherit the
+changed timing. New imports and annual birthdays use the saved settings. Completed
+work and past birthdays stay with their occurrence. Reminders already triggered
+keep their receipt.
+
+The timing and budget controls move from the separate fields above the birthday
+checklist into each task row. No part of this mockup is deferred.
 
 ## Dedicated appointments calendar and follow-ups
 

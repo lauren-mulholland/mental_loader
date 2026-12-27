@@ -4,6 +4,7 @@ import json
 from calendar import isleap
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
@@ -12,6 +13,17 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import aliased
 
 from mental_loader.storage import Birthday, BirthdayProfile, Conversation, Delivery, Run, Task, now
+
+OtherBirthdayAction = Literal["call", "card", "meal", "flowers", "experience", "delivery", "cake"]
+BIRTHDAY_TASKS = {
+    "call": ("Call or message", 0),
+    "card": ("Send a birthday card to", 3),
+    "meal": ("Plan a birthday meal for", 7),
+    "flowers": ("Arrange flowers for", 3),
+    "experience": ("Plan a birthday experience for", 14),
+    "delivery": ("Post or deliver the birthday gift for", 7),
+    "cake": ("Arrange a birthday cake for", 3),
+}
 
 
 class BirthdayInput(BaseModel):
@@ -253,7 +265,7 @@ def expired_birthday_series(household_id, today):
     )
 
 
-def reconcile_task(db, tenant, row, *, today=None):
+def reconcile_task(db, tenant, row, *, today=None, keep_deadlines=()):
     expired = (
         row.profile
         and not row.calendar_id
@@ -286,6 +298,8 @@ def reconcile_task(db, tenant, row, *, today=None):
     previous_due = task.due_at
     if previous_due.tzinfo is None:
         previous_due = previous_due.replace(tzinfo=UTC)
+    if "gift" in keep_deadlines:
+        due = previous_due
     changed = previous_due != due
     plan = json.loads(row.actions) if row.actions else None
     terminal = row.gift_status in {"ready", "cancelled"} or (
@@ -306,21 +320,15 @@ def reconcile_task(db, tenant, row, *, today=None):
             task.status = "cancelled"
     else:
         task.status = "open"
-    return [task, *reconcile_other_actions(db, tenant, row, plan, expired)] if plan else [task]
+    if not plan:
+        return [task]
+    return [task, *reconcile_other_actions(db, tenant, row, plan, expired, keep_deadlines)]
 
 
-def reconcile_other_actions(db, tenant, row, plan, expired):
-    actions = {
-        "call": ("Call or message", 0),
-        "card": ("Send a birthday card to", 3),
-        "meal": ("Plan a birthday meal for", 7),
-        "flowers": ("Arrange flowers for", 3),
-        "experience": ("Plan a birthday experience for", 14),
-        "delivery": ("Post or deliver the birthday gift for", 7),
-        "cake": ("Arrange a birthday cake for", 3),
-    }
+def reconcile_other_actions(db, tenant, row, plan, expired, keep_deadlines):
+    reminder_days = plan.get("reminder_days", {})
     tasks = []
-    for action, (label, days) in actions.items():
+    for action, (label, days) in BIRTHDAY_TASKS.items():
         enabled = (
             not expired
             and not row.sync_excluded
@@ -344,7 +352,12 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
             db.add(run)
             db.flush()
         task = db.scalar(select(Task).where(Task.run_id == run.id))
-        due = preparation_deadline(row.occasion_date, days, tenant.timezone)
+        if task is not None and task.status == "done":
+            tasks.append(task)
+            continue
+        due = preparation_deadline(
+            row.occasion_date, reminder_days.get(action, days), tenant.timezone
+        )
         title = f"{label}: {row.recipient} ({occasion_label(row)})"
         if task is None:
             task = Task(
@@ -357,10 +370,12 @@ def reconcile_other_actions(db, tenant, row, plan, expired):
             )
             db.add(task)
         else:
-            changed = task.due_at.replace(tzinfo=UTC) != due
+            previous_due = task.due_at.replace(tzinfo=UTC)
+            if action in keep_deadlines:
+                due = previous_due
+            changed = previous_due != due
             task.due_at, task.title = due, title
-            if task.status != "done":
-                task.status = "open" if enabled else "cancelled"
+            task.status = "open" if enabled else "cancelled"
             if changed or not enabled:
                 for delivery in db.scalars(
                     select(Delivery).where(

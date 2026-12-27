@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from conftest import login
 from test_accounts import account
@@ -62,6 +63,21 @@ def test_annual_birthday_rolls_forward_with_independent_tasks_and_mcp_ages(conte
     tasks = client.get("/api/tasks").json()
     assert len(tasks) == 2 and all("Upcoming" not in task["title"] for task in tasks)
     assert client.post(f"/api/tasks/{first['task_id']}/complete").status_code == 200
+    board = client.get("/api/events/" + scope["conversation_id"]).json()
+    updated = client.put(
+        "/api/events/people",
+        json={
+            **scope,
+            "revision": board["revision"],
+            "defaults": {
+                **board["defaults"],
+                "budget": 75,
+                "reminder_days": {**board["defaults"]["reminder_days"], "call": 2},
+            },
+            "overrides": {},
+        },
+    )
+    assert updated.status_code == 200, updated.text
 
     clock = datetime(2027, 6, 10, 14, tzinfo=UTC)  # Midnight on 11 June in Sydney.
     for _ in range(2):
@@ -75,12 +91,18 @@ def test_annual_birthday_rolls_forward_with_independent_tasks_and_mcp_ages(conte
     assert upcoming["occasion_date"] == "2028-06-10"
     assert upcoming["age_at_occasion"] == 41 and not upcoming["milestone"]
     assert upcoming["task_id"] != previous["task_id"]
+    assert upcoming["budget"] == "75"
+    assert upcoming["plan"]["reminder_days"]["call"] == 2
     tasks = client.get("/api/tasks").json()
     assert all(task["status"] != "open" for task in tasks if task["birthday_id"] == first["id"])
     upcoming_tasks = [task for task in tasks if task["birthday_id"] == upcoming["id"]]
     assert len(upcoming_tasks) == 2
     assert all(task["status"] == "open" and task["notified_at"] is None for task in upcoming_tasks)
     assert all(datetime.fromisoformat(task["due_at"]) > clock for task in upcoming_tasks)
+    call_task = next(task for task in upcoming_tasks if task["title"].startswith("Call or message"))
+    assert datetime.fromisoformat(call_task["due_at"]).astimezone(
+        ZoneInfo("Australia/Sydney")
+    ).date() == date(2028, 6, 8)
 
     correction = {
         **scope,
@@ -273,7 +295,12 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         == 200
     )
     configured = client.get("/api/events/" + chat).json()
-    later = {**configured["defaults"], "budget": 35, "lead_days": 5}
+    later = {
+        **configured["defaults"],
+        "budget": 35,
+        "lead_days": 5,
+        "reminder_days": {**configured["defaults"]["reminder_days"], "call": 2},
+    }
     assert (
         client.put(
             "/api/events/people",
@@ -293,6 +320,15 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
     assert synced["birth_date"] is None
     assert synced["budget"] == "35" and synced["lead_days"] == 5
+    assert synced["plan"]["reminder_days"]["call"] == 2
+    call_task = next(
+        task
+        for task in client.get("/api/tasks").json()
+        if task["birthday_id"] == synced["id"] and task["title"].startswith("Call or message")
+    )
+    assert datetime.fromisoformat(call_task["due_at"]).astimezone(
+        ZoneInfo("Australia/Sydney")
+    ).date() == occasion - timedelta(days=2)
     assert board["defaults"] == {**later, "actions": sorted(later["actions"])}
     assert client.get(f"/api/events/birthdays/{synced['id']}/heads-up").json() == {
         "days_before": None
@@ -564,3 +600,93 @@ def test_person_overrides_update_upcoming_plans_and_preserve_occurrence_progress
     assert future["budget"] == "60" and future["lead_days"] == 20
     assert "cake" not in future["plan"]["actions"]
     assert all(future[key] == value for key, value in progress.items())
+
+
+def test_birthday_task_timing_and_budget_reach_existing_planner_tasks(context):
+    _, client, households, _ = context
+    scope, inherited = seed(client, households)
+    custom = client.put(
+        f"/api/events/birthdays/{uuid4()}",
+        json={**scope, "recipient": "Jamie", "occasion_date": inherited["occasion_date"]},
+    ).json()
+    board_url = "/api/events/" + scope["conversation_id"]
+    board = client.get(board_url).json()
+    local_zone = ZoneInfo("Australia/Sydney")
+    birthday_day = date.fromisoformat(inherited["occasion_date"])
+
+    def read_tasks(birthday):
+        tasks = [
+            task
+            for task in client.get("/api/tasks").json()
+            if task["birthday_id"] == birthday["id"] and task["status"] == "open"
+        ]
+        return {
+            "gift" if task["id"] == birthday["task_id"] else "call": (
+                task["id"],
+                datetime.fromisoformat(task["due_at"]).astimezone(local_zone),
+            )
+            for task in tasks
+        }
+
+    original = read_tasks(inherited)
+    updated_defaults = {
+        **board["defaults"],
+        "budget": 65,
+        "lead_days": 14,
+        "reminder_days": {**board["defaults"]["reminder_days"], "call": 3},
+    }
+    response = client.put(
+        "/api/events/people",
+        json={
+            **scope,
+            "revision": board["revision"],
+            "defaults": updated_defaults,
+            "overrides": {custom["person_id"]: {"budget": 95, "reminder_days": {"call": 1}}},
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    inherited_tasks = read_tasks(inherited)
+    custom_tasks = read_tasks(custom)
+    assert inherited_tasks["call"][0] == original["call"][0]
+    assert inherited_tasks["gift"][0] == original["gift"][0]
+    for actual, days in (
+        (inherited_tasks["call"][1], 3),
+        (inherited_tasks["gift"][1], 14),
+        (custom_tasks["call"][1], 1),
+        (custom_tasks["gift"][1], 14),
+    ):
+        assert actual.date() == birthday_day - timedelta(days=days)
+        assert (actual.hour, actual.minute) == (9, 0)
+
+    upcoming = {row["id"]: row for row in client.get(board_url).json()["birthdays"]}
+    assert upcoming[inherited["id"]]["budget"] == "65"
+    assert upcoming[custom["id"]]["budget"] == "95"
+    gift_id, gift_due = inherited_tasks["gift"]
+    snoozed = gift_due + timedelta(days=1)
+    response = client.post(
+        f"/api/planner/legacy/{gift_id}/reminder",
+        json={"action": "snooze", "until": snoozed.isoformat()},
+    )
+    assert response.status_code == 200, response.text
+    board = client.get(board_url).json()
+    response = client.put(
+        "/api/events/people",
+        json={
+            **scope,
+            "revision": board["revision"],
+            "defaults": {
+                **updated_defaults,
+                "budget": 70,
+                "reminder_days": {**updated_defaults["reminder_days"], "call": 5},
+            },
+            "overrides": {},
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert read_tasks(inherited)["call"][1].date() == birthday_day - timedelta(days=5)
+    assert read_tasks(inherited)["gift"] == (gift_id, snoozed)
+    assert read_tasks(custom)["call"] == custom_tasks["call"]
+    upcoming = {row["id"]: row for row in client.get(board_url).json()["birthdays"]}
+    assert upcoming[inherited["id"]]["budget"] == "70"
+    assert upcoming[custom["id"]]["budget"] == "95"

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Birthday task reminder timing and budget</title>
+  <style>
+    html { color-scheme: light dark; background: light-dark(#fff, #181818); }
+    body { margin: 0; padding: 1rem; }
+    @media (max-width: 480px) { body { padding: 0; } }
+  </style>
+</head>
+<body>
+<div id="birthday-task-reminder-preview" class="viz-dotted-background">
+  <style>
+    #birthday-task-reminder-preview {
+      color-scheme: light dark;
+      --app: light-dark(#f6f8f4, #171e1b);
+      --panel: light-dark(#fff, #222d27);
+      --text: light-dark(#17261e, #edf5ef);
+      --muted: light-dark(#4a6155, #b7c9bd);
+      --line: light-dark(#c8d6cc, #43584c);
+      --green: light-dark(#245b46, #a6d9c1);
+      --on-green: light-dark(#fff, #172f24);
+      padding: clamp(0px, 2vw, 16px);
+      color: var(--text);
+      font: 500 15px/1.45 system-ui, sans-serif;
+    }
+    #birthday-task-reminder-preview * { box-sizing: border-box; }
+    #birthday-task-reminder-preview [hidden] { display: none !important; }
+    #birthday-task-reminder-preview .screen {
+      max-width: 440px; margin: auto; background: var(--app);
+      border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+    }
+    #birthday-task-reminder-preview header { padding: 16px 16px 10px; }
+    #birthday-task-reminder-preview main { padding: 0 14px 14px; }
+    #birthday-task-reminder-preview h2 { font: 700 29px Georgia, serif; margin: 0; }
+    #birthday-task-reminder-preview h3 { font: 650 16px system-ui, sans-serif; margin: 0; }
+    #birthday-task-reminder-preview p { margin: 0; }
+    #birthday-task-reminder-preview small, #birthday-task-reminder-preview .muted {
+      color: var(--muted); font-size: 13px;
+    }
+    #birthday-task-reminder-preview .surface {
+      display: grid; gap: 9px; padding: 12px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 13px;
+    }
+    #birthday-task-reminder-preview fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+    #birthday-task-reminder-preview legend { font-weight: 650; margin-bottom: 7px; padding: 0; }
+    #birthday-task-reminder-preview .task { border-top: 1px solid var(--line); }
+    #birthday-task-reminder-preview .check { display: flex; gap: 9px; align-items: center; min-height: 44px; }
+    #birthday-task-reminder-preview input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
+    #birthday-task-reminder-preview .timing {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px;
+      padding: 0 0 9px 29px; color: var(--muted); font-size: 13px;
+    }
+    #birthday-task-reminder-preview select, #birthday-task-reminder-preview input[type=number], #birthday-task-reminder-preview button {
+      min-height: 44px; font: inherit; color: inherit; border: 1px solid var(--line);
+      border-radius: 9px; padding: 6px 10px; background: var(--app); max-width: 100%;
+    }
+    #birthday-task-reminder-preview select, #birthday-task-reminder-preview input[type=number] { font-size: 16px; }
+    #birthday-task-reminder-preview input[type=number] { width: 94px; }
+    #birthday-task-reminder-preview button { color: var(--green); font-weight: 650; }
+    #birthday-task-reminder-preview button.primary { background: var(--green); color: var(--on-green); border-color: transparent; }
+    #birthday-task-reminder-preview footer {
+      display: flex; gap: 8px; justify-content: space-around; padding: 6px;
+      border-top: 1px solid var(--line);
+    }
+    #birthday-task-reminder-preview footer button { border-color: transparent; background: transparent; }
+    #birthday-task-reminder-preview footer button[aria-current=page] { text-decoration: underline; text-underline-offset: 4px; }
+    #birthday-task-reminder-preview .person { padding: 8px 0; border-top: 1px solid var(--line); }
+    #birthday-task-reminder-preview .person p { padding-top: 4px; }
+  </style>
+  <div class="screen">
+    <header>
+      <p class="muted" data-area>Events · Birthdays</p>
+      <h2 data-title>Household defaults</h2>
+    </header>
+    <main>
+      <form class="surface" data-settings>
+        <fieldset>
+          <legend>Birthday tasks</legend>
+          <div data-task-list></div>
+        </fieldset>
+        <button class="primary" type="submit">Save household defaults</button>
+      </form>
+      <section class="surface" data-planner hidden aria-label="Planner reminders">
+        <p role="status" class="muted" data-status hidden></p>
+        <div data-reminders></div>
+      </section>
+    </main>
+    <footer aria-label="Preview navigation">
+      <button type="button" data-open="events" aria-current="page">Events</button>
+      <button type="button" data-open="planner">Planner</button>
+    </footer>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById('birthday-task-reminder-preview');
+      const find = selector => root.querySelector(selector);
+      const tasks = [
+        {key: 'call', title: 'Call or message', enabled: true, days: 0},
+        {key: 'gift', title: 'Gift', enabled: false, days: 7, budget: 50},
+        {key: 'card', title: 'Send a birthday card', enabled: false, days: 3},
+      ];
+      const people = [
+        {name: 'Avery', birthday: '2027-02-20', timing: {}},
+        {name: 'Jamie', birthday: '2027-02-24', timing: {call: 0}, giftBudget: 80},
+      ];
+      const make = (tag, text) => {
+        const item = document.createElement(tag);
+        if (text !== undefined) item.textContent = text;
+        return item;
+      };
+      const controls = new Map();
+      let saved = structuredClone(tasks);
+      const settings = find('[data-settings]');
+      const status = find('[data-status]');
+      const dateText = (day, days = 0) => {
+        const date = new Date(day + 'T12:00:00Z');
+        date.setUTCDate(date.getUTCDate() - days);
+        return new Intl.DateTimeFormat('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'}).format(date);
+      };
+      for (const task of tasks) {
+        const row = make('div');
+        row.className = 'task';
+        const label = make('label');
+        label.className = 'check';
+        const check = make('input');
+        check.type = 'checkbox';
+        check.checked = task.enabled;
+        label.append(check, make('span', task.title));
+        const timing = make('label');
+        timing.className = 'timing';
+        const select = make('select');
+        select.setAttribute('aria-label', task.title + ' reminder timing');
+        for (const days of [0, 1, 2, 3, 5, 7, 14, 21, 30]) {
+          select.add(new Option(days === 0 ? 'On the birthday' : days === 1 ? '1 day before' : days + ' days before', days));
+        }
+        select.add(new Option('Custom days…', 'custom'));
+        select.value = String(task.days);
+        const customLabel = make('label');
+        customLabel.className = 'timing';
+        const custom = make('input');
+        custom.type = 'number';
+        custom.min = '0';
+        custom.max = '90';
+        custom.value = String(task.days);
+        custom.required = true;
+        customLabel.append(make('span', 'Days before the birthday'), custom);
+        custom.setAttribute('aria-label', task.title + ' custom days');
+        timing.append(make('span', 'Remind me'), select);
+        const budgetRow = make('label');
+        budgetRow.className = 'timing';
+        const budget = task.key === 'gift' ? make('input') : null;
+        if (budget) {
+          budget.type = 'number';
+          budget.min = '0';
+          budget.max = '100000';
+          budget.required = true;
+          budget.value = String(task.budget);
+          budgetRow.append(make('span', 'Gift budget (AUD)'), budget);
+        }
+        const sync = () => {
+          timing.hidden = !check.checked;
+          customLabel.hidden = custom.disabled = !check.checked || select.value !== 'custom';
+          budgetRow.hidden = !check.checked;
+          if (budget) budget.disabled = !check.checked;
+        };
+        check.onchange = sync;
+        select.onchange = sync;
+        sync();
+        controls.set(task.key, {check, select, custom, budget});
+        row.append(label, timing, customLabel);
+        if (budget) row.append(budgetRow);
+        find('[data-task-list]').append(row);
+      }
+
+      function show(view, message = '') {
+        const planner = view === 'planner';
+        settings.hidden = planner;
+        find('[data-planner]').hidden = !planner;
+        find('[data-area]').textContent = planner ? 'Planner' : 'Events · Birthdays';
+        find('[data-title]').textContent = planner ? 'Reminders' : 'Household defaults';
+        for (const button of root.querySelectorAll('[data-open]')) {
+          if (button.dataset.open === view) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        }
+        status.textContent = message;
+        status.hidden = !message;
+        if (!planner) return;
+        const list = find('[data-reminders]');
+        list.replaceChildren();
+        const enabled = saved.filter(task => task.enabled);
+        if (!enabled.length) {
+          list.append(make('p', 'No birthday reminders scheduled.'));
+          return;
+        }
+        for (const person of people) {
+          const group = make('section');
+          group.className = 'person';
+          group.append(make('h3', person.name + ' · Birthday ' + dateText(person.birthday)));
+          for (const task of enabled) {
+            const ownTiming = Object.hasOwn(person.timing, task.key);
+            const day = dateText(person.birthday, ownTiming ? person.timing[task.key] : task.days);
+            group.append(make('p', task.title + ' · ' + day + ' at 9 am'));
+            if (task.key === 'gift') {
+              group.append(make('small', 'Gift budget AUD ' + (person.giftBudget ?? task.budget) +
+                (person.giftBudget === undefined ? '' : ' · Uses ' + person.name + '’s budget')));
+            }
+            if (ownTiming) group.append(make('small', 'Uses ' + person.name + '’s timing'));
+          }
+          list.append(group);
+        }
+      }
+
+      settings.onsubmit = event => {
+        event.preventDefault();
+        const next = tasks.map(task => {
+          const {check, select, custom, budget} = controls.get(task.key);
+          return {...task, enabled: check.checked,
+            days: select.value === 'custom' ? custom.valueAsNumber : Number(select.value),
+            ...(budget ? {budget: budget.valueAsNumber} : {})};
+
+        });
+        saved = next;
+        show('planner', 'Household defaults saved. Planner reminders updated.');
+      };
+      for (const button of root.querySelectorAll('[data-open]')) {
+        button.onclick = () => show(button.dataset.open);
+      }
+    })();
+  </script>
+</div>
+</body>
+</html>

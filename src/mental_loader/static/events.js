@@ -242,7 +242,8 @@ function renderOccasionSteps() {
     if (!person.effective.actions.includes(action)) continue;
     const isGift = action === 'gift';
     templates.append(actionButton(label, () => {
-      const day = isGift ? plannerShift(birthday.occasion_date, -person.effective.lead_days) : birthday.occasion_date;
+      const lead = isGift ? person.effective.lead_days : person.effective.reminder_days.call;
+      const day = plannerShift(birthday.occasion_date, -lead);
       openPlannerTaskEditor({
         ...linked, due: birthday.occasion_date,
         title: isGift ? 'Buy a birthday gift for ' + person.name : 'Message ' + person.name + ' for their birthday',
@@ -448,10 +449,18 @@ async function openBirthdayPicker() {
   } finally { draft.loading = false; }
 }
 
+function birthdayTiming(days) {
+  return days === 0 ? 'On the birthday' : days === 1 ? '1 day before' : days + ' days before';
+}
+
 function birthdayDefaultSummary(plan) {
-  const actions = plan.actions.map(key => eventActions[key]).join(', ') || 'No birthday tasks';
-  return plan.actions.includes('gift') ? actions + ' · AUD ' + plan.budget + ' · ' +
-    plan.lead_days + ' days for gift prep' : actions;
+  const names = plan.actions.map(key => eventActions[key]).join(', ') || 'No birthday tasks';
+  if (plan.actions.includes('gift')) return names + ' · AUD ' + plan.budget + ' · ' +
+    birthdayTiming(plan.lead_days) + ' for gift prep';
+  if (plan.actions.length === 1 && plan.reminder_days) {
+    return names + ' · ' + birthdayTiming(plan.reminder_days[plan.actions[0]]);
+  }
+  return names;
 }
 
 function reviewBirthdayImport() {
@@ -548,41 +557,78 @@ function renderSync(data, privateChat) {
   }
 }
 
+function birthdayNumberField(title, value, max, update) {
+  const label = element('label', title);
+  const input = element('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = '0';
+  input.max = String(max);
+  input.required = true;
+  input.value = value;
+  input.oninput = () => { if (input.checkValidity()) update(input.valueAsNumber); };
+  label.append(input);
+  return {label, input};
+}
+
+function birthdayTimingField(task, days, update) {
+  const timing = element('div', '', 'birthday-timing');
+  const label = element('label', 'Remind me');
+  const select = element('select');
+  select.setAttribute('aria-label', task + ' reminder timing');
+  const presets = [0, 1, 2, 3, 5, 7, 14, 21, 30];
+  for (const day of presets) select.add(new Option(birthdayTiming(day), String(day)));
+  select.add(new Option('Custom days…', 'custom'));
+  select.value = presets.includes(days) ? String(days) : 'custom';
+  label.append(select);
+  const custom = birthdayNumberField('Days before the birthday', days, 90, update);
+  custom.input.setAttribute('aria-label', task + ' custom days before the birthday');
+  const toggleCustom = () => {
+    const enabled = select.value === 'custom';
+    custom.label.hidden = custom.input.disabled = !enabled;
+  };
+  select.onchange = () => {
+    toggleCustom();
+    if (select.value !== 'custom') {
+      custom.input.value = select.value;
+      update(Number(select.value));
+    } else if (custom.input.checkValidity()) {
+      update(custom.input.valueAsNumber);
+    }
+  };
+  toggleCustom();
+  timing.append(label, custom.label);
+  return timing;
+}
+
 function addPlanFields(container, plan) {
-  const fields = element('div', '', 'plan-numbers');
-  for (const [key, title, max] of [
-    ['budget', 'Gift budget (AUD)', 100000],
-    ['lead_days', 'Gift reminder (days before)', 90],
-  ]) {
-    const label = element('label', title);
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.inputMode = 'numeric';
-    input.min = '0';
-    input.max = String(max);
-    input.required = true;
-    input.value = plan[key];
-    input.oninput = () => { if (input.checkValidity()) plan[key] = input.valueAsNumber; };
-    label.append(input);
-    fields.append(label);
-  }
-  const actions = element('details');
-  actions.append(element('summary', 'Birthday tasks'));
-  const checkboxes = element('fieldset', '', 'plan-options');
-  checkboxes.append(element('legend', 'Birthday tasks', 'sr-only'));
+  const tasks = element('fieldset', '', 'birthday-task-settings');
+  tasks.append(element('legend', 'Birthday tasks'));
   for (const [key, title] of Object.entries(eventActions)) {
+    const row = element('div', '', 'birthday-task-setting');
     const label = element('label', '', 'plan-option');
-    const input = document.createElement('input');
+    const input = element('input');
     input.type = 'checkbox';
     input.checked = plan.actions.includes(key);
+    label.append(input, document.createTextNode(title));
+    const settings = element('fieldset', '', 'birthday-task-fields');
+    const gift = key === 'gift';
+    settings.append(birthdayTimingField(title, gift ? plan.lead_days : plan.reminder_days[key], days => {
+      if (gift) plan.lead_days = days;
+      else plan.reminder_days[key] = days;
+    }));
+    if (gift) settings.append(birthdayNumberField('Gift budget (AUD)', plan.budget, 100000,
+      value => { plan.budget = value; }).label);
+    const toggle = () => { settings.hidden = settings.disabled = !input.checked; };
     input.onchange = () => {
       plan.actions = input.checked ? [...plan.actions, key] : plan.actions.filter(item => item !== key);
+      toggle();
     };
-    label.append(input, document.createTextNode(title));
-    checkboxes.append(label);
+    toggle();
+    row.append(label, settings);
+    tasks.append(row);
   }
-  actions.append(checkboxes);
-  container.append(fields, actions);
+  container.append(tasks);
 }
 
 function populatePeopleSelect(select, fallback, existing = []) {
@@ -685,10 +731,17 @@ function renderEventsPerson() {
     }
     for (const key of Object.keys(eventActions)) {
       const enabled = options.actions.includes(key);
-      if (enabled === person.effective.actions.includes(key)) continue;
-      override.actions ||= {};
-      if (enabled === eventBoard.defaults.actions.includes(key)) delete override.actions[key];
-      else override.actions[key] = enabled;
+      if (enabled !== person.effective.actions.includes(key)) {
+        override.actions ||= {};
+        if (enabled === eventBoard.defaults.actions.includes(key)) delete override.actions[key];
+        else override.actions[key] = enabled;
+      }
+      const days = options.reminder_days[key];
+      if (key !== 'gift' && days !== person.effective.reminder_days[key]) {
+        override.reminder_days ||= {};
+        if (days === eventBoard.defaults.reminder_days[key]) delete override.reminder_days[key];
+        else override.reminder_days[key] = days;
+      }
     }
     save.disabled = true;
     try {
@@ -1239,8 +1292,13 @@ function bindEvents() {
       if (draft !== peopleDraft || draft.scope !== conversation) return;
       await refresh();
       if (defaultsFromImport && birthdayImport) showImportSelection();
-      else showEventsHome();
-      notice('Household defaults saved. Upcoming birthdays updated.');
+      else {
+        showEventsHome(false);
+        plannerTab = 'reminders';
+        plannerList = '';
+        setView('planner', true);
+      }
+      notice('Household defaults saved. Upcoming birthday tasks and reminders updated.');
     } catch (error) {
       if (draft === peopleDraft) feedback.textContent = error.message;
       if (error.status === 409) await refresh().catch(() => {});

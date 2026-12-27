@@ -378,11 +378,17 @@ function plannerAlerts(tasks) {
   ).sort((a, b) => a.reminder.next_at.localeCompare(b.reminder.next_at));
 }
 
+function plannerGiftBudget(task) {
+  if (!task.birthday_id) return '';
+  const birthday = eventBirthdays.find(item => item.task_id === task.id);
+  return birthday?.budget != null ? 'Gift budget ' + birthday.currency + ' ' + birthday.budget : '';
+}
+
 function plannerReminderRow(task, reminder, title = true) {
   const row = element('div', '', 'planner-row');
   if (title) row.append(element('strong', task.title));
   row.append(element('p', [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
-    plannerVisibility(task)].filter(Boolean).join(' · '), 'fine'));
+    plannerVisibility(task), title && plannerGiftBudget(task)].filter(Boolean).join(' · '), 'fine'));
   const actions = element('div', '', 'planner-actions');
   if (title) {
     const open = actionButton('Open task', () => openPlannerTask(task.id));
@@ -429,7 +435,7 @@ function openPlannerTask(id) {
   const body = element('div', '', 'planner-form-fields');
   const taskDue = task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short', year: 'numeric'});
   body.append(element('p', [
-    task.list_name, plannerVisibility(task), taskDue,
+    task.list_name, plannerVisibility(task), taskDue, plannerGiftBudget(task),
     task.recheck_month && 'Recheck ' + dateLabel(task.recheck_month + '-01', {month: 'long', year: 'numeric'}),
     {open: 'Open', done: 'Done', cancelled: 'Cancelled'}[task.status],
   ].filter(Boolean).join(' · '), 'fine'));
@@ -518,7 +524,7 @@ function plannerTaskRow(task) {
   const left = task.checklist.filter(item => !item.done).length;
   const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
   copy.append(element('strong', task.title), element('p', [
-    task.list_name, plannerVisibility(task), person?.name,
+    task.list_name, plannerVisibility(task), person?.name, plannerGiftBudget(task),
     task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short'}),
     task.checklist.length && left + ' checklist items left',
     next && 'Next reminder ' + plannerWhen(next.reminder.next_at),
@@ -612,7 +618,7 @@ function renderPlanner() {
   document.querySelectorAll('[data-planner-tab]').forEach(button =>
     button.setAttribute('aria-pressed', String(button.dataset.plannerTab === plannerTab)));
   const key = JSON.stringify([conversation, currentView, plannerTab, plannerList, plannerData, plannerLegacy,
-    eventBoard?.revision]);
+    eventBoard?.revision, eventBirthdays.map(item => [item.task_id, item.budget, item.currency])]);
   if (key === plannerRenderKey) return;
   plannerRenderKey = key;
   if (currentView === 'planner') {

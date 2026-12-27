@@ -3,7 +3,7 @@
 import json
 from datetime import date, time, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -13,7 +13,9 @@ from sqlalchemy import delete, select
 from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError, HouseholdOperations
 from mental_loader.birthdays import (
+    BIRTHDAY_TASKS,
     BirthdayInput,
+    OtherBirthdayAction,
     birthday_dict,
     cancel_birthday_deliveries,
     cancel_birthday_suggestion,
@@ -25,7 +27,9 @@ from mental_loader.birthdays import (
 )
 from mental_loader.storage import Birthday, Conversation, GiftEditPreview, OccasionSettings, now
 
-Action = Literal["gift", "call", "card", "meal", "flowers", "experience", "delivery", "cake"]
+Action = Literal["gift", OtherBirthdayAction]
+ReminderDays = Annotated[int, Field(ge=0, le=90)]
+DEFAULT_REMINDER_DAYS = {key: days for key, (_, days) in BIRTHDAY_TASKS.items()}
 DEFAULT = {"actions": ["gift", "call"], "budget": 50, "lead_days": 7}
 
 
@@ -40,13 +44,15 @@ class Scope(Input):
 class Defaults(Input):
     actions: set[Action] = Field(max_length=8)
     budget: int = Field(ge=0, le=100_000)
-    lead_days: int = Field(ge=0, le=90)
+    lead_days: ReminderDays
+    reminder_days: dict[OtherBirthdayAction, ReminderDays] = Field(default_factory=dict)
 
 
 class PersonOverride(Input):
     actions: dict[Action, bool] = Field(default_factory=dict, max_length=8)
     budget: int | None = Field(default=None, ge=0, le=100_000)
-    lead_days: int | None = Field(default=None, ge=0, le=90)
+    lead_days: ReminderDays | None = None
+    reminder_days: dict[OtherBirthdayAction, ReminderDays] = Field(default_factory=dict)
 
 
 class PeopleInput(Scope):
@@ -116,7 +122,8 @@ class Planning(HouseholdOperations):
             row = OccasionSettings(conversation_id=conversation_id, revision=0, document="{}")
             db.add(row)
         doc = json.loads(row.document) if row else {}
-        doc.setdefault("defaults", DEFAULT.copy())
+        defaults = doc.setdefault("defaults", DEFAULT.copy())
+        defaults["reminder_days"] = {**DEFAULT_REMINDER_DAYS, **defaults.get("reminder_days", {})}
         doc.setdefault("people", {})
         return row, doc
 
@@ -143,7 +150,12 @@ class Planning(HouseholdOperations):
                 actions.add(action)
             else:
                 actions.discard(action)
-        return {**base, **override, "actions": sorted(actions)}
+        return {
+            **base,
+            **override,
+            "actions": sorted(actions),
+            "reminder_days": {**base["reminder_days"], **override.get("reminder_days", {})},
+        }
 
     def people_data(self, row, doc):
         return {
@@ -281,6 +293,7 @@ class Planning(HouseholdOperations):
             doc["defaults"] = {
                 **body.defaults.model_dump(),
                 "actions": sorted(body.defaults.actions),
+                "reminder_days": {**DEFAULT_REMINDER_DAYS, **body.defaults.reminder_days},
             }
             for key, value in body.overrides.items():
                 override = (
@@ -305,17 +318,32 @@ class Planning(HouseholdOperations):
                 continue
             person = self.associate(doc, birthday)
             plan = self.effective(doc, person)
-            if plan != json.loads(birthday.actions or "{}"):
-                self.apply_plan(db, tenant, birthday, plan)
+            previous = json.loads(birthday.actions or "{}")
+            if plan == previous:
+                continue
+            previous_days = {
+                **DEFAULT_REMINDER_DAYS,
+                **previous.get("reminder_days", {}),
+                "gift": birthday.lead_days,
+            }
+            next_days = {**plan["reminder_days"], "gift": plan["lead_days"]}
+            keep_deadlines = {
+                key
+                for key in set(previous.get("actions", ())) & set(plan["actions"])
+                if previous_days[key] == next_days[key]
+            }
+            if birthday.gift_status == "ready":
+                keep_deadlines.add("gift")
+            self.apply_plan(db, tenant, birthday, plan, keep_deadlines=keep_deadlines)
 
     def upcoming(self, tenant, birthday):
         return birthday.occasion_date >= now().astimezone(ZoneInfo(tenant.timezone)).date()
 
-    def apply_plan(self, db, tenant, birthday, plan):
+    def apply_plan(self, db, tenant, birthday, plan, *, keep_deadlines=()):
         birthday.actions = json.dumps(plan)
         birthday.budget = str(Decimal(plan["budget"]))
         birthday.lead_days = plan["lead_days"]
-        reconcile_task(db, tenant, birthday)
+        reconcile_task(db, tenant, birthday, keep_deadlines=keep_deadlines)
 
     def editable_birthday(self, db, row, birthday_id):
         birthday = db.get(Birthday, birthday_id, with_for_update=True)

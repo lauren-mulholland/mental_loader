@@ -17,7 +17,7 @@ from mental_loader.birthdays import (
     reconcile_task,
 )
 from mental_loader.integrations import calendar_events
-from mental_loader.planning import Defaults, Planning, Scope
+from mental_loader.planning import DEFAULT_REMINDER_DAYS, Defaults, Planning, Scope
 from mental_loader.storage import (
     Birthday,
     BirthdayHeadsUp,
@@ -191,8 +191,9 @@ class BirthdaySync(Planning):
             if any(index < 0 or index >= len(keys) for index in body.selected):
                 raise ApplicationError(422, "Invalid birthday selection")
             if body.expected_defaults is not None:
-                current = Defaults.model_validate(doc["defaults"])
-                if body.expected_defaults != current:
+                expected = body.expected_defaults
+                expected.reminder_days = {**DEFAULT_REMINDER_DAYS, **expected.reminder_days}
+                if expected != Defaults.model_validate(doc["defaults"]):
                     raise ApplicationError(
                         409, "Birthday defaults changed. Start your review again."
                     )

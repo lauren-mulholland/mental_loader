@@ -129,7 +129,9 @@ def check_handoffs(page, code, width):
     page.locator("#people-setup").click()
     page.locator("#people-fields").get_by_label("Gift budget (AUD)").fill("30")
     defaults.get_by_role("button", name="Save household defaults").click()
-    expect(page.locator("#people-panel")).to_be_hidden()
+    expect(page.locator("[data-planner-tab=reminders]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#planner-lists")).to_contain_text("Gift budget AUD 30")
+    page.locator("[data-view=events]").click()
     expect(page.locator("#birthday-defaults-summary")).to_contain_text("AUD 30")
     assert page.request.get(ORIGIN + "/api/birthdays").json()[0]["budget"] == "30"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
