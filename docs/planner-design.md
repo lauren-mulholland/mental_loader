@@ -12,6 +12,7 @@ approved mockups below are the reference for the implementation and review.
 | [Add Care profile](mockups/care-add-profile.html) | Add a profile and create a task using the Health list’s reminder defaults. |
 | [Care profile details](mockups/care-profile-details.html) | Start a private refill task with the estimated supply end date as its draft deadline. |
 | [Care supply and Planner calendar](mockups/care-supply-and-planner.html) | Answer three supply questions, log multiple repeats, and open tasks from their due dates or next reminders in Month and Agenda. |
+| [Mobile calendar and task list](mockups/planner-mobile.html) | Switch between Tasks and Calendar, expand Later and a month, filter a list, open a task, or move between months and Agenda. |
 
 The previews share sample records in browser storage when served from the
 same local origin. From the project directory, run
@@ -136,3 +137,31 @@ the signed-in app.
 A heads-up is skipped if its scheduled date has passed, if the user opted
 in after its scheduled time, or if a birthday action reminder already falls
 on the same day. Existing AI gift suggestions run from gift preparation tasks.
+
+## Mobile calendar and task list
+
+In the [approved mockup](mockups/planner-mobile.html), narrow calendars put
+**Calendar sources** and **Add event** together under the Calendar heading.
+The month arrows sit together beside **Today**. **Month** and **Agenda**
+remain next to each other below the month navigation on mobile.
+
+**Tasks** opens on **Today & overdue**, **Next 7 days**, and **No date**,
+showing the sections that have work. The earlier of the task deadline and
+its next reminder determines where it appears, using the household time zone.
+**Later** starts collapsed and opens to collapsed month groups with counts.
+Dates sit beneath task titles. Generated birthday dates appear as occasion
+details.
+
+The task row opens the existing task detail in place of the separate **Open
+task** button. **Add task** stays in the header. The list picker and **New
+list** share a row, with **List reminder defaults** below when a list is
+selected. **Completed and cancelled tasks** stays below the open work.
+
+Both approved changes are in this increment. The sample editors and calendar
+sources in the preview use in-memory data. The app uses the existing editors,
+reminder actions, and Google Calendar setup.
+
+Chrome checks at 1440px, 390px, and 320px covered month navigation, switching
+to Agenda, the calendar action row, and opening the event editor. The task
+checks covered overdue and undated work, a reminder in the seven-day window,
+collapsed future months, list filtering, and completing a task from its row.

@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planner calendar and task list</title>
+</head>
+<body style="margin: 0; color-scheme: light dark">
+<div class="viz-dotted-background" id="mental-loader-planner-preview">
+  <div class="ml-app">
+    <header class="ml-brand"><span><b>m.</b> mental loader</span><span>Household</span></header>
+    <main>
+      <h1>Planner</h1>
+      <p class="ml-subtitle">Calendar, tasks and reminders</p>
+      <nav class="ml-views" aria-label="Planner views">
+        <button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+        <button type="button" data-view="tasks" aria-pressed="true">Tasks</button>
+        <button type="button" data-view="reminders" aria-pressed="false">Reminders</button>
+      </nav>
+      <div data-pane="calendar" hidden>
+        <section class="ml-panel ml-calendar-toolbar">
+          <div class="ml-heading ml-calendar-heading">
+            <h2>Calendar</h2>
+            <div class="ml-calendar-actions">
+              <button type="button" class="ml-secondary" data-dialog="sources">Calendar sources</button>
+              <button type="button" class="ml-primary" data-dialog="event">+ Add event</button>
+            </div>
+          </div>
+          <div class="ml-month-controls">
+            <h3 id="ml-demo-month" aria-live="polite"></h3>
+            <div class="ml-step">
+              <button type="button" data-shift="-1" aria-label="Previous month">‹</button>
+              <button type="button" data-shift="1" aria-label="Next month">›</button>
+            </div>
+            <button type="button" class="ml-secondary" data-today>Today</button>
+          </div>
+          <div class="ml-display" role="group" aria-label="Calendar display">
+            <button type="button" data-display="month" aria-pressed="true">Month</button>
+            <button type="button" data-display="agenda" aria-pressed="false">Agenda</button>
+          </div>
+        </section>
+        <section class="ml-panel ml-calendar-content" aria-label="Calendar and agenda">
+          <ul class="ml-key"><li><span>●</span> Event</li><li><span>◇</span> Task due</li><li><span>◈</span> Task reminder</li></ul>
+          <div data-calendar></div>
+          <div data-calendar-day aria-live="polite"></div>
+        </section>
+      </div>
+      <section class="ml-panel ml-tasks" data-pane="tasks">
+        <div class="ml-heading"><h2>Tasks</h2><button type="button" class="ml-primary" data-dialog="task">Add task</button></div>
+        <div class="ml-list-tools">
+          <label for="ml-demo-list">List</label>
+          <select id="ml-demo-list"><option value="">All lists</option><option>Events</option><option>Home admin</option></select>
+          <button type="button" class="ml-secondary" data-dialog="list">New list</button>
+          <button type="button" class="ml-secondary" data-dialog="defaults" hidden>List reminder defaults</button>
+        </div>
+        <div data-task-groups></div>
+      </section>
+      <section class="ml-panel" data-pane="reminders" hidden>
+        <div class="ml-heading"><h2>Reminders</h2><button type="button" class="ml-primary" data-dialog="reminder">Add reminder</button></div>
+        <div data-reminders></div>
+      </section>
+    </main>
+    <footer class="ml-nav" aria-label="Main navigation preview">
+      <span aria-current="page"><b aria-hidden="true">◇</b>Planner</span><span><b aria-hidden="true">◷</b>Events</span>
+      <span><b aria-hidden="true">♡</b>Care</span><span><b aria-hidden="true">✧</b>Assistant</span>
+      <span><b aria-hidden="true">⋯</b>More</span>
+    </footer>
+    <dialog aria-labelledby="ml-demo-dialog-title">
+      <div class="ml-heading"><h2 id="ml-demo-dialog-title"></h2><form method="dialog"><button type="submit" class="ml-secondary">Close</button></form></div>
+      <div data-dialog-body></div>
+    </dialog>
+  </div>
+</div>
+<style>
+  #mental-loader-planner-preview { padding: clamp(0px, 2vw, 16px); font: 14px/1.45 system-ui, sans-serif; }
+  #mental-loader-planner-preview .ml-app {
+    color-scheme: light dark;
+    --ml-canvas: light-dark(#f7f8f2, #171e1b);
+    --ml-chrome: light-dark(#ebf0e6, #202b25);
+    --ml-paper: light-dark(#fff, #222d27);
+    --ml-ink: light-dark(#263c35, #e5eee6);
+    --ml-muted: light-dark(#53695d, #b0c4b6);
+    --ml-line: light-dark(#dce5d9, #3c4e43);
+    --ml-green: light-dark(#245c50, #a3d7bd);
+    --ml-on-green: light-dark(#fff, #17342a);
+    --ml-sage: light-dark(#e8f3eb, #30483a);
+    --ml-ochre: light-dark(#755626, #edd1a1);
+    color: var(--ml-ink); background: var(--ml-canvas);
+    border: 1px solid var(--ml-line); border-radius: 14px;
+    max-width: 720px; margin: auto; overflow: clip; container-type: inline-size;
+  }
+  #mental-loader-planner-preview * { box-sizing: border-box; }
+  #mental-loader-planner-preview [hidden] { display: none !important; }
+  #mental-loader-planner-preview :is(h1, h2, h3, p, ul) { margin: 0; }
+  #mental-loader-planner-preview :is(h1, h2, .ml-month-controls h3) { font-family: Georgia, serif; font-weight: 400; }
+  #mental-loader-planner-preview h1 { font-size: 36px; line-height: 1.15; letter-spacing: -.8px; }
+  #mental-loader-planner-preview h2 { font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+  #mental-loader-planner-preview h3 { font-size: 14px; font-weight: 650; }
+  #mental-loader-planner-preview :is(button, select, input) { font: inherit; }
+  #mental-loader-planner-preview button {
+    border: 1px solid transparent; background: transparent; color: inherit;
+    border-radius: 8px; padding: 7px 10px; min-height: 44px; font-size: 13px; font-weight: 600;
+  }
+  #mental-loader-planner-preview :is(button, summary, select, input):focus-visible { outline: 2px solid var(--ml-green); outline-offset: 2px; }
+  #mental-loader-planner-preview :is(.ml-views button, .ml-secondary) { border-color: var(--ml-line); background: var(--ml-paper); color: var(--ml-green); }
+  #mental-loader-planner-preview :is(.ml-primary, .ml-views [aria-pressed="true"]) {
+    border-color: var(--ml-green); background: var(--ml-green); color: var(--ml-on-green);
+  }
+  #mental-loader-planner-preview .ml-brand {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 16px; border-bottom: 1px solid var(--ml-line); background: var(--ml-chrome); color: var(--ml-muted);
+  }
+  #mental-loader-planner-preview .ml-brand span:first-child { color: var(--ml-green); font-weight: 650; }
+  #mental-loader-planner-preview .ml-brand b { font: 29px Georgia, serif; margin-right: 5px; }
+  #mental-loader-planner-preview main { padding: 20px clamp(10px, 4cqw, 24px) 16px; }
+  #mental-loader-planner-preview .ml-subtitle { color: var(--ml-muted); margin: 9px 0 17px; font-size: 13px; }
+  #mental-loader-planner-preview .ml-views { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+  #mental-loader-planner-preview .ml-views button { font-weight: 500; }
+  #mental-loader-planner-preview .ml-panel {
+    border: 1px solid var(--ml-line); border-radius: 14px; background: var(--ml-paper); padding: clamp(10px, 3cqw, 18px);
+  }
+  #mental-loader-planner-preview .ml-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #mental-loader-planner-preview .ml-calendar-heading { border-bottom: 1px solid var(--ml-line); padding-bottom: 10px; }
+  #mental-loader-planner-preview .ml-calendar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  #mental-loader-planner-preview .ml-month-controls {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; margin: 10px 0 7px;
+  }
+  #mental-loader-planner-preview .ml-month-controls h3 { font-size: clamp(16px, 5.4cqw, 23px); line-height: 1.1; }
+  #mental-loader-planner-preview .ml-step { display: flex; border: 1px solid var(--ml-line); border-radius: 8px; }
+  #mental-loader-planner-preview .ml-step button { min-width: 44px; font: 21px/1 Georgia, serif; color: var(--ml-green); }
+  #mental-loader-planner-preview .ml-step button + button { border-inline-start: 1px solid var(--ml-line); border-radius: 0 8px 8px 0; }
+  #mental-loader-planner-preview .ml-display {
+    display: inline-flex; border: 1px solid var(--ml-line); border-radius: 9px; padding: 2px; gap: 2px;
+  }
+  #mental-loader-planner-preview .ml-display [aria-pressed="true"] { background: var(--ml-sage); color: var(--ml-green); }
+  #mental-loader-planner-preview .ml-calendar-content { margin-top: 8px; }
+  #mental-loader-planner-preview .ml-key {
+    display: flex; flex-wrap: wrap; gap: 4px 11px; list-style: none; padding: 0;
+    color: var(--ml-muted); font-size: 12px; margin-bottom: 12px;
+  }
+  #mental-loader-planner-preview .ml-key span, #mental-loader-planner-preview .ml-mark { color: var(--ml-green); }
+  #mental-loader-planner-preview .ml-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  #mental-loader-planner-preview .ml-week { text-align: center; font-size: 11px; color: var(--ml-muted); padding: 2px 0; }
+  #mental-loader-planner-preview .ml-day {
+    text-align: start; background: var(--ml-canvas); border-color: var(--ml-line); border-radius: 6px;
+    padding: 3px 4px; display: grid; align-content: start; gap: 1px; min-width: 0;
+  }
+  #mental-loader-planner-preview .ml-day[aria-pressed="true"] { background: var(--ml-sage); border-color: var(--ml-green); }
+  #mental-loader-planner-preview .ml-day.ml-adjacent { color: var(--ml-muted); background: var(--ml-paper); }
+  #mental-loader-planner-preview .ml-mark { font-size: 10px; line-height: 1; min-height: 10px; }
+  #mental-loader-planner-preview [data-calendar-day]:not(:empty) { margin-top: 12px; }
+  #mental-loader-planner-preview .ml-agenda-day + .ml-agenda-day { margin-top: 12px; }
+  #mental-loader-planner-preview .ml-list-tools {
+    display: grid; grid-template-columns: minmax(100px, 154px) max-content; align-items: end; gap: 4px 8px; margin: 9px 0 15px;
+  }
+  #mental-loader-planner-preview .ml-list-tools label { grid-column: 1 / -1; font-size: 12px; color: var(--ml-muted); }
+  #mental-loader-planner-preview :is(select, input) {
+    max-width: 100%; min-height: 44px; border-radius: 8px; padding: 6px 8px;
+    color: var(--ml-ink); background: var(--ml-canvas); border: 1px solid var(--ml-line);
+  }
+  #mental-loader-planner-preview .ml-list-tools [data-dialog="defaults"] { grid-column: 1 / -1; justify-self: start; }
+  #mental-loader-planner-preview .ml-task-section + .ml-task-section { margin-top: 10px; }
+  #mental-loader-planner-preview .ml-section-title {
+    padding: 7px 9px; background: var(--ml-sage); color: var(--ml-green); border-radius: 7px;
+  }
+  #mental-loader-planner-preview button.ml-task {
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+    padding: 9px 6px; color: var(--ml-ink); text-align: start; border: 0;
+    border-bottom: 1px solid var(--ml-line); border-radius: 0; overflow-wrap: anywhere;
+  }
+  #mental-loader-planner-preview .ml-task:hover { background: var(--ml-canvas); }
+  #mental-loader-planner-preview .ml-task strong { display: block; font-size: 14px; line-height: 1.3; }
+  #mental-loader-planner-preview :is(.ml-meta, .ml-empty) { display: block; font-size: 12px; font-weight: 400; color: var(--ml-muted); }
+  #mental-loader-planner-preview .ml-meta { margin-top: 4px; }
+  #mental-loader-planner-preview .ml-date { color: var(--ml-green); }
+  #mental-loader-planner-preview .ml-overdue { color: var(--ml-ochre); }
+  #mental-loader-planner-preview .ml-arrow { color: var(--ml-green); font: 19px/1 Georgia, serif; }
+  #mental-loader-planner-preview .ml-empty { padding: 9px 6px; }
+  #mental-loader-planner-preview details { border-top: 1px solid var(--ml-line); }
+  #mental-loader-planner-preview .ml-later { margin-top: 10px; }
+  #mental-loader-planner-preview details details { margin-inline-start: 10px; }
+  #mental-loader-planner-preview summary {
+    display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px;
+    font-weight: 650; list-style: none; color: var(--ml-green);
+  }
+  #mental-loader-planner-preview summary::-webkit-details-marker { display: none; }
+  #mental-loader-planner-preview summary::after {
+    content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg); margin-inline: auto 4px;
+  }
+  #mental-loader-planner-preview details[open] > summary::after { transform: rotate(225deg); }
+  #mental-loader-planner-preview .ml-count { font-size: 12px; font-weight: 500; color: var(--ml-muted); }
+  #mental-loader-planner-preview .ml-nav {
+    display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); background: var(--ml-chrome);
+    border-top: 1px solid var(--ml-line); padding: 5px; text-align: center; color: var(--ml-muted); font-size: 11px;
+  }
+  #mental-loader-planner-preview .ml-nav span { padding: 4px 0; }
+  #mental-loader-planner-preview .ml-nav b { display: block; font: 19px/1.15 system-ui, sans-serif; }
+  #mental-loader-planner-preview .ml-nav [aria-current] { background: var(--ml-sage); color: var(--ml-green); border-radius: 8px; }
+  #mental-loader-planner-preview dialog {
+    width: min(440px, calc(100% - 24px)); border: 1px solid var(--ml-line); border-radius: 14px;
+    padding: 14px; background: var(--ml-paper); color: var(--ml-ink);
+  }
+  #mental-loader-planner-preview dialog::backdrop { background: #16271e70; }
+  #mental-loader-planner-preview [data-dialog-body] { margin-top: 12px; }
+  #mental-loader-planner-preview [data-dialog-body] form { display: grid; justify-items: start; gap: 8px; }
+  #mental-loader-planner-preview [data-dialog-body] label { display: grid; gap: 4px; width: 100%; }
+  #mental-loader-planner-preview [data-dialog-body] p + p { margin-top: 8px; }
+  @container (max-width: 465px) {
+    #mental-loader-planner-preview .ml-calendar-heading { display: grid; justify-content: stretch; }
+    #mental-loader-planner-preview .ml-calendar-actions { justify-content: space-between; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('mental-loader-planner-preview');
+  const find = selector => root.querySelector(selector);
+  const all = selector => [...root.querySelectorAll(selector)];
+  const today = '2026-12-28';
+  const parse = day => new Date(day + 'T12:00:00Z');
+  const format = (day, options) => new Intl.DateTimeFormat('en-AU', {timeZone: 'UTC', ...options}).format(parse(day));
+  const shortDate = day => format(day, {day: 'numeric', month: 'short', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : {year: 'numeric'})});
+  const monthLabel = month => format(month + '-01', {month: 'long', year: 'numeric'});
+  const iso = date => date.toISOString().slice(0, 10);
+  const soonLimit = parse(today);
+  soonLimit.setUTCDate(soonLimit.getUTCDate() + 7);
+  let month = today.slice(0, 7);
+  let selectedDay = today;
+  let display = 'month';
+  const tasks = [
+    {title: 'Return library books', list: 'Home admin', due: '2026-12-27'},
+    {title: 'Call or message Phoebe Brown', list: 'Events', occasion: '2026-12-29', reminder: '2026-12-29'},
+    {title: 'Book a dentist appointment', list: 'Home admin'},
+    {title: 'Call or message Kelsie McLeod', list: 'Events', occasion: '2027-01-21', reminder: '2027-01-21'},
+    {title: 'Prepare a birthday gift for Denise Curran', list: 'Events', occasion: '2027-02-19', reminder: '2027-01-29', budget: 'Gift budget AUD 100'},
+    {title: 'Renew home insurance', list: 'Home admin', due: '2027-02-15'},
+    {title: 'Organise an end-of-year picnic', list: 'Events', due: '2027-12-12'},
+  ];
+  const events = new Map([
+    ['2026-12-01', 'School concert'], ['2026-12-06', 'Family lunch'],
+    ['2026-12-10', 'Dinner with friends'], ['2026-12-20', 'Family gathering'],
+    ['2026-12-24', 'Christmas Eve'], ['2026-12-25', 'Christmas Day'],
+    ['2026-12-26', 'Boxing Day'], ['2026-12-29', 'Phoebe Brown’s birthday'],
+    ['2026-12-31', 'New Year’s Eve'], ['2027-01-01', 'New Year’s Day'],
+  ]);
+  const list = find('#ml-demo-list');
+  const dialog = find('dialog');
+  const dialogTitle = find('#ml-demo-dialog-title');
+  const dialogBody = find('[data-dialog-body]');
+  const create = (tag, value, className) => {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    if (className) node.className = className;
+    return node;
+  };
+  const workDay = task => [task.due, task.reminder].filter(Boolean).sort()[0];
+  const dateText = task => [
+    task.due && (task.due < today && !task.done ? 'Overdue ' : 'Due ') + shortDate(task.due),
+    task.reminder && 'Reminder ' + shortDate(task.reminder) + ' at 9:00 am',
+  ].filter(Boolean).join(' · ');
+  const contextText = task => [
+    task.list, 'Household', task.occasion && 'Birthday ' + shortDate(task.occasion), task.budget,
+  ].filter(Boolean).join(' · ');
+
+  function showDialog(title, ...body) {
+    dialogTitle.textContent = title;
+    dialogBody.replaceChildren(...body);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function openTask(task) {
+    const finish = create('button', 'Mark done', 'ml-primary');
+    finish.type = 'button';
+    finish.onclick = () => {
+      task.done = true;
+      dialog.close();
+      render();
+      find('[data-dialog="task"]').focus();
+    };
+    showDialog(task.title, create('p', contextText(task), 'ml-meta'),
+      create('p', dateText(task) || 'No date', 'ml-date'), ...(task.done ? [] : [finish]));
+  }
+
+  function taskRow(task, timing = dateText(task)) {
+    const row = create('button', '', 'ml-task');
+    row.type = 'button';
+    const text = create('span');
+    const title = create('strong', task.title);
+    row.setAttribute('aria-label', 'Open task: ' + task.title + (timing ? ', ' + timing : ''));
+    const tone = task.due && task.due < today && !task.done ? 'ml-overdue' : 'ml-date';
+    text.append(title);
+    if (timing) text.append(create('span', timing, 'ml-meta ' + tone));
+    text.append(create('span', contextText(task), 'ml-meta'));
+    const arrow = create('span', '›', 'ml-arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    row.append(text, arrow);
+    row.onclick = () => openTask(task);
+    return row;
+  }
+
+  function disclosure(label, count, key, className) {
+    const details = create('details', '', className);
+    details.dataset.group = key;
+    const summary = create('summary', label);
+    summary.append(create('span', String(count), 'ml-count'));
+    details.append(summary);
+    return details;
+  }
+
+  function renderTasks() {
+    const host = find('[data-task-groups]');
+    const expanded = new Set([...host.querySelectorAll('details[open]')].map(node => node.dataset.group));
+    const visible = tasks.filter(task => !list.value || task.list === list.value);
+    const open = visible.filter(task => !task.done);
+    const dated = open.filter(workDay).sort((a, b) => workDay(a).localeCompare(workDay(b)));
+    const now = dated.filter(task => workDay(task) <= today);
+    const soon = dated.filter(task => workDay(task) > today && workDay(task) <= iso(soonLimit));
+    const undated = open.filter(task => !workDay(task));
+    const future = dated.filter(task => workDay(task) > iso(soonLimit));
+    const completed = visible.filter(task => task.done);
+    const groups = [];
+    for (const [label, items] of [['Today & overdue', now], ['Next 7 days', soon], ['No date', undated]]) {
+      if (!items.length) continue;
+      const section = create('section', '', 'ml-task-section');
+      section.append(create('h3', label, 'ml-section-title'), ...items.map(task => taskRow(task)));
+      groups.push(section);
+    }
+    if (!groups.length) groups.push(create('p', 'Nothing due soon or without a date.', 'ml-empty'));
+    if (future.length) {
+      const later = disclosure('Later', future.length, 'later', 'ml-later');
+      const months = new Map();
+      for (const task of future) {
+        const key = workDay(task).slice(0, 7);
+        if (!months.has(key)) months.set(key, []);
+        months.get(key).push(task);
+      }
+      for (const [key, items] of months) {
+        const group = disclosure(monthLabel(key), items.length, key);
+        group.append(...items.map(task => taskRow(task)));
+        later.append(group);
+      }
+      groups.push(later);
+    }
+    if (completed.length) {
+      const history = disclosure('Completed and cancelled tasks', completed.length, 'history');
+      history.append(...completed.map(task => taskRow(task)));
+      groups.push(history);
+    }
+    host.replaceChildren(...groups);
+    host.querySelectorAll('details').forEach(node => { node.open = expanded.has(node.dataset.group); });
+    find('[data-dialog="defaults"]').hidden = !list.value;
+    const reminders = tasks.filter(task => task.reminder && !task.done).sort((a, b) => a.reminder.localeCompare(b.reminder));
+    find('[data-reminders]').replaceChildren(...reminders.map(task => taskRow(task, 'Reminder ' + shortDate(task.reminder) + ' at 9:00 am')));
+  }
+
+  function entries(day) {
+    const items = [];
+    if (events.has(day)) items.push(['●', events.get(day)]);
+    for (const task of tasks.filter(item => !item.done)) {
+      if (task.due === day) items.push(['◇', task.title, task]);
+      if (!task.due && task.reminder === day) items.push(['◈', task.title, task]);
+    }
+    return items;
+  }
+
+  function calendarDay(day, items) {
+    const section = create('section', '', 'ml-agenda-day');
+    section.append(create('h3', format(day, {weekday: 'short', day: 'numeric', month: 'short'})));
+    for (const [symbol, name, task] of items) {
+      const control = create('button', '', 'ml-task');
+      const label = create('span', symbol + ' ' + name);
+      control.type = 'button';
+      control.append(label, create('span', '›', 'ml-arrow'));
+      control.onclick = () => task ? openTask(task) : showDialog(name, create('p', shortDate(day)));
+      section.append(control);
+    }
+    if (!items.length) section.append(create('p', 'No events or tasks.', 'ml-empty'));
+    return section;
+  }
+
+  function renderCalendar() {
+    const area = find('[data-calendar]');
+    const dayArea = find('[data-calendar-day]');
+    find('#ml-demo-month').textContent = monthLabel(month);
+    dayArea.replaceChildren();
+    all('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
+    if (display === 'agenda') {
+      const days = [...new Set([...events.keys(), ...tasks.filter(task => !task.done).map(task => task.due || task.reminder)])]
+        .filter(day => day?.startsWith(month)).sort();
+      area.replaceChildren(...(days.length ? days.map(day => calendarDay(day, entries(day))) :
+        [create('p', 'No events or tasks this month.', 'ml-empty')]));
+      return;
+    }
+    const grid = create('div', '', 'ml-grid');
+    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) grid.append(create('span', weekday, 'ml-week'));
+    const first = parse(month + '-01');
+    const offset = (first.getUTCDay() + 6) % 7;
+    const final = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    for (let index = 0; index < Math.ceil((offset + final) / 7) * 7; index++) {
+      const date = parse(month + '-01');
+      date.setUTCDate(1 + index - offset);
+      const day = iso(date);
+      const items = entries(day);
+      const button = create('button', String(date.getUTCDate()), 'ml-day');
+      button.type = 'button';
+      button.dataset.day = day;
+      button.classList.toggle('ml-adjacent', !day.startsWith(month));
+      button.setAttribute('aria-label', format(day, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}));
+      button.setAttribute('aria-pressed', String(day === selectedDay));
+      const marks = create('span', [...new Set(items.map(item => item[0]))].join(''), 'ml-mark');
+      marks.setAttribute('aria-hidden', 'true');
+      button.append(marks);
+      button.onclick = () => {
+        selectedDay = day;
+        month = day.slice(0, 7);
+        renderCalendar();
+        find('[data-day="' + day + '"]').focus();
+      };
+      grid.append(button);
+    }
+    area.replaceChildren(grid);
+    if (selectedDay.startsWith(month)) dayArea.append(calendarDay(selectedDay, entries(selectedDay)));
+  }
+
+  function render() {
+    renderTasks();
+    renderCalendar();
+  }
+
+  function openEditor(kind) {
+    const labels = {task: 'Add task', event: 'Add event', list: 'New list'};
+    const form = create('form');
+    const nameLabel = create('label', kind === 'list' ? 'List name' : 'Title');
+    const name = create('input');
+    name.required = true;
+    nameLabel.append(name);
+    form.append(nameLabel);
+    const date = create('input');
+    if (kind !== 'list') {
+      const dateLabel = create('label', kind === 'event' ? 'Date' : 'Due date (optional)');
+      date.type = 'date';
+      date.required = kind === 'event';
+      if (kind === 'event') date.value = selectedDay;
+      dateLabel.append(date);
+      form.append(dateLabel);
+    }
+    const save = create('button', 'Save', 'ml-primary');
+    save.type = 'submit';
+    form.append(save);
+    form.onsubmit = event => {
+      event.preventDefault();
+      const title = name.value.trim();
+      if (!title) return;
+      if (kind === 'task') tasks.push({title, list: list.value || 'Home admin', due: date.value});
+      if (kind === 'list') {
+        if (![...list.options].some(option => option.value === title)) list.append(create('option', title));
+        list.value = title;
+      }
+      if (kind === 'event') {
+        events.set(date.value, title);
+        selectedDay = date.value;
+        month = selectedDay.slice(0, 7);
+      }
+      dialog.close();
+      render();
+    };
+    showDialog(labels[kind], form);
+  }
+
+  all('[data-view]').forEach(button => {
+    button.onclick = () => {
+      all('[data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+      all('[data-pane]').forEach(pane => { pane.hidden = pane.dataset.pane !== button.dataset.view; });
+    };
+  });
+  list.onchange = () => {
+    all('[data-task-groups] details[open]').forEach(node => { node.open = false; });
+    renderTasks();
+  };
+  all('[data-shift]').forEach(button => {
+    button.onclick = () => {
+      const next = parse(month + '-01');
+      next.setUTCMonth(next.getUTCMonth() + Number(button.dataset.shift));
+      month = iso(next).slice(0, 7);
+      renderCalendar();
+    };
+  });
+  find('[data-today]').onclick = () => {
+    selectedDay = today;
+    month = today.slice(0, 7);
+    renderCalendar();
+  };
+  all('[data-display]').forEach(button => {
+    button.onclick = () => {
+      display = button.dataset.display;
+      renderCalendar();
+    };
+  });
+  all('[data-dialog]').forEach(button => {
+    button.onclick = () => {
+      const action = button.dataset.dialog;
+      if (action === 'sources') showDialog('Calendar sources', create('p', 'Google Calendar · Household'));
+      else if (action === 'defaults') showDialog('List reminder defaults', create('p', list.value), create('p', 'First reminder on the due date'));
+      else if (action === 'reminder') {
+        const form = create('form');
+        const taskField = create('label', 'Task');
+        const choose = create('select');
+        const open = tasks.filter(task => !task.done);
+        for (const [index, task] of open.entries()) {
+          const option = create('option', task.title);
+          option.value = String(index);
+          choose.append(option);
+        }
+        taskField.append(choose);
+        const dateField = create('label', 'Reminder date');
+        const date = create('input');
+        date.type = 'date';
+        date.required = true;
+        dateField.append(date);
+        const save = create('button', 'Save reminder', 'ml-primary');
+        save.type = 'submit';
+        save.disabled = !open.length;
+        form.append(taskField, dateField, save);
+        form.onsubmit = event => {
+          event.preventDefault();
+          open[Number(choose.value)].reminder = date.value;
+          dialog.close();
+          render();
+        };
+        showDialog('Add reminder', form);
+      } else openEditor(action);
+    };
+  });
+  render();
+})();
+</script>
+</body>
+</html>

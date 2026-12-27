@@ -89,9 +89,10 @@ function plannerLocal(timestamp) {
   return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
 }
 
-function plannerWhen(value) {
+function plannerWhen(value, includeYear = false) {
   return new Date(value).toLocaleString([], {
     timeZone: me.timezone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+    ...(includeYear ? {year: 'numeric'} : {}),
   });
 }
 
@@ -385,11 +386,23 @@ function plannerGiftBudget(task) {
   return birthday?.budget != null ? 'Gift budget ' + birthday.currency + ' ' + birthday.budget : '';
 }
 
+function plannerTaskLabel(task) {
+  // Legacy birthday actions stored the occasion date as a generated title suffix.
+  const suffix = task.birthday_id && task.title.match(/ \((\d{4}-\d{2}-\d{2}|\d{1,2} [A-Za-z]{3})\)$/);
+  if (!suffix) return {title: task.title};
+  const day = suffix[1];
+  const occasion = day.includes('-')
+    ? dateLabel(day, {day: 'numeric', month: 'short', year: 'numeric'})
+    : day;
+  return {title: task.title.slice(0, suffix.index), occasion: 'Birthday ' + occasion};
+}
+
 function plannerReminderRow(task, reminder, title = true) {
   const row = element('div', '', 'planner-row');
-  if (title) row.append(element('strong', task.title));
+  const label = title && plannerTaskLabel(task);
+  if (label) row.append(element('strong', label.title));
   row.append(element('p', [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
-    plannerVisibility(task), title && plannerGiftBudget(task)].filter(Boolean).join(' · '), 'fine'));
+    plannerVisibility(task), label?.occasion, title && plannerGiftBudget(task)].filter(Boolean).join(' · '), 'fine'));
   const actions = element('div', '', 'planner-actions');
   if (title) {
     const open = actionButton('Open task', () => openPlannerTask(task.id));
@@ -432,11 +445,12 @@ function plannerTaskStatus(task, status) {
 function openPlannerTask(id) {
   const task = plannerTask(id);
   if (!task) { notice('Task is no longer available.'); return; }
+  const label = plannerTaskLabel(task);
   const open = task.status === 'open';
   const body = element('div', '', 'planner-form-fields');
   const taskDue = task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short', year: 'numeric'});
   body.append(element('p', [
-    task.list_name, plannerVisibility(task), taskDue, plannerGiftBudget(task),
+    task.list_name, plannerVisibility(task), taskDue, label.occasion, plannerGiftBudget(task),
     task.recheck_month && 'Recheck ' + dateLabel(task.recheck_month + '-01', {month: 'long', year: 'numeric'}),
     {open: 'Open', done: 'Done', cancelled: 'Cancelled'}[task.status],
   ].filter(Boolean).join(' · '), 'fine'));
@@ -450,7 +464,7 @@ function openPlannerTask(id) {
       actionButton('Mark done', () => plannerTaskStatus(task, 'done'), ''),
       actionButton('Cancel task', () => {
         const confirm = element('div', '', 'planner-form-fields');
-        confirm.append(element('p', 'Cancel “' + task.title + '” and stop its future reminders?'),
+        confirm.append(element('p', 'Cancel “' + label.title + '” and stop its future reminders?'),
           actionButton('Confirm cancellation', () => plannerTaskStatus(task, 'cancelled'), ''));
         plannerDialog('Cancel task', confirm);
       }),
@@ -518,7 +532,7 @@ function openPlannerTask(id) {
     setView('care', true);
   }));
   body.append(reminders);
-  plannerDialog(task.title, body, id);
+  plannerDialog(label.title, body, id);
 }
 
 function plannerTaskRow(task) {
@@ -537,6 +551,92 @@ function plannerTaskRow(task) {
   open.dataset.plannerTask = task.id;
   row.append(copy, open);
   return row;
+}
+
+function plannerTaskCard(task, today, next) {
+  const {title, occasion} = plannerTaskLabel(task);
+  const copy = element('span');
+  const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
+  const overdue = task.status === 'open' && task.due_on && task.due_on < today;
+  const otherYear = day => day.slice(0, 4) !== today.slice(0, 4);
+  const timing = [
+    task.due_on && (overdue ? 'Overdue ' : 'Due ') + dateLabel(task.due_on, {
+      day: 'numeric', month: 'short', ...(otherYear(task.due_on) ? {year: 'numeric'} : {}),
+    }),
+    next && 'Reminder ' + plannerWhen(next.next_at, otherYear(inHouseholdDay(next.next_at))),
+  ].filter(Boolean).join(' · ');
+  copy.append(element('strong', title));
+  if (timing) copy.append(element('span', timing, 'fine planner-task-timing' + (overdue ? ' overdue' : '')));
+  copy.append(element('span', [
+    task.list_name, plannerVisibility(task), person?.name, occasion, plannerGiftBudget(task),
+    task.checklist.length && task.checklist.filter(item => !item.done).length + ' checklist items left',
+  ].filter(Boolean).join(' · '), 'fine'));
+  const button = actionButton('', () => openPlannerTask(task.id), 'planner-task-card');
+  button.dataset.plannerTask = task.id;
+  const arrow = element('span', '›', 'planner-task-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  button.append(copy, arrow);
+  return button;
+}
+
+function plannerTaskDisclosure(label, count, group, expanded) {
+  const details = element('details', '', 'planner-task-disclosure');
+  details.dataset.taskGroup = group;
+  details.open = expanded.has(group);
+  const summary = element('summary', label);
+  summary.append(element('span', String(count), 'fine'));
+  details.append(summary);
+  return details;
+}
+
+function plannerTaskGroups(pane, open, closed, expanded) {
+  const today = inHouseholdDay();
+  const soon = plannerShift(today, 7);
+  const entries = open.map(task => {
+    const next = plannerAlerts([task])[0]?.reminder;
+    const reminderDay = next && inHouseholdDay(next.next_at);
+    let day = task.due_on || reminderDay || '';
+    if (reminderDay && reminderDay < day) day = reminderDay;
+    return {task, next, day};
+  }).sort((a, b) => a.day.localeCompare(b.day));
+  const sections = [
+    ['Today & overdue', entries.filter(({day}) => day && day <= today)],
+    ['Next 7 days', entries.filter(({day}) => day > today && day <= soon)],
+    ['No date', entries.filter(({day}) => !day)],
+  ];
+  const groups = element('div', '', 'planner-task-groups');
+  for (const [label, items] of sections) {
+    if (!items.length) continue;
+    const section = element('section', '', 'planner-task-section');
+    section.append(element('h3', label), ...items.map(({task, next}) => plannerTaskCard(task, today, next)));
+    groups.append(section);
+  }
+  if (!groups.children.length) {
+    groups.append(element('p', open.length ? 'Nothing due soon or without a date.' : 'No open tasks for this list.', 'empty'));
+  }
+  const later = entries.filter(({day}) => day > soon);
+  if (later.length) {
+    const disclosure = plannerTaskDisclosure('Later', later.length, 'later', expanded);
+    const months = new Map();
+    for (const entry of later) {
+      const month = entry.day.slice(0, 7);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(entry);
+    }
+    for (const [month, items] of months) {
+      const label = dateLabel(month + '-01', {month: 'long', year: 'numeric'});
+      const group = plannerTaskDisclosure(label, items.length, month, expanded);
+      group.append(...items.map(({task, next}) => plannerTaskCard(task, today, next)));
+      disclosure.append(group);
+    }
+    groups.append(disclosure);
+  }
+  if (closed.length) {
+    const history = plannerTaskDisclosure('Completed and cancelled tasks', closed.length, 'history', expanded);
+    history.append(...closed.map(task => plannerTaskCard(task, today)));
+    groups.append(history);
+  }
+  pane.append(groups);
 }
 
 function plannerAddReminder(tasks, options) {
@@ -563,6 +663,7 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, c
     (!list || task.list_id === list.id || list.is_default && task.section === list.section && !task.list_id));
   const open = tasks.filter(task => task.status === 'open');
   const pane = element('section', '', 'task-panel planner-panel');
+  const grouped = !contextual && activeView === 'tasks';
   const heading = element('div', '', 'panel-heading');
   const options = {section: list?.section || section, list: list?.id, profile};
   const name = contextual ? (section === 'care' ? 'Care tasks and reminders' : 'Tasks and reminders') :
@@ -571,6 +672,7 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, c
     () => activeView === 'tasks' ? openPlannerTaskEditor(options) : plannerAddReminder(open, options), ''));
   pane.append(heading);
   const actions = element('div', '', 'planner-actions planner-tools');
+  if (grouped) actions.classList.add('planner-task-tools');
   if (contextual) for (const [key, label] of [['tasks', 'Tasks'], ['reminders', 'Reminders']]) {
     const button = actionButton(label, () => {
       host.dataset.view = key;
@@ -595,7 +697,8 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, c
       else plannerList = result.id;
       plannerWorkPanel(host, {view, section, profile, contextual});
     })));
-    if (list) actions.append(actionButton('List reminder defaults', () => openPlannerList(list, section)));
+    if (list) actions.append(actionButton('List reminder defaults', () => openPlannerList(list, section),
+      grouped ? 'quiet planner-list-defaults' : 'quiet'));
   }
   if (contextual) actions.append(actionButton('Open Planner', () => {
     plannerTab = activeView;
@@ -603,10 +706,19 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, c
     setView('planner', true);
   }));
   pane.append(actions);
+  const closed = tasks.filter(task => task.status !== 'open');
+  if (grouped) {
+    const expanded = new Set(host.dataset.taskList === selectedList
+      ? [...host.querySelectorAll('details[open][data-task-group]')].map(item => item.dataset.taskGroup)
+      : []);
+    host.dataset.taskList = selectedList;
+    plannerTaskGroups(pane, open, closed, expanded);
+    host.replaceChildren(pane);
+    return;
+  }
   const rows = activeView === 'tasks' ? open.map(plannerTaskRow) :
     plannerAlerts(open).map(({task, reminder}) => plannerReminderRow(task, reminder));
   pane.append(...(rows.length ? rows : [element('p', 'No open ' + activeView + ' for this view.', 'empty')]));
-  const closed = tasks.filter(task => task.status !== 'open');
   if (activeView === 'tasks' && closed.length) {
     const history = element('details');
     history.append(element('summary', 'Completed and cancelled tasks'), ...closed.map(plannerTaskRow));
@@ -621,7 +733,7 @@ function renderPlanner() {
   $('#planner-lists').hidden = plannerTab === 'calendar';
   document.querySelectorAll('[data-planner-tab]').forEach(button =>
     button.setAttribute('aria-pressed', String(button.dataset.plannerTab === plannerTab)));
-  const key = JSON.stringify([conversation, currentView, plannerTab, plannerList, plannerData, plannerLegacy,
+  const key = JSON.stringify([conversation, currentView, plannerTab, plannerList, inHouseholdDay(), plannerData, plannerLegacy,
     eventBoard?.revision, eventBirthdays.map(item => [item.task_id, item.budget, item.currency])]);
   if (key === plannerRenderKey) return;
   plannerRenderKey = key;

@@ -37,6 +37,13 @@ uvicorn.run(create_app(start_worker=False), port=8016, access_log=False)
 """
 
 
+def open_settings(page):
+    more = page.locator("#mobile-more-button")
+    if more.is_visible():
+        more.click()
+    page.locator("[data-view=settings]").click()
+
+
 def check_handoffs(page, code, width):
     page.set_default_timeout(7000)
     errors = []
@@ -47,7 +54,7 @@ def check_handoffs(page, code, width):
     page.locator("#access-code").fill(code)
     page.locator("#login-form button[type=submit]").click()
     expect(page.locator("#send")).to_be_enabled()
-    page.locator("[data-view=settings]").click()
+    open_settings(page)
     expect(page.locator("#calendar-status")).to_contain_text("Google connected")
     expect(page.locator("#settings-birthday-status")).to_contain_text("Ready to review")
     page.locator("#manage-calendar").click()
@@ -85,16 +92,17 @@ def check_handoffs(page, code, width):
     )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
     page.get_by_role("button", name="Import 1 birthday").click()
+    page.locator("#birthday-import-done").click()
     page.get_by_role("button", name="View birthdays in Planner").click()
     expect(page.locator("#calendar-view")).to_have_attribute("aria-pressed", "true")
     month = page.locator("#calendar-month").inner_text()
     birthday = page.locator("#calendar-day").get_by_role("button", name="Alex’s birthday")
     birthday.click()
     expect(page.locator("#occasion-heading")).to_be_focused()
-    advance = page.get_by_label("Send me a heads-up")
+    advance = page.get_by_label("Notify me")
     expect(advance).to_be_enabled()
-    expect(advance).not_to_be_checked()
-    advance.check()
+    expect(advance).to_have_value("off")
+    advance.select_option("before")
     page.get_by_label("Days before", exact=True).fill("10")
     page.get_by_role("button", name="Save notification").click()
     expect(page.locator("#birthday-heads-up-status")).to_have_text("Private notification saved.")
@@ -121,7 +129,7 @@ def check_handoffs(page, code, width):
     page.goto(ORIGIN + "/?view=events&birthday=" + birthday_id)
     expect(page.locator("#occasion-heading")).to_be_focused()
     expect(page.get_by_label("Days before", exact=True)).to_have_value("10")
-    page.locator("[data-view=settings]").click()
+    open_settings(page)
     expect(page.locator("#settings-private-calendar-status")).to_contain_text("1 calendar syncing")
     expect(page.locator("#settings-birthday-status")).to_contain_text("1 synced")
     page.locator("#settings-manage-birthdays").click()
@@ -136,6 +144,86 @@ def check_handoffs(page, code, width):
     assert page.request.get(ORIGIN + "/api/birthdays").json()[0]["budget"] == "30"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
     assert not errors, errors
+
+
+def check_planner_layout(page, width):
+    page.locator("[data-view=planner]:visible").click()
+    page.locator("[data-planner-tab=calendar]").click()
+    month = page.locator("#calendar-month")
+    page.locator("#calendar-today").click()
+    current_month = month.inner_text()
+    page.locator("#calendar-next").click()
+    assert month.inner_text() != current_month
+    page.locator("#calendar-prev").click()
+    expect(month).to_have_text(current_month)
+    page.locator("#calendar-month-view").click()
+    expect(page.locator("#calendar-grid")).to_be_visible()
+    page.locator("#calendar-view").click()
+    expect(page.locator("#calendar-view")).to_have_attribute("aria-pressed", "true")
+    if width < 500:
+        sources = page.locator("#appointment-manage").bounding_box()
+        add = page.locator("#planner-add-event").bounding_box()
+        assert sources["y"] == add["y"] and sources["x"] + sources["width"] <= add["x"]
+        for selector in ("#calendar-prev", "#calendar-next", "#calendar-today"):
+            box = page.locator(selector).bounding_box()
+            assert min(box["width"], box["height"]) >= 44, (width, selector, box)
+    page.locator("#planner-add-event").click()
+    expect(page.locator("#planner-dialog")).to_be_visible()
+    page.locator("#planner-close").click()
+
+    page.evaluate("""async () => {
+      const today = inHouseholdDay();
+      const add = (title, due, reminder) => api('/api/planner/tasks', {
+        method: 'PUT',
+        body: JSON.stringify({
+          id: crypto.randomUUID(), conversation_id: conversation, section: 'home', title,
+          due_on: due === null ? null : plannerShift(today, due),
+          reminder_mode: reminder ? 'custom' : 'none',
+          schedule: reminder
+            ? {first_at: plannerShift(today, reminder) + 'T09:00', repeat: 'once'}
+            : null,
+        }),
+      });
+      await add('Return library books', -2);
+      await add('Prepare birthday gift', 40, 7);
+      await add('Book a dentist appointment', null);
+      await add('Service the car', 8);
+      await add('Renew home insurance (family plan)', 368);
+      await loadPlanner();
+    }""")
+    page.locator("[data-planner-tab=tasks]").click()
+    tasks = page.locator("#planner-lists")
+    expect(tasks.get_by_role("heading", name="Today & overdue")).to_be_visible()
+    expect(tasks.get_by_role("heading", name="Next 7 days")).to_be_visible()
+    expect(tasks.get_by_role("heading", name="No date")).to_be_visible()
+    overdue = tasks.get_by_role("button", name="Return library books")
+    expect(overdue).to_contain_text("Overdue ")
+    expect(tasks.get_by_role("button", name="Prepare birthday gift")).to_contain_text("Reminder")
+    later = tasks.locator('[data-task-group="later"]')
+    expect(later.locator("summary").first).to_be_visible()
+    expect(later.get_by_text("Service the car")).to_be_hidden()
+    home = tasks.get_by_text("Renew home insurance (family plan)", exact=True)
+    expect(home).to_be_hidden()
+    later.locator("summary").first.click()
+    expect(home).to_be_hidden()
+    group = later.locator("details").filter(
+        has=page.get_by_text("Renew home insurance (family plan)", exact=True)
+    )
+    group.locator("summary").click()
+    expect(home).to_be_visible()
+    home.click()
+    expect(page.locator("#planner-dialog-title")).to_have_text("Renew home insurance (family plan)")
+    page.get_by_role("button", name="Mark done", exact=True).click()
+    expect(page.locator("#planner-dialog")).to_contain_text("Done")
+    page.locator("#planner-close").click()
+    history = tasks.locator('[data-task-group="history"]')
+    history.locator("summary").click()
+    expect(history.get_by_text("Renew home insurance (family plan)", exact=True)).to_be_visible()
+    tasks.get_by_label("List", exact=True).select_option(label="Events")
+    expect(tasks.get_by_text("Return library books", exact=True)).to_have_count(0)
+    birthday = tasks.get_by_text("Call or message", exact=False).first
+    expect(birthday).not_to_contain_text("(")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
 
 
 def main():
@@ -190,8 +278,9 @@ def main():
                             is_mobile=width < 500,
                         )
                         check_handoffs(page, code, width)
+                        check_planner_layout(page, width)
                         page.close()
-                        print(f"PASS: calendar handoffs and birthday import at {width}px")
+                        print(f"PASS at {width}px: calendar handoffs, birthdays and Planner")
             finally:
                 server.terminate()
 
