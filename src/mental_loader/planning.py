@@ -5,9 +5,9 @@ from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, select
 
 from mental_loader.accounts import Principal
@@ -31,6 +31,17 @@ Action = Literal["gift", OtherBirthdayAction]
 ReminderDays = Annotated[int, Field(ge=0, le=90)]
 DEFAULT_REMINDER_DAYS = {key: days for key, (_, days) in BIRTHDAY_TASKS.items()}
 DEFAULT = {"actions": ["gift", "call"], "budget": 50, "lead_days": 7}
+
+
+def validate_birthday_timezone(value):
+    try:
+        ZoneInfo(value)
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise ValueError("Choose a valid birthday time zone") from error
+    return value
+
+
+BirthdayTimezone = Annotated[str, Field(max_length=100), AfterValidator(validate_birthday_timezone)]
 
 
 class Input(BaseModel):
@@ -60,6 +71,9 @@ class PeopleInput(Scope):
     overrides: dict[UUID, PersonOverride | None] = Field(max_length=100)
     revision: int = Field(ge=0)
     reminder_times: dict[UUID, time] = Field(default_factory=dict, max_length=100)
+    birthday_timezones: dict[UUID, BirthdayTimezone | None] = Field(
+        default_factory=dict, max_length=100
+    )
 
 
 class PersonInput(Scope):
@@ -86,11 +100,16 @@ class BulkInput(Scope):
     person_ids: list[UUID] = Field(min_length=1, max_length=100)
     budget: int | None = Field(default=None, ge=0, le=100_000)
     actions: dict[Action, bool] = Field(default_factory=dict, max_length=8)
+    birthday_timezone: BirthdayTimezone | None = None
 
     @model_validator(mode="after")
     def changes_present(self):
-        if self.budget is None and not self.actions:
-            raise ValueError("Choose a budget or birthday task change")
+        if (
+            self.budget is None
+            and not self.actions
+            and "birthday_timezone" not in self.model_fields_set
+        ):
+            raise ValueError("Choose a budget, birthday task or time zone change")
         return self
 
 
@@ -168,6 +187,7 @@ class Planning(HouseholdOperations):
                     "override": p["override"],
                     "effective": self.effective(doc, p),
                     "reminder_time": p.get("reminder_time", "09:00"),
+                    "birthday_timezone": p.get("birthday_timezone"),
                     "ideas": [{"id": id_, "text": text} for id_, text in p["ideas"].items()],
                 }
                 for key, p in doc["people"].items()
@@ -287,7 +307,9 @@ class Planning(HouseholdOperations):
                 raise ApplicationError(409, "Settings changed. Reload and review your choices.")
             if any(
                 str(key) not in doc["people"]
-                for key in body.overrides.keys() | body.reminder_times.keys()
+                for key in body.overrides.keys()
+                | body.reminder_times.keys()
+                | body.birthday_timezones.keys()
             ):
                 raise ApplicationError(404, "Person not found")
             doc["defaults"] = {
@@ -306,6 +328,8 @@ class Planning(HouseholdOperations):
                 doc["people"][str(key)]["reminder_time"] = reminder_time.isoformat(
                     timespec="minutes"
                 )
+            for key, zone in body.birthday_timezones.items():
+                doc["people"][str(key)]["birthday_timezone"] = zone
             self.refresh_upcoming_plans(db, tenant, row, doc)
             self.save_settings(row, doc)
             return self.people_data(row, doc)
@@ -444,16 +468,26 @@ class Planning(HouseholdOperations):
                 after_override["actions"] = {**override.get("actions", {}), **changes_to_actions}
             if body.budget is not None and body.budget != before["budget"]:
                 after_override["budget"] = body.budget
-            if after_override == override:
+            old_zone = person.get("birthday_timezone")
+            zone_changed = (
+                "birthday_timezone" in body.model_fields_set and body.birthday_timezone != old_zone
+            )
+            if after_override == override and not zone_changed:
                 continue
+            new_override = after_override if after_override != override else person["override"]
             changes.append(
                 {
                     "id": key,
                     "name": person["name"],
                     "before": before,
                     "before_override": person["override"],
-                    "after": self.effective(doc, {"override": after_override}),
-                    "after_override": after_override,
+                    "after": self.effective(doc, {"override": new_override}),
+                    "after_override": new_override,
+                    **(
+                        {"before_timezone": old_zone, "after_timezone": body.birthday_timezone}
+                        if zone_changed
+                        else {}
+                    ),
                 }
             )
         if not changes:
@@ -522,11 +556,7 @@ class Planning(HouseholdOperations):
                 or preview.created < (now() - timedelta(minutes=30)).isoformat()
             ):
                 raise ApplicationError(409, "This preview is stale. Request a new preview.")
-            for change in proposal["changes"]:
-                doc["people"][change["id"]]["override"] = change["after_override"]
-            self.refresh_upcoming_plans(
-                db, tenant, row, doc, {c["id"] for c in proposal["changes"]}
-            )
+            self.apply_person_changes(db, tenant, row, doc, proposal["changes"], "after")
             self.save_settings(row, doc)
             proposal["receipt"] = {
                 "preview_id": preview.id,
@@ -550,16 +580,24 @@ class Planning(HouseholdOperations):
                 return proposal["receipt"]
             if row.revision != proposal["applied_revision"]:
                 raise ApplicationError(409, "Planning settings changed after this edit")
-            for change in proposal["changes"]:
-                doc["people"][change["id"]]["override"] = change["before_override"]
-            self.refresh_upcoming_plans(
-                db, tenant, row, doc, {c["id"] for c in proposal["changes"]}
-            )
+            self.apply_person_changes(db, tenant, row, doc, proposal["changes"], "before")
             self.save_settings(row, doc)
             proposal["undone"] = True
             proposal["receipt"] = {**proposal["receipt"], "state": "undone"}
             preview.document = json.dumps(proposal)
             return proposal["receipt"]
+
+    def apply_person_changes(self, db, tenant, row, doc, changes, direction):
+        plan_changes = set()
+        for change in changes:
+            person = doc["people"][change["id"]]
+            if change["before_override"] != change["after_override"]:
+                person["override"] = change[f"{direction}_override"]
+                plan_changes.add(change["id"])
+            if "after_timezone" in change:
+                person["birthday_timezone"] = change[f"{direction}_timezone"]
+        if plan_changes:
+            self.refresh_upcoming_plans(db, tenant, row, doc, plan_changes)
 
     def receipt(self, tenant, body):
         scope = str(body.conversation_id)

@@ -19,9 +19,14 @@ let peopleReturn = null;
 let addFromPerson = null;
 let defaultsFromImport = false;
 let bulkProposal = null;
+let bulkImportedPeople = null;
+let bulkReminderPerson = null;
 const bulkTaskEdits = new Map();
 let plannerOccasionReturn = null;
 let headsUpBirthday = null;
+let headsUpOriginalZone = '';
+let headsUpPreviewTimer;
+let headsUpPreviewRevision = 0;
 const previewRequests = new Map();
 const dismissedPreviews = new Set();
 
@@ -38,6 +43,36 @@ function actionButton(label, callback, className = 'quiet') {
   button.type = 'button';
   button.onclick = callback;
   return button;
+}
+
+const featuredBirthdayZones = {
+  'Australia/Sydney': 'Sydney',
+  'Europe/London': 'London',
+  'America/Toronto': 'Toronto',
+  'America/Vancouver': 'Vancouver',
+  'America/Edmonton': 'Calgary / Edmonton',
+  'America/Halifax': 'Halifax',
+  'Pacific/Auckland': 'Auckland',
+};
+
+function birthdayZoneName(zone) {
+  return zone ? (featuredBirthdayZones[zone] || zone.split('/').at(-1).replaceAll('_', ' ')) : 'Use my time zone';
+}
+
+function fillBirthdayZones(select, value, bulk = false) {
+  const fallback = new Option('Use my time zone (' + birthdayZoneName(me?.timezone) + ')', '');
+  select.replaceChildren(...(bulk ? [new Option('Keep current time zones', 'keep')] : []), fallback);
+  for (const [zone, label] of Object.entries(featuredBirthdayZones)) select.add(new Option(label, zone));
+  const other = element('optgroup');
+  other.label = 'Other time zones';
+  const zones = new Set(Intl.supportedValuesOf?.('timeZone') || []);
+  if (value && value !== 'keep') zones.add(value);
+  for (const zone of Object.keys(featuredBirthdayZones)) zones.delete(zone);
+  for (const zone of [...zones].sort((a, b) => birthdayZoneName(a).localeCompare(birthdayZoneName(b)))) {
+    other.append(new Option(birthdayZoneName(zone), zone));
+  }
+  if (other.children.length) select.append(other);
+  select.value = value;
 }
 
 function inHouseholdDay(timestamp = new Date()) {
@@ -101,6 +136,10 @@ function completeEventTask(button, taskId) {
 }
 
 function showEventsScreen(screen, heading) {
+  if (eventsScreen === 'occasion' && screen !== 'occasion') {
+    headsUpBirthday = null;
+    clearTimeout(headsUpPreviewTimer);
+  }
   eventsScreen = screen;
   for (const panel of document.querySelectorAll('[data-events-screen]')) {
     panel.hidden = panel.dataset.eventsScreen !== screen;
@@ -108,6 +147,7 @@ function showEventsScreen(screen, heading) {
   const back = $('#events-back');
   back.hidden = screen === 'home' || (screen === 'occasion' && Boolean(plannerOccasionReturn));
   back.textContent = screen === 'defaults' && defaultsFromImport ? '‹ Back to import' :
+    screen === 'occasion' && bulkReminderPerson ? '‹ Back to bulk edit' :
     screen === 'people' && peopleReturn?.birthday ? '‹ Back to birthday' :
     screen === 'add' && addFromPerson ? '‹ Back to People' : '‹ Back to Events';
   if (heading) {
@@ -120,6 +160,7 @@ function showEventsHome(focus = true) {
   plannerOccasionReturn = peopleReturn = addFromPerson = null;
   birthdayImport = birthdayReview = null;
   defaultsFromImport = false;
+  bulkReminderPerson = null;
   showEventsScreen('home', focus ? '#birthday-source-heading' : null);
 }
 
@@ -165,7 +206,7 @@ async function openCalendarOccasion(item, fromPlanner = true) {
 
 function renderOccasionNavigation() {
   $('#occasion-back-planner').hidden = !plannerOccasionReturn;
-  $('#occasion-back-people').hidden = Boolean(plannerOccasionReturn || focusedHoliday ||
+  $('#occasion-back-people').hidden = Boolean(plannerOccasionReturn || bulkReminderPerson || focusedHoliday ||
     !eventBirthdays.some(row => row.id === focusedBirthday && row.person_id));
 }
 
@@ -351,9 +392,53 @@ function openBirthdayEditor(personId = '') {
 
 function updateHeadsUpFields() {
   const form = $('#birthday-heads-up');
-  const enabled = form.elements.advance.checked;
-  $('#birthday-heads-up-days').hidden = !enabled;
-  form.elements.days.disabled = !enabled;
+  const before = form.elements.timing.value === 'before';
+  $('#birthday-heads-up-days').hidden = !before;
+  form.elements.days.disabled = !before;
+}
+
+function headsUpDays(form) {
+  const timing = form.elements.timing.value;
+  return timing === 'off' ? null : timing === 'on' ? 0 : form.elements.days.valueAsNumber;
+}
+
+function formatBirthdayDelivery(stamp, timezone) {
+  const date = new Date(stamp);
+  const day = new Intl.DateTimeFormat(undefined, {timeZone: timezone, day: 'numeric', month: 'short', year: 'numeric'}).format(date);
+  const time = new Intl.DateTimeFormat(undefined, {timeZone: timezone, hour: 'numeric', minute: '2-digit'}).format(date);
+  return day + ', ' + time + ' ' + birthdayZoneName(timezone);
+}
+
+function updateHeadsUpDelivery() {
+  clearTimeout(headsUpPreviewTimer);
+  const revision = ++headsUpPreviewRevision;
+  const form = $('#birthday-heads-up');
+  const host = $('#birthday-heads-up-delivery');
+  const id = headsUpBirthday;
+  const days = headsUpDays(form);
+  host.replaceChildren();
+  if (!id || days === null || !form.elements.days.validity.valid) return;
+  const query = new URLSearchParams({preview_days: days});
+  if (!form.elements.birthday_timezone.disabled) {
+    query.set('preview_timezone', form.elements.birthday_timezone.value);
+  }
+  headsUpPreviewTimer = setTimeout(async () => {
+    try {
+      const data = await api('/api/events/birthdays/' + id + '/heads-up?' + query);
+      if (revision !== headsUpPreviewRevision || headsUpBirthday !== id) return;
+      if (!data.due_at) {
+        host.textContent = 'No upcoming notification for this date.';
+        return;
+      }
+      host.append(element('strong', 'Next notification'),
+        element('span', formatBirthdayDelivery(data.due_at, me.timezone) + ' for you'));
+      if (data.birthday_timezone && data.birthday_timezone !== me.timezone) {
+        host.append(element('span', formatBirthdayDelivery(data.due_at, data.birthday_timezone) + ' for them'));
+      }
+    } catch (error) {
+      if (revision === headsUpPreviewRevision && headsUpBirthday === id) host.textContent = error.message;
+    }
+  }, 200);
 }
 
 async function renderBirthdayHeadsUp(retry = false) {
@@ -364,6 +449,7 @@ async function renderBirthdayHeadsUp(retry = false) {
   form.hidden = !visible;
   if (!visible) {
     headsUpBirthday = null;
+    updateHeadsUpDelivery();
     return;
   }
   if (row.id === headsUpBirthday && !retry) return;
@@ -371,18 +457,26 @@ async function renderBirthdayHeadsUp(retry = false) {
   $('#birthday-notification-preview').hidden = $('#birthday-heads-up-preview').hidden = true;
   const save = form.querySelector('[type="submit"]');
   const status = $('#birthday-heads-up-status');
-  save.disabled = form.elements.advance.disabled = true;
-  form.elements.advance.checked = false;
+  const person = eventBoard?.people.find(person => person.id === row.person_id);
+  const zone = form.elements.birthday_timezone;
+  $('#birthday-heads-up-timezone').hidden = !person;
+  headsUpOriginalZone = person?.birthday_timezone || '';
+  fillBirthdayZones(zone, headsUpOriginalZone);
+  save.disabled = form.elements.timing.disabled = zone.disabled = true;
+  form.elements.timing.value = 'off';
   updateHeadsUpFields();
+  updateHeadsUpDelivery();
   status.textContent = 'Loading your notification setting…';
   try {
     const data = await api('/api/events/birthdays/' + row.id + '/heads-up');
     if (headsUpBirthday !== row.id) return;
-    form.elements.advance.checked = data.days_before !== null;
+    form.elements.timing.value = data.days_before === null ? 'off' : data.days_before === 0 ? 'on' : 'before';
     $('#birthday-heads-up-preview').hidden = data.days_before === null;
-    form.elements.days.value = data.days_before ?? 14;
+    form.elements.days.value = data.days_before || 14;
     updateHeadsUpFields();
-    save.disabled = form.elements.advance.disabled = false;
+    save.disabled = form.elements.timing.disabled = false;
+    zone.disabled = !person;
+    updateHeadsUpDelivery();
     status.textContent = '';
   } catch (error) {
     if (headsUpBirthday === row.id) {
@@ -395,6 +489,7 @@ async function renderBirthdayHeadsUp(retry = false) {
 let birthdayReview = null;
 let birthdayImport = null;
 let importedBirthdayDay = null;
+let importedBirthdayPeople = [];
 let birthdaySyncStatus = null;
 
 function showImportSelection() {
@@ -480,6 +575,7 @@ function reviewBirthdayImport() {
     ...(removed.length ? [['Remove from this chat', removed.map(person => person.name).join(', ')]] : []),
     ['Plan for new birthdays', birthdayDefaultSummary(birthdayImport.defaults)],
     ['Private advance notifications', 'Off for newly imported people'],
+    ...(additions.length ? [['Birthday time zone', 'New people use your time zone until you choose a city.']] : []),
     ['Refresh', 'Weekly. New people need your approval.'],
   ]) host.append(element('dt', label), element('dd', detail));
   const save = $('#birthday-save-selection');
@@ -676,6 +772,7 @@ function renderEventsPerson() {
     host.append(
       element('p', 'Birthday · ' + dateLabel(birthday.occasion_date, {day: 'numeric', month: 'short'}), 'fine'),
       actionButton('View birthday in Planner', () => showBirthdayInPlanner(birthday.occasion_date)),
+      actionButton('Birthday reminder', () => openCalendarOccasion({birthday: birthday.id}, false)),
     );
   } else if (!dateRecord) {
     host.append(actionButton('Add birthday', () => openBirthdayEditor(person.id)));
@@ -708,17 +805,22 @@ function renderEventsPerson() {
   timeLabel.append(time);
   const advanced = element('details');
   advanced.append(element('summary', 'Reminder time'), timeLabel);
+  const zoneLabel = element('label', 'Birthday time zone');
+  const zone = element('select');
+  fillBirthdayZones(zone, person.birthday_timezone || '');
+  zoneLabel.append(zone);
   const save = element('button', 'Save birthday settings');
   save.type = 'submit';
   const feedback = element('p', '', 'fine');
   feedback.setAttribute('role', 'alert');
-  form.append(sourceLabel, summary, custom, advanced, save, feedback);
+  form.append(sourceLabel, summary, custom, zoneLabel, advanced, save, feedback);
   form.onsubmit = async event => {
     event.preventDefault();
     const current = eventBoard?.people.find(item => item.id === person.id);
     if (JSON.stringify(current?.effective) !== JSON.stringify(person.effective) ||
         JSON.stringify(current?.override) !== JSON.stringify(person.override) ||
-        current?.reminder_time !== person.reminder_time) {
+        current?.reminder_time !== person.reminder_time ||
+        current?.birthday_timezone !== person.birthday_timezone) {
       feedback.textContent = 'These settings changed. Review the latest settings before saving.';
       return;
     }
@@ -749,6 +851,8 @@ function renderEventsPerson() {
         revision: eventBoard.revision, defaults: eventBoard.defaults,
         overrides: {[person.id]: source.value === 'household' ? null : override},
         reminder_times: {[person.id]: time.value},
+        ...(zone.value !== (person.birthday_timezone || '') ?
+          {birthday_timezones: {[person.id]: zone.value || null}} : {}),
       })});
       await refresh();
       delete host.dataset.signature;
@@ -819,6 +923,10 @@ function renderBirthdayChanges(target, changes) {
   for (const change of changes) {
     const row = element('section', '', 'events-change');
     row.append(element('h3', change.name));
+    if ('after_timezone' in change) {
+      row.append(element('p', birthdayZoneName(change.before_timezone) + ' → ' +
+        birthdayZoneName(change.after_timezone), 'fine'));
+    }
     if (change.before.budget !== change.after.budget) {
       row.append(element('p', 'Gift budget · AUD ' + change.before.budget + ' → ' + change.after.budget, 'fine'));
     }
@@ -902,6 +1010,10 @@ function clearEventState() {
   $('#calendar-grid').replaceChildren();
   $('#calendar-day').replaceChildren();
   importedBirthdayDay = birthdaySyncStatus = null;
+  importedBirthdayPeople = [];
+  bulkImportedPeople = null;
+  $('#bulk-timezone-receipt').replaceChildren();
+  resetBulkEditor();
   $('#birthday-view-in-planner').hidden = true;
   $('#birthday-import-result').textContent = '';
   renderOccasionNavigation();
@@ -944,28 +1056,58 @@ function selectedBulkPeople() {
 
 function filterBulkPeople() {
   const query = $('#bulk-search').value.trim().toLocaleLowerCase();
-  const labels = [...$('#bulk-people').querySelectorAll('label')];
-  for (const label of labels) label.hidden = !label.textContent.toLocaleLowerCase().includes(query);
-  $('#bulk-search-empty').hidden = labels.some(label => !label.hidden);
+  const rows = [...$('#bulk-people').querySelectorAll('[data-person-name]')];
+  for (const row of rows) row.hidden = !row.dataset.personName.toLocaleLowerCase().includes(query);
+  $('#bulk-search-empty').hidden = rows.some(row => !row.hidden);
 }
 
 function renderBulkPeople(people) {
   const host = $('#bulk-people');
-  const signature = JSON.stringify(people.map(person => [person.id, person.name, person.effective]));
+  const shown = bulkImportedPeople ? people.filter(person => bulkImportedPeople.has(person.id)) : people;
+  const birthdays = new Map();
+  const today = inHouseholdDay();
+  for (const birthday of eventBirthdays) {
+    if (birthday.conversation_id !== conversation || birthday.gift_status === 'cancelled') continue;
+    const current = birthdays.get(birthday.person_id);
+    if (!current || (current.occasion_date < today && birthday.occasion_date > current.occasion_date) ||
+        (birthday.occasion_date >= today && birthday.occasion_date < current.occasion_date)) {
+      birthdays.set(birthday.person_id, birthday);
+    }
+  }
+  const signature = JSON.stringify(shown.map(person =>
+    [person.id, person.name, person.effective, person.birthday_timezone, birthdays.get(person.id)?.id]));
   if (host.dataset.people === signature) return;
   host.dataset.people = signature;
   const selected = new Set(new FormData($('#bulk-form')).getAll('person_id'));
-  host.querySelectorAll('label').forEach(label => label.remove());
-  for (const person of [...people].sort((a, b) => a.name.localeCompare(b.name))) {
+  host.querySelectorAll('[data-person-name]').forEach(row => row.remove());
+  for (const person of [...shown].sort((a, b) => a.name.localeCompare(b.name))) {
+    const row = element('div', '', 'bulk-person');
+    row.dataset.personName = person.name;
     const label = element('label', '', 'plan-option');
     const input = element('input');
     input.type = 'checkbox';
     input.name = 'person_id';
     input.value = person.id;
+    input.setAttribute('aria-label', person.name);
     input.checked = selected.has(person.id);
     input.onchange = renderBulkTasks;
-    label.append(input, document.createTextNode(person.name));
-    host.append(label);
+    const detail = element('span');
+    detail.append(element('strong', person.name), element('small', person.birthday_timezone ?
+      birthdayZoneName(person.birthday_timezone) : 'Uses your time zone'));
+    label.append(input, detail);
+    row.append(label);
+    const birthday = birthdays.get(person.id);
+    if (birthday && me?.user_id) {
+      const reminder = actionButton('Reminder', () => {
+        bulkReminderPerson = person.id;
+        openCalendarOccasion({birthday: birthday.id}, false);
+        revealSection($('#birthday-heads-up-heading'));
+      });
+      reminder.dataset.bulkReminder = person.id;
+      reminder.setAttribute('aria-label', 'Reminder for ' + person.name);
+      row.append(reminder);
+    }
+    host.append(row);
   }
   filterBulkPeople();
   renderBulkTasks();
@@ -1004,7 +1146,9 @@ function renderBulkTasks() {
 function updateBulkReviewButton() {
   const people = selectedBulkPeople();
   const budget = $('#bulk-form').elements.budget.value;
+  const zone = $('#bulk-form').elements.birthday_timezone.value;
   const changed = people.some(person =>
+    (zone !== 'keep' && zone !== (person.birthday_timezone || '')) ||
     (budget !== '' && Number(budget) !== person.effective.budget) ||
     [...bulkTaskEdits].some(([action, enabled]) => person.effective.actions.includes(action) !== enabled),
   );
@@ -1018,13 +1162,24 @@ function resetBulkEditor() {
   bulkProposal = null;
   $('#bulk-form').reset();
   for (const details of $('#bulk-form').querySelectorAll('details')) details.open = false;
-  $('#bulk-people').querySelectorAll('label').forEach(label => label.remove());
+  $('#bulk-people').querySelectorAll('[data-person-name]').forEach(row => row.remove());
   delete $('#bulk-people').dataset.people;
   $('#bulk-tasks').replaceChildren();
   $('#bulk-count').textContent = '0 selected';
   $('#bulk-error').textContent = '';
   $('#bulk-review-error').textContent = '';
   $('#bulk-form button[type=submit]').disabled = true;
+}
+
+function openBirthdayBulk(importedOnly = false) {
+  bulkImportedPeople = importedOnly ? new Set(importedBirthdayPeople) : null;
+  resetBulkEditor();
+  $('#bulk-timezone-receipt').replaceChildren();
+  $('#bulk-import-filter').hidden = $('#bulk-show-all').hidden = !importedOnly;
+  fillBirthdayZones($('#bulk-form').elements.birthday_timezone, 'keep', true);
+  $('#bulk-form details').open = true;
+  renderBulkPeople(eventBoard?.people || []);
+  showEventsScreen('bulk', '#bulk-heading');
 }
 
 function openHouseholdDefaults(fromImport = false) {
@@ -1047,6 +1202,12 @@ function bindEvents() {
   $('#events-back').onclick = () => {
     if (eventsScreen === 'defaults' && defaultsFromImport && birthdayImport) showImportSelection();
     else if (eventsScreen === 'people' && peopleReturn?.birthday) focusBirthday(peopleReturn.birthday);
+    else if (eventsScreen === 'occasion' && bulkReminderPerson) {
+      const reminder = $('#bulk-people').querySelector('[data-bulk-reminder="' + bulkReminderPerson + '"]');
+      bulkReminderPerson = null;
+      showEventsScreen('bulk', '#bulk-heading');
+      reminder?.focus();
+    }
     else if (eventsScreen === 'add' && addFromPerson) openEventsPeople(addFromPerson);
     else if (eventsScreen === 'holidays') closeHolidayPreferences();
     else showEventsHome();
@@ -1056,12 +1217,18 @@ function bindEvents() {
   $('#birthday-resume-sync').onclick = startBirthdayImport;
   $('#events-open-people').onclick = () => openEventsPeople();
   $('#events-person').onchange = renderEventsPerson;
-  $('#planner-bulk-gifts').onclick = () => {
-    renderBulkTasks();
-    showEventsScreen('bulk', '#bulk-heading');
+  $('#planner-bulk-gifts').onclick = () => openBirthdayBulk();
+  $('#birthday-import-timezones').onclick = () => openBirthdayBulk(true);
+  $('#birthday-import-done').onclick = () => showEventsHome();
+  $('#bulk-show-all').onclick = () => {
+    bulkImportedPeople = null;
+    $('#bulk-import-filter').hidden = $('#bulk-show-all').hidden = true;
+    renderBulkPeople(eventBoard?.people || []);
+    $('#bulk-search').focus();
   };
   $('#bulk-search').oninput = filterBulkPeople;
   $('#bulk-form').elements.budget.oninput = updateBulkReviewButton;
+  $('#bulk-form').elements.birthday_timezone.onchange = updateBulkReviewButton;
   $('#calendar-prev').onclick = () => shiftCalendar(-1);
   $('#calendar-next').onclick = () => shiftCalendar(1);
   $('#calendar-view').onclick = () => { agenda = true; renderCalendar(); };
@@ -1101,23 +1268,34 @@ function bindEvents() {
     openEventsPeople(birthday?.person_id);
   };
   const headsUpForm = $('#birthday-heads-up');
-  headsUpForm.elements.advance.onchange = updateHeadsUpFields;
+  headsUpForm.oninput = () => {
+    updateHeadsUpFields();
+    updateHeadsUpDelivery();
+  };
   headsUpForm.onsubmit = async event => {
     event.preventDefault();
     const id = headsUpBirthday;
     const save = event.submitter;
     if (!id) return;
-    const days = headsUpForm.elements.advance.checked ? headsUpForm.elements.days.valueAsNumber : null;
+    const days = headsUpDays(headsUpForm);
+    const zone = headsUpForm.elements.birthday_timezone;
+    const city = zone.value;
+    const updateZone = !zone.disabled && city !== headsUpOriginalZone;
     save.disabled = true;
     try {
       await api('/api/events/birthdays/' + id + '/heads-up', {
-        method: 'PUT', body: JSON.stringify({days_before: days}),
+        method: 'PUT', body: JSON.stringify({
+          days_before: days, ...(updateZone ? {birthday_timezone: city || null} : {}),
+        }),
       });
       if (id === headsUpBirthday) {
         $('#birthday-notification-preview').hidden = true;
         $('#birthday-heads-up-preview').hidden = days === null;
-        $('#birthday-heads-up-status').textContent = days === null ? 'Advance notification off.' : 'Private notification saved.';
+        headsUpOriginalZone = city;
+        const status = days === null ? 'Private notification off.' : 'Private notification saved.';
+        $('#birthday-heads-up-status').textContent = updateZone ? 'Birthday time zone saved. ' + status : status;
       }
+      if (updateZone) await refresh();
     } catch (error) {
       if (id === headsUpBirthday) $('#birthday-heads-up-status').textContent = error.message;
     } finally {
@@ -1190,6 +1368,12 @@ function bindEvents() {
       $('#birthday-import-result').textContent = result.state === 'synced' ?
         (result.count ? 'Birthdays are ready to view in Planner.' : 'Birthday selection saved.') :
         result.state === 'unavailable' ? 'Couldn’t refresh birthdays. Try Resync now.' : 'Birthday selection saved. Refresh in progress.';
+      importedBirthdayPeople = result.imported_person_ids || [];
+      if (eventsScreen === 'home' && importedBirthdayPeople.length) {
+        const count = importedBirthdayPeople.length;
+        $('#birthday-import-done-heading').textContent = count + (count === 1 ? ' birthday imported' : ' birthdays imported');
+        showEventsScreen('import-done', '#birthday-import-done-heading');
+      }
     } catch (error) {
       if (target !== conversation) return;
       if (birthdayImport) $('#birthday-import-error').textContent = error.message;
@@ -1220,6 +1404,7 @@ function bindEvents() {
     const scope = conversation;
     $('#bulk-error').textContent = '';
     const budget = event.currentTarget.elements.budget.value;
+    const zone = event.currentTarget.elements.birthday_timezone.value;
     const people = selectedBulkPeople();
     button.disabled = true;
     try {
@@ -1227,12 +1412,15 @@ function bindEvents() {
         person_ids: people.map(person => person.id),
         ...(budget !== '' ? {budget: Number(budget)} : {}),
         actions: Object.fromEntries(bulkTaskEdits),
+        ...(zone === 'keep' ? {} : {birthday_timezone: zone || null}),
       })});
       if (scope !== conversation || eventsScreen !== 'bulk') return;
       bulkProposal = {proposal, scope, request: crypto.randomUUID()};
       const target = $('#bulk-review-changes');
       target.replaceChildren();
       renderBirthdayChanges(target, proposal.changes);
+      $('#bulk-apply').textContent = proposal.changes.some(change => 'after_timezone' in change) ?
+        'Apply to ' + proposal.changes.length + (proposal.changes.length === 1 ? ' person' : ' people') : 'Apply changes';
       $('#bulk-review-error').textContent = '';
       showEventsScreen('bulk-review', '#bulk-review-heading');
     } catch (error) {
@@ -1250,12 +1438,19 @@ function bindEvents() {
         preview_id: draft.proposal.preview_id, request_id: draft.request,
       })});
       if (draft.scope !== conversation) return;
+      const changes = draft.proposal.changes;
+      const timezoneOnly = changes.every(change => 'after_timezone' in change &&
+        JSON.stringify(change.before_override) === JSON.stringify(change.after_override));
       resetBulkEditor();
       await refresh();
-      showEventsHome();
-      const message = 'Birthday settings updated for ' + receipt.updated +
+      if (draft.scope !== conversation) return;
+      if (timezoneOnly) {
+        $('#bulk-form details').open = true;
+        showEventsScreen('bulk', '#bulk-heading');
+      } else showEventsHome();
+      const message = (timezoneOnly ? 'Time zone updated for ' : 'Birthday settings updated for ') + receipt.updated +
         (receipt.updated === 1 ? ' person.' : ' people.');
-      const host = $('#events-bulk-receipt');
+      const host = $(timezoneOnly ? '#bulk-timezone-receipt' : '#events-bulk-receipt');
       const undo = actionButton('Undo bulk changes', async () => {
         if (conversation !== draft.scope) return;
         undo.disabled = true;

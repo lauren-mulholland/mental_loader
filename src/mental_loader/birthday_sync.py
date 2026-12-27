@@ -332,7 +332,9 @@ class BirthdaySync(Planning):
                     raise LookupError("Birthday calendar is disconnected")
                 actor = Principal(tenant.household, user_id, member.role)
                 candidates = candidates_for(events, actor)
+                existing_people = set(doc["people"])
                 count = self.import_events(db, actor, scope, doc, user_id, events, candidates)
+                imported_people = [key for key in doc["people"] if key not in existing_people]
                 found = {entry["key"] for entry in candidates}
                 sync["pending"] = sorted(found - set(sync["known"]))
                 sync.update(
@@ -342,7 +344,7 @@ class BirthdaySync(Planning):
                 )
                 sync.pop("lease_until", None)
                 self.save_settings(row, doc)
-                return {"state": "synced", "count": count}
+                return {"state": "synced", "count": count, "imported_person_ids": imported_people}
         except Exception:
             with self.sessions.begin() as db:
                 row, doc = self.settings(db, tenant, scope, write=True)

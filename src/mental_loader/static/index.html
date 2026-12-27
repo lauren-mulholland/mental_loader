@@ -486,6 +486,14 @@
                 <button type="button" id="birthday-back-people" class="quiet">Back to selection</button>
               </div>
             </section>
+            <section data-events-screen="import-done" class="events-surface" hidden aria-labelledby="birthday-import-done-heading">
+              <h2 id="birthday-import-done-heading" tabindex="-1"></h2>
+              <p class="fine">These birthdays use your time zone until you choose a city.</p>
+              <div class="events-actions">
+                <button type="button" id="birthday-import-timezones">Set time zones for imported people</button>
+                <button type="button" id="birthday-import-done" class="quiet">Done</button>
+              </div>
+            </section>
             <section id="people-panel" data-events-screen="defaults" class="events-surface" hidden aria-labelledby="people-heading">
               <h2 id="people-heading" tabindex="-1">Household defaults</h2>
               <p class="fine">Updates upcoming birthdays for people who use these settings.</p>
@@ -512,14 +520,17 @@
             </section>
             <section id="bulk-editor" data-events-screen="bulk" class="events-surface" hidden aria-labelledby="bulk-heading">
               <h2 id="bulk-heading" tabindex="-1">Bulk edit</h2>
-              <p class="fine">Changes apply to upcoming birthdays in Planner and each year going forward.</p>
+              <p class="fine" id="bulk-import-filter" hidden>Showing the people you just imported.</p>
+              <div id="bulk-timezone-receipt" class="events-actions" role="status"></div>
               <form id="bulk-form" class="record-form">
                 <details>
                   <summary>Choose people <span id="bulk-count">0 selected</span></summary>
                   <label>Search names<input id="bulk-search" type="search"></label>
+                  <button type="button" id="bulk-show-all" class="quiet" hidden>Show all people</button>
                   <fieldset id="bulk-people"><legend class="sr-only">People to update</legend></fieldset>
                   <p id="bulk-search-empty" class="fine" hidden>No matching people.</p>
                 </details>
+                <label>Birthday time zone<select name="birthday_timezone"></select></label>
                 <label>Gift budget (AUD)<input type="number" name="budget" min="0" max="100000" inputmode="numeric" placeholder="Optional"></label>
                 <details>
                   <summary>Change birthday tasks</summary>
@@ -550,12 +561,23 @@
               </div>
               <div id="birthdays"></div>
               <form id="birthday-heads-up" class="record-form record-detail" hidden>
-                <h3>Advance notification</h3>
+                <h3 id="birthday-heads-up-heading" tabindex="-1">Birthday reminder</h3>
                 <p class="fine">Get a private heads-up on your devices. Enable notifications in Settings to receive it.</p>
-                <label class="plan-option"><input type="checkbox" name="advance" disabled> Send me a heads-up</label>
+                <label id="birthday-heads-up-timezone" hidden>Birthday time zone
+                  <select name="birthday_timezone" aria-describedby="birthday-timezone-sharing"></select>
+                  <small id="birthday-timezone-sharing">This city is shared with everyone in this chat.</small>
+                </label>
+                <label>Notify me
+                  <select name="timing" disabled>
+                    <option value="off">Off</option>
+                    <option value="on">On their birthday</option>
+                    <option value="before">Days before their birthday</option>
+                  </select>
+                </label>
                 <label id="birthday-heads-up-days" hidden>Days before
                   <input name="days" type="number" min="1" max="90" inputmode="numeric" required disabled>
                 </label>
+                <p id="birthday-heads-up-delivery" class="fine" role="status"></p>
                 <div class="events-actions">
                   <button type="submit" disabled>Save notification</button>
                   <button type="button" id="birthday-heads-up-preview" class="quiet" hidden>Preview notification</button>

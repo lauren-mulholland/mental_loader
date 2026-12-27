@@ -313,10 +313,14 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         ).status_code
         == 200
     )
-    assert client.post("/api/events/sync", json=scope).json()["count"] == 1
+    imported = client.post("/api/events/sync", json=scope).json()
+    assert imported["count"] == 1
     board = client.get("/api/events/" + chat).json()
     assert len(board["people"]) == len(board["birthdays"]) == 1
     synced = board["birthdays"][0]
+    person = board["people"][0]
+    assert imported["imported_person_ids"] == [person["id"]]
+    assert person["birthday_timezone"] is None
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
     assert synced["birth_date"] is None
     assert synced["budget"] == "35" and synced["lead_days"] == 5
@@ -335,6 +339,32 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     }
     assert all(day not in task["title"] for task in client.get("/api/tasks").json())
 
+    zone_update = {**scope, "person_ids": [person["id"]], "birthday_timezone": "Europe/London"}
+    invalid = client.post("/api/events/preview", json={**zone_update, "birthday_timezone": "Mars"})
+    assert invalid.status_code == 422
+    proposal = client.post("/api/events/preview", json=zone_update).json()
+    change = proposal["changes"][0]
+    assert change["before_timezone"] is None
+    assert change["after_timezone"] == "Europe/London"
+    assert change["before_override"] == change["after_override"]
+    apply = {**scope, "preview_id": proposal["preview_id"], "request_id": str(uuid4())}
+    assert client.post("/api/events/apply", json=apply).json()["updated"] == 1
+    assert (
+        client.post("/api/events/undo", json=scope | {"preview_id": apply["preview_id"]}).json()[
+            "state"
+        ]
+        == "undone"
+    )
+    assert client.get("/api/events/" + chat).json()["people"][0]["birthday_timezone"] is None
+    proposal = client.post("/api/events/preview", json=zone_update).json()
+    assert (
+        client.post(
+            "/api/events/apply",
+            json={**scope, "preview_id": proposal["preview_id"], "request_id": str(uuid4())},
+        ).status_code
+        == 200
+    )
+
     # Simulate a later occurrence imported before sync kept only the nearest one.
     duplicate_id = str(uuid4())
     with app.state.sessions.begin() as db:
@@ -351,7 +381,15 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
                 event_id=next_occurrence["id"],
             )
         )
-    assert client.post("/api/events/sync", json=scope).json()["count"] == 1
+    assert client.post("/api/events/sync", json=scope).json() == {
+        "state": "synced",
+        "count": 1,
+        "imported_person_ids": [],
+    }
+    assert (
+        client.get("/api/events/" + chat).json()["people"][0]["birthday_timezone"]
+        == "Europe/London"
+    )
     assert [row["id"] for row in client.get("/api/birthdays").json()] == [synced["id"]]
     assert not any(
         task["birthday_id"] == duplicate_id and task["status"] == "open"

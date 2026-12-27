@@ -1,16 +1,74 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from conftest import login
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_accounts import account, subscription
 
+from mental_loader.birthday_notifications import delivery_window
 from mental_loader.birthdays import preparation_deadline
 from mental_loader.migrations.v016_birthday_heads_ups import retire_automatic_heads_ups
 from mental_loader.planner import Planner
 from mental_loader.storage import BirthdayHeadsUpDelivery, Delivery, Message, Run, Task, now
 from mental_loader.worker import deliver_pending, enqueue_due
+
+
+def test_city_delivery_windows_use_the_recipient_date_and_daylight_saving():
+    sydney = ZoneInfo("Australia/Sydney")
+    january = date(2027, 1, 10)
+    assert delivery_window(january, 0, sydney, "Europe/London") == (
+        datetime(2027, 1, 10, 9, tzinfo=UTC),
+        datetime(2027, 1, 10, 18, tzinfo=UTC),
+    )
+    assert delivery_window(january, 0, sydney, "America/Toronto")[0] == datetime(
+        2027, 1, 10, 21, tzinfo=UTC
+    )
+    assert delivery_window(january, 2, sydney, "America/Toronto")[0] == datetime(
+        2027, 1, 8, 21, tzinfo=UTC
+    )
+    assert delivery_window(date(2027, 7, 10), 0, sydney, "Europe/London")[0] == datetime(
+        2027, 7, 10, 8, tzinfo=UTC
+    )
+
+
+def test_on_birthday_reminder_survives_sydney_date_rollover(context):
+    app, client, households, settings = context
+    _, code = account(app, households[0][0])
+    settings.vapid_public_key = "fixture"
+    login(client, code)
+    scope = client.post("/api/conversations").json()["id"]
+    device = subscription("birthday-toronto")
+    assert client.post("/api/push-subscriptions", json=device).status_code == 200
+    occasion = (now() + timedelta(days=30)).date()
+    birthday = client.put(
+        f"/api/events/birthdays/{uuid4()}",
+        json={"conversation_id": scope, "recipient": "In Toronto", "occasion_date": str(occasion)},
+    ).json()
+    path = f"/api/events/birthdays/{birthday['id']}/heads-up"
+    assert client.put(
+        path, json={"days_before": 0, "birthday_timezone": "America/Toronto"}
+    ).json() == {
+        "days_before": 0,
+    }
+    preview = client.get(path, params={"preview_days": 0}).json()
+    due = datetime.fromisoformat(preview["due_at"])
+    assert due.astimezone(ZoneInfo("Australia/Sydney")).date() == occasion + timedelta(days=1)
+    assert due.astimezone(ZoneInfo("America/Toronto")).date() == occasion
+    planner = Planner(app.state.sessions, settings, None, None)
+    enqueue_due(app.state.sessions, due - timedelta(minutes=1), planner=planner)
+    with app.state.sessions() as db:
+        assert db.scalar(select(BirthdayHeadsUpDelivery)) is None
+    enqueue_due(app.state.sessions, due, planner=planner)
+    sent = []
+
+    def send(subscription_data, birthday_id, tag, settings):
+        sent.append((subscription_data, birthday_id))
+        return "sent"
+
+    deliver_pending(app.state.sessions, settings, clock=due, birthday_sender=send, planner=planner)
+    assert sent == [(device, birthday["id"])]
 
 
 def test_heads_up_reaches_only_opted_in_user_and_never_becomes_a_task(context, monkeypatch):

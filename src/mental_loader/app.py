@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -597,8 +597,15 @@ def create_app(settings=None, start_worker=True):
         return planning.save_date(tenant, str(birthday_id), body)
 
     @app.get("/api/events/birthdays/{birthday_id}/heads-up")
-    def birthday_heads_up(birthday_id: UUID, tenant=Depends(personal)):
-        return birthday_notifications.preference(tenant, str(birthday_id))
+    def birthday_heads_up(
+        birthday_id: UUID,
+        preview_days: Annotated[int | None, Query(ge=0, le=90)] = None,
+        preview_timezone: Annotated[str | None, Query(max_length=100)] = None,
+        tenant=Depends(personal),
+    ):
+        return birthday_notifications.preference(
+            tenant, str(birthday_id), preview_days=preview_days, preview_zone=preview_timezone
+        )
 
     @app.put("/api/events/birthdays/{birthday_id}/heads-up")
     def save_birthday_heads_up(birthday_id: UUID, body: HeadsUpInput, tenant=Depends(personal)):

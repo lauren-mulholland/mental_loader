@@ -39,6 +39,26 @@ keep their receipt.
 The timing and budget controls move from the separate fields above the birthday
 checklist into each task row. No part of this mockup is deferred.
 
+### Birthday time zones
+
+The [approved time zone mockup](mockups/birthday-time-zones.html) shows the
+import handoff, bulk review and private reminder preview.
+
+| Action | Location and return path |
+| --- | --- |
+| Import Google birthdays | **Events → Review birthday import**. After importing new people, **Set time zones for imported people** opens Bulk edit filtered to that batch. **Done** returns to Events, where **View birthdays in Planner** is available. |
+| Set a city for several people | **Events → Bulk edit**. Open **Choose people**, select a city and review the changes. Applying a time-zone-only edit returns to the people list with **Undo bulk changes** so you can assign another group. **Show all people** clears the import filter. |
+| Change one person's city or reminder | **Events → People** edits the saved city. **Reminder** in Bulk edit and **Birthday reminder** in People open the existing birthday plan. The plan replaces the advance-only checkbox with **Off**, **On their birthday**, and **Days before their birthday**, and shows the delivery time in both cities. |
+
+Google all-day birthdays retain the calendar date. New people inherit the
+household time zone until a city is saved, and the city belongs to the person
+across syncs. Notifications use the household time zone for your delivery
+clock because the app has one time zone per household. With a city
+set, the scheduler counts days in that city's calendar and aims for 8 am in the
+household, within 9 am to 6 pm in the birthday person's city. It otherwise uses
+the first overlap between daytime hours, or 9 am in the person's city when the
+windows do not overlap. All approved flows are part of this increment.
+
 ## Holiday preparation
 
 The [approved interactive mockup](mockups/holiday-preparation.html) shows the

@@ -250,6 +250,13 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 #birthday-heads-up h3, #appointment-sources h3 { margin: 0 0 6px; }
 #birthday-heads-up .plan-option, #occasion-panel .events-actions button { min-height: 44px; }
 #birthday-heads-up-days { max-width: 200px; }
+#birthday-heads-up-delivery:not(:empty) {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--sage);
+}
 #settings-google-heading, #birthday-source-heading, #birthday-import-review-heading,
 #birthday-sync-heading, #occasion-heading { scroll-margin-top: 16px; }
 @media (max-width: 480px) {
@@ -514,6 +521,12 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 #events-panel :is(input:not([type=checkbox]), select, textarea) { font-size: 16px; }
 #events-panel :is(#bulk-people, #bulk-tasks) { display: grid; gap: 4px; }
 #bulk-count { margin-inline-start: 8px; color: var(--muted); }
+#bulk-form details > :is(label, fieldset) { margin-bottom: 8px; }
+.bulk-person { display: flex; align-items: center; gap: 4px; }
+.bulk-person .plan-option { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bulk-person .plan-option span { display: grid; }
+.bulk-person small { color: var(--muted); }
+#bulk-form .bulk-person button, #bulk-form #bulk-show-all { width: auto; }
 #bulk-tasks small { color: var(--muted); }
 .events-change { padding: 10px 0; border-top: 1px solid var(--line); }
 .events-change h3 { font-size: 15px; }

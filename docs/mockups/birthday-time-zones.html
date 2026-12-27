@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Birthday time zones</title>
+  <style>
+    html { color-scheme: light dark; }
+    body { margin: 0; }
+  </style>
+</head>
+<body>
+<div id="birthday-zones-preview" class="viz-dotted-background">
+  <main class="birthday-surface">
+    <div class="birthday-path">Events <span aria-hidden="true">/</span> Birthdays</div>
+    <section data-screen="import" aria-labelledby="bz-import-title">
+      <h2 id="bz-import-title" tabindex="-1">Review birthday import</h2>
+      <p class="birthday-subtitle">Choose which birthdays to share with this household and show in Planner.</p>
+      <form data-import-form>
+        <div class="birthday-list" data-import-people role="group" aria-label="People in Google Calendar"></div>
+        <div class="birthday-actions">
+          <button type="submit" class="birthday-primary" data-review-import disabled>Review selection</button>
+        </div>
+      </form>
+    </section>
+    <section data-screen="import-review" aria-labelledby="bz-import-review-title" hidden>
+      <h2 id="bz-import-review-title" tabindex="-1">Confirm birthday import</h2>
+      <p class="birthday-subtitle">New birthdays use your time zone until you choose a city.</p>
+      <ul class="birthday-review-list" data-import-summary></ul>
+      <div class="birthday-actions">
+        <button type="button" class="birthday-primary" data-import-apply>Import birthdays</button>
+        <button type="button" class="birthday-quiet" data-import-back>Back to selection</button>
+      </div>
+    </section>
+    <section data-screen="import-done" aria-labelledby="bz-import-done-title" hidden>
+      <h2 id="bz-import-done-title" tabindex="-1" data-import-result></h2>
+      <p class="birthday-subtitle">These birthdays use your time zone (Sydney).</p>
+      <div class="birthday-actions">
+        <button type="button" class="birthday-primary" data-import-zones>Set time zones for imported people</button>
+        <button type="button" class="birthday-quiet" data-import-finish>Done</button>
+      </div>
+    </section>
+    <section data-screen="birthdays" aria-labelledby="bz-birthdays-title" hidden>
+      <h2 id="bz-birthdays-title" tabindex="-1">Birthdays</h2>
+      <div class="birthday-actions">
+        <button type="button" class="birthday-primary" data-open-bulk>Bulk edit</button>
+      </div>
+    </section>
+    <section data-screen="bulk" aria-labelledby="bz-bulk-title" hidden>
+      <h2 id="bz-bulk-title" tabindex="-1">Birthday time zones</h2>
+      <p class="birthday-subtitle" data-bulk-subtitle>Set the same time zone for everyone you select.</p>
+      <div class="birthday-receipt" data-receipt hidden>
+        <span role="status" data-receipt-text></span>
+        <button type="button" class="birthday-quiet" data-undo>Undo</button>
+      </div>
+      <form data-bulk>
+        <div class="birthday-list-tools">
+          <label for="bz-search">Choose people</label>
+          <span data-count aria-live="polite">0 selected</span>
+        </div>
+        <input type="search" id="bz-search" placeholder="Search names">
+        <button type="button" class="birthday-quiet" data-show-all hidden>Show all people</button>
+        <div class="birthday-list" data-list role="group" aria-label="People to update"></div>
+        <p data-empty hidden>No matching people.</p>
+        <div class="birthday-actions">
+          <label for="bz-zone">Birthday time zone
+            <select id="bz-zone"></select>
+          </label>
+          <button type="submit" class="birthday-primary" data-review disabled>Review changes</button>
+        </div>
+      </form>
+    </section>
+    <section data-screen="review" hidden aria-labelledby="bz-review-title">
+      <h2 id="bz-review-title" tabindex="-1">Review changes</h2>
+      <p class="birthday-subtitle" data-review-summary></p>
+      <ul class="birthday-review-list" data-review-list></ul>
+      <div class="birthday-actions">
+        <button type="button" class="birthday-primary" data-apply></button>
+        <button type="button" class="birthday-quiet" data-back-review>Back to selection</button>
+      </div>
+    </section>
+    <section data-screen="person" hidden aria-labelledby="bz-person-title">
+      <button type="button" class="birthday-quiet birthday-back" data-back-person>‹ Back to bulk edit</button>
+      <h2 id="bz-person-title" tabindex="-1"></h2>
+      <p class="birthday-subtitle" data-person-date></p>
+      <form data-person-form>
+        <div class="birthday-actions birthday-person-fields">
+          <label for="bz-person-zone">Birthday time zone
+            <select id="bz-person-zone"></select>
+          </label>
+          <label for="bz-timing">Notify me
+            <select id="bz-timing">
+              <option value="off">Off</option>
+              <option value="on">On their birthday</option>
+              <option value="before">Days before their birthday</option>
+            </select>
+          </label>
+          <label for="bz-days" data-days-field hidden>Days before
+            <input type="number" id="bz-days" min="1" max="90" value="7" required>
+          </label>
+        </div>
+        <div class="birthday-delivery" data-delivery aria-live="polite">
+          <strong>Next notification</strong>
+          <div data-local></div>
+          <div data-their></div>
+          <small data-rule></small>
+        </div>
+        <div class="birthday-actions"><button type="submit" class="birthday-primary" data-save>Save settings</button></div>
+      </form>
+    </section>
+  </main>
+</div>
+<style>
+  #birthday-zones-preview {
+    color-scheme: light dark;
+    --bz-paper: light-dark(#fff, #222d27);
+    --bz-canvas: light-dark(#f7f8f2, #171e1b);
+    --bz-ink: light-dark(#263c35, #e5eee6);
+    --bz-muted: light-dark(#53695d, #b0c4b6);
+    --bz-line: light-dark(#d2ded0, #46594c);
+    --bz-green: light-dark(#245c50, #a3d7bd);
+    --bz-on-green: light-dark(#fff, #17342a);
+    --bz-sage: light-dark(#e8f3eb, #30483a);
+    color: var(--bz-ink);
+    font: 14px/1.45 system-ui, sans-serif;
+    padding: clamp(8px, 3vw, 24px);
+  }
+  #birthday-zones-preview * { box-sizing: border-box; }
+  #birthday-zones-preview [hidden] { display: none !important; }
+  #birthday-zones-preview .birthday-surface {
+    margin-inline: auto; max-width: 650px; min-width: 0;
+    background: var(--bz-paper); border: 1px solid var(--bz-line);
+    border-radius: 18px; padding: clamp(14px, 4vw, 30px);
+  }
+  #birthday-zones-preview .birthday-path { color: var(--bz-muted); font-size: 12px; margin-bottom: 14px; }
+  #birthday-zones-preview .birthday-path span { margin-inline: 4px; }
+  #birthday-zones-preview h2 { margin: 0; font: 400 clamp(26px, 5vw, 34px)/1.14 Georgia, serif; }
+  #birthday-zones-preview .birthday-subtitle { margin: 6px 0 19px; color: var(--bz-muted); }
+  #birthday-zones-preview .birthday-list-tools, #birthday-zones-preview .birthday-actions,
+  #birthday-zones-preview .birthday-receipt {
+    display: flex; flex-wrap: wrap; align-items: end; gap: 10px;
+  }
+  #birthday-zones-preview .birthday-list-tools { justify-content: space-between; margin-bottom: 6px; }
+  #birthday-zones-preview .birthday-list-tools span { color: var(--bz-muted); font-size: 13px; }
+  #birthday-zones-preview .birthday-actions { margin-top: 16px; }
+  #birthday-zones-preview .birthday-actions label { display: grid; gap: 5px; min-width: 0; flex: 1 1 155px; }
+  #birthday-zones-preview input:not([type="checkbox"]), #birthday-zones-preview select {
+    width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+    border: 1px solid var(--bz-line); border-radius: 8px;
+    color: var(--bz-ink); background: var(--bz-canvas); font: inherit; font-size: 16px;
+  }
+  #birthday-zones-preview .birthday-list { margin-top: 7px; }
+  #birthday-zones-preview .birthday-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px;
+    border-bottom: 1px solid var(--bz-line); padding-inline: 6px;
+  }
+  #birthday-zones-preview .birthday-row:has(input:checked) { background: var(--bz-sage); }
+  #birthday-zones-preview .birthday-row label {
+    display: flex; align-items: center; gap: 10px; min-height: 53px; overflow-wrap: anywhere;
+  }
+  #birthday-zones-preview .birthday-row label span { display: grid; }
+  #birthday-zones-preview .birthday-row small { color: var(--bz-muted); font-size: 12px; }
+  #birthday-zones-preview input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--bz-green); }
+  #birthday-zones-preview button {
+    font: inherit; font-weight: 600; min-height: 44px; padding: 8px 12px;
+    border: 1px solid transparent; border-radius: 8px;
+  }
+  #birthday-zones-preview .birthday-primary { background: var(--bz-green); color: var(--bz-on-green); }
+  #birthday-zones-preview .birthday-primary:disabled { background: var(--bz-canvas); color: var(--bz-muted); border-color: var(--bz-line); }
+  #birthday-zones-preview .birthday-quiet { background: transparent; color: var(--bz-green); }
+  #birthday-zones-preview .birthday-back { margin: -5px 0 7px -8px; }
+  #birthday-zones-preview .birthday-delivery, #birthday-zones-preview .birthday-receipt {
+    background: var(--bz-sage); border-radius: 10px; padding: 10px 12px;
+  }
+  #birthday-zones-preview .birthday-delivery { margin-top: 16px; }
+  #birthday-zones-preview .birthday-delivery strong, #birthday-zones-preview .birthday-delivery small { display: block; }
+  #birthday-zones-preview .birthday-delivery strong { margin-bottom: 5px; }
+  #birthday-zones-preview .birthday-delivery small { margin-top: 6px; color: var(--bz-muted); }
+  #birthday-zones-preview .birthday-receipt { align-items: center; justify-content: space-between; margin-bottom: 12px; padding-block: 0; }
+  #birthday-zones-preview .birthday-review-list { margin: 0; padding: 0; list-style: none; }
+  #birthday-zones-preview .birthday-review-list li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--bz-line); }
+  #birthday-zones-preview .birthday-review-list span { color: var(--bz-muted); }
+  @media (max-width: 400px) {
+    #birthday-zones-preview .birthday-actions > label, #birthday-zones-preview .birthday-primary { flex-basis: 100%; }
+    #birthday-zones-preview .birthday-row button { padding-inline: 6px; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('birthday-zones-preview');
+  const find = selector => root.querySelector(selector);
+  const zones = new Map([
+    ['Australia/Sydney', 'Sydney'],
+    ['Europe/London', 'London'],
+    ['America/Toronto', 'Toronto'],
+    ['America/Vancouver', 'Vancouver'],
+    ['America/Edmonton', 'Calgary'],
+    ['America/Halifax', 'Halifax'],
+    ['Pacific/Auckland', 'Auckland'],
+  ]);
+  const myZone = 'Australia/Sydney';
+  const people = [
+    { name: 'Alex', birthday: 10, zone: '', days: null, candidate: true },
+    { name: 'Grace', birthday: 12, zone: 'Europe/London', days: 0 },
+    { name: 'Jamie', birthday: 10, zone: 'America/Toronto', days: 0 },
+    { name: 'Sam', birthday: 16, zone: '', days: null, candidate: true },
+    { name: 'Taylor', birthday: 23, zone: '', days: null, candidate: true },
+  ];
+  const selected = new Set();
+  const candidates = people.filter(entry => entry.candidate);
+  let imported = [];
+  let importedOnly = false;
+  let visiblePeople = [];
+  const importForm = find('[data-import-form]');
+  const importReview = find('[data-review-import]');
+  const bulkZone = find('#bz-zone');
+  const personZone = find('#bz-person-zone');
+  const timing = find('#bz-timing');
+  const days = find('#bz-days');
+  const search = find('#bz-search');
+  const review = find('[data-review]');
+  let person;
+  let undo;
+  let changes = [];
+  let personTrigger;
+  const zoneName = zone => zones.get(zone) ?? 'Use my time zone';
+  const dateForBirthday = day => Date.UTC(2027, 0, day);
+  const offsetDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+
+  function addZones(select, placeholder) {
+    if (placeholder) {
+      const option = new Option('Choose a city…', '__choose__');
+      option.disabled = true;
+      select.add(option);
+    }
+    select.add(new Option('Use my time zone (Sydney)', ''));
+    for (const [value, city] of zones) select.add(new Option(city, value));
+    select.selectedIndex = 0;
+  }
+
+  function show(screen, focus) {
+    for (const section of root.querySelectorAll('[data-screen]')) {
+      section.hidden = section.dataset.screen !== screen;
+    }
+    if (focus) focus.focus();
+  }
+
+  function updateSelection() {
+    find('[data-count]').textContent = selected.size + ' selected';
+    review.disabled = bulkZone.value === '__choose__' ||
+      !Array.from(selected).some(entry => entry.zone !== bulkZone.value);
+  }
+
+  function renderList() {
+    const list = find('[data-list]');
+    list.replaceChildren();
+    visiblePeople = importedOnly ? imported : people.filter(entry => !entry.candidate || imported.includes(entry));
+    for (const entry of visiblePeople) {
+      const row = document.createElement('div');
+      row.className = 'birthday-row';
+      row.hidden = !entry.name.toLowerCase().includes(search.value.trim().toLowerCase());
+
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selected.has(entry);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selected.add(entry);
+        else selected.delete(entry);
+        updateSelection();
+      });
+      const text = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = entry.name;
+      const zone = document.createElement('small');
+      zone.textContent = entry.zone ? zoneName(entry.zone) : 'Uses your time zone';
+      text.append(name, zone);
+      label.append(checkbox, text);
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'birthday-quiet';
+      edit.textContent = 'Reminder';
+      edit.setAttribute('aria-label', 'Reminder for ' + entry.name);
+      edit.addEventListener('click', () => openPerson(entry, edit));
+
+      row.append(label, edit);
+      list.append(row);
+    }
+    find('[data-empty]').hidden = Array.from(list.children).some(row => !row.hidden);
+    updateSelection();
+  }
+
+  function stamp(timeZone) {
+    const clock = new Intl.DateTimeFormat('en-GB', {
+      timeZone, year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+    });
+    return timestamp => {
+      const parts = Object.fromEntries(clock.formatToParts(timestamp).map(part => [part.type, Number(part.value)]));
+      return {
+        date: Date.UTC(parts.year, parts.month - 1, parts.day),
+        minutes: parts.hour * 60 + parts.minute,
+      };
+    };
+  }
+
+  function delivery(zone, targetDate, hasPersonZone) {
+    const personClock = stamp(zone);
+    const myClock = stamp(myZone);
+    let firstShared;
+    let firstForThem;
+    for (let minute = -14 * 60; minute < 36 * 60; minute += 15) {
+      const candidate = targetDate + minute * 60000;
+      const theirs = personClock(candidate);
+      if (theirs.date !== targetDate) continue;
+      const mine = myClock(candidate).minutes;
+      if (mine === 8 * 60 && (!hasPersonZone || (theirs.minutes >= 9 * 60 && theirs.minutes < 18 * 60))) {
+        return { timestamp: candidate, reason: hasPersonZone ? '8 am in Sydney falls in their daytime.' : 'This birthday uses your time zone.' };
+      }
+      if (theirs.minutes >= 9 * 60 && theirs.minutes < 18 * 60) {
+        firstForThem ??= candidate;
+        if (mine >= 9 * 60 && mine < 18 * 60) firstShared ??= candidate;
+      }
+    }
+    if (firstShared !== undefined) {
+      return { timestamp: firstShared, reason: 'First time you’re both between 9 am and 6 pm.' };
+    }
+    return { timestamp: firstForThem, reason: 'Your daytime hours don’t overlap. Delivery follows their daytime.' };
+  }
+
+  function displayTime(timestamp, timeZone) {
+    const date = new Intl.DateTimeFormat('en-GB', {timeZone, day: 'numeric', month: 'short'}).format(timestamp);
+    const time = new Intl.DateTimeFormat('en-AU', {timeZone, hour: 'numeric', minute: '2-digit', hour12: true}).format(timestamp);
+    return date + ', ' + time + ' ' + zoneName(timeZone);
+  }
+
+  function preview() {
+    const isBefore = timing.value === 'before';
+    find('[data-days-field]').hidden = !isBefore;
+    days.disabled = !isBefore;
+    find('[data-save]').disabled = !days.validity.valid;
+    const local = find('[data-local]');
+    const their = find('[data-their]');
+    const rule = find('[data-rule]');
+    their.textContent = '';
+    rule.textContent = '';
+    if (timing.value === 'off' || !days.validity.valid) {
+      local.textContent = timing.value === 'off' ? 'Off' : 'Enter 1 to 90 days.';
+      return;
+    }
+    const zone = personZone.value || myZone;
+    const lead = isBefore ? days.valueAsNumber : 0;
+    const date = dateForBirthday(person.birthday - lead);
+    const result = delivery(zone, date, Boolean(personZone.value));
+    local.textContent = displayTime(result.timestamp, myZone) + ' for you';
+    if (zone !== myZone) their.textContent = displayTime(result.timestamp, zone) + ' for ' + person.name;
+    rule.textContent = result.reason;
+  }
+
+  function openPerson(entry, trigger) {
+    person = entry;
+    personTrigger = trigger;
+    find('#bz-person-title').textContent = entry.name + '’s birthday reminder';
+    find('[data-person-date]').textContent = offsetDate.format(dateForBirthday(entry.birthday)) + ' birthday';
+    personZone.value = entry.zone;
+    timing.value = entry.days === null ? 'off' : entry.days === 0 ? 'on' : 'before';
+    days.value = entry.days || 7;
+    preview();
+    show('person', find('#bz-person-title'));
+  }
+
+  function receipt(message, canUndo = false) {
+    find('[data-receipt]').hidden = false;
+    find('[data-receipt-text]').textContent = message;
+    find('[data-undo]').hidden = !canUndo;
+  }
+
+  function openBulk(onlyImported) {
+    importedOnly = onlyImported;
+    selected.clear();
+    search.value = '';
+    bulkZone.selectedIndex = 0;
+    find('[data-show-all]').hidden = !onlyImported;
+    find('[data-bulk-subtitle]').textContent = onlyImported
+      ? 'Showing the people you just imported. Select everyone who shares a time zone.'
+      : 'Set the same time zone for everyone you select.';
+    renderList();
+    show('bulk', find('#bz-bulk-title'));
+  }
+
+  function importedSelection() {
+    return Array.from(new FormData(importForm).getAll('person'), Number).map(index => candidates[index]);
+  }
+
+  const candidateList = find('[data-import-people]');
+  for (const [index, entry] of candidates.entries()) {
+    const row = document.createElement('div');
+    row.className = 'birthday-row';
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'person';
+    checkbox.value = index;
+    const text = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = entry.name;
+    const date = document.createElement('small');
+    date.textContent = offsetDate.format(dateForBirthday(entry.birthday));
+    text.append(name, date);
+    label.append(checkbox, text);
+    row.append(label);
+    candidateList.append(row);
+  }
+  importForm.addEventListener('change', () => {
+    importReview.disabled = importedSelection().length === 0;
+  });
+  importForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const pending = importedSelection();
+    if (!pending.length) return;
+    const summary = find('[data-import-summary]');
+    summary.replaceChildren();
+    for (const entry of pending) {
+      const item = document.createElement('li');
+      item.textContent = entry.name + ' · ' + offsetDate.format(dateForBirthday(entry.birthday));
+      summary.append(item);
+    }
+    show('import-review', find('#bz-import-review-title'));
+  });
+  find('[data-import-back]').addEventListener('click', () => show('import', importReview));
+  find('[data-import-apply]').addEventListener('click', () => {
+    imported = importedSelection();
+    find('[data-import-result]').textContent = imported.length === 1 ? '1 birthday imported' : imported.length + ' birthdays imported';
+    show('import-done', find('#bz-import-done-title'));
+  });
+  find('[data-import-zones]').addEventListener('click', () => openBulk(true));
+  find('[data-show-all]').addEventListener('click', () => openBulk(false));
+  find('[data-import-finish]').addEventListener('click', () => show('birthdays', find('#bz-birthdays-title')));
+  find('[data-open-bulk]').addEventListener('click', () => openBulk(false));
+
+  addZones(bulkZone, true);
+  addZones(personZone, false);
+  search.addEventListener('input', () => {
+    for (const [index, row] of Array.from(find('[data-list]').children).entries()) {
+      row.hidden = !visiblePeople[index].name.toLowerCase().includes(search.value.trim().toLowerCase());
+    }
+    find('[data-empty]').hidden = Array.from(find('[data-list]').children).some(row => !row.hidden);
+  });
+  bulkZone.addEventListener('change', updateSelection);
+  find('[data-bulk]').addEventListener('submit', event => {
+    event.preventDefault();
+    if (review.disabled) return;
+    const newZone = bulkZone.value;
+    changes = people.filter(entry => selected.has(entry) && entry.zone !== newZone)
+      .map(entry => ({ entry, oldZone: entry.zone, newZone }));
+    const count = changes.length;
+    const label = count === 1 ? '1 person' : count + ' people';
+    find('[data-review-summary]').textContent = 'Update the birthday time zone for ' + label + '.';
+    find('[data-apply]').textContent = 'Apply to ' + label;
+    const list = find('[data-review-list]');
+    list.replaceChildren();
+    for (const change of changes) {
+      const line = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = change.entry.name;
+      const transition = document.createElement('span');
+      transition.textContent = zoneName(change.oldZone) + ' → ' + zoneName(newZone);
+      line.append(name, transition);
+      list.append(line);
+    }
+    show('review', find('#bz-review-title'));
+  });
+  find('[data-back-review]').addEventListener('click', () => show('bulk', review));
+  find('[data-apply]').addEventListener('click', () => {
+    for (const change of changes) change.entry.zone = change.newZone;
+    undo = changes;
+    selected.clear();
+    search.value = '';
+    bulkZone.selectedIndex = 0;
+    renderList();
+    receipt('Time zone updated for ' + (changes.length === 1 ? '1 person.' : changes.length + ' people.'), true);
+    show('bulk', find('[data-undo]'));
+  });
+  find('[data-undo]').addEventListener('click', () => {
+    for (const change of undo) change.entry.zone = change.oldZone;
+    undo = null;
+    renderList();
+    receipt('Time zone changes undone.');
+    search.focus();
+  });
+  find('[data-back-person]').addEventListener('click', () => show('bulk', personTrigger));
+  find('[data-person-form]').addEventListener('input', preview);
+  find('[data-person-form]').addEventListener('submit', event => {
+    event.preventDefault();
+    person.zone = personZone.value;
+    person.days = timing.value === 'off' ? null : timing.value === 'on' ? 0 : days.valueAsNumber;
+    undo = null;
+    renderList();
+    receipt('Reminder settings saved for ' + person.name + '.');
+    const index = visiblePeople.indexOf(person);
+    show('bulk', find('[data-list]').children[index].querySelector('button'));
+  });
+})();
+</script>
+</body>
+</html>
