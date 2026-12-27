@@ -32,6 +32,9 @@ Agreed baseline: 26 October 2026; updated 4 November 2026. Accepted choices guid
 The [Planner design](planner-design.md) covers the agreed split between tasks,
 reminders and events and the interactive mockups for reviewing it.
 
+The [mobile navigation design](mobile-navigation.md) records the approved app
+shell, where existing actions move, and the interactive comparison.
+
 ## UI and boundary decisions — 27 November 2026
 
 Events is the first implemented category, reusing dated birthdays and preparation tasks. Assistant and Settings have dedicated views; Meals, Shopping and Stock have explicit planned-capability screens. Preserve conversation-based privacy for existing records. Browser and tool adapters invoke shared application operations with a server-resolved principal; operations own scope checks and transactions. General preferences remain native curated memory, while occasion notes stay on their dated record. Future structured settings must be injected into current agent context without becoming a duplicated native-memory authority. Meal/shopping proposals require an explicit acceptance operation before transactional writes. See [UI and application boundary](ui-and-application-boundary.md) for the implemented scope and future acceptance/correction contracts.

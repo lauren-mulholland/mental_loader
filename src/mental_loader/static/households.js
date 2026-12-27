@@ -4,6 +4,7 @@ let householdRequest = null;
 let sharedInvitationId = null;
 
 function showHouseholdPanel(panel) {
+  closeMobileMenus();
   $('#workspace').hidden = true;
   $('#login-screen').hidden = false;
   showAuthPanel(panel, true);

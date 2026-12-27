@@ -58,6 +58,8 @@ function signedOut() {
   refreshAgain = false;
   lastMessageSignature = '';
   $('#message-input').value = '';
+  closeMobileMenus();
+  showMobileConversationScope(false);
   drafts.clear();
   clearEventState();
   clearAppointments();
@@ -117,12 +119,25 @@ async function loadConversations(preferred) {
     $('#participant-select').replaceChildren();
   }
   conversation = next;
+  showMobileConversationScope(rows.find((row) => row.id === next).visibility === 'private');
   $('#conversations').replaceChildren();
   rows.forEach((row, index) => {
     const kind = row.visibility === 'private' ? 'Private chat' : 'Household chat';
     const button = textElement('button', `${kind} ${rows.length - index} · ${new Date(row.created_at).toLocaleDateString()}`);
     button.classList.toggle('active', row.id === conversation);
-    button.onclick = () => loadConversations(row.id).then(refresh).catch((error) => notice(error.message));
+    button.setAttribute('aria-pressed', String(row.id === conversation));
+    button.onclick = async () => {
+      clearConversationError();
+      try {
+        await loadConversations(row.id);
+        if ($('#mobile-conversations').open) {
+          $('#mobile-conversations').close();
+          // The private-chat trigger disappears when returning to a household chat.
+          if (document.activeElement === document.body) $('#mobile-nav [aria-current]')?.focus();
+        }
+        await refresh();
+      } catch (error) { reportConversationError(error); }
+    };
     $('#conversations').append(button);
   });
   history.replaceState(null, '', `/?conversation=${encodeURIComponent(conversation)}&view=${currentView}`);
@@ -238,6 +253,8 @@ async function enter() {
   $('#household-settings-name').textContent = me.household;
   $('#household-owner-controls').hidden = me.role !== 'owner';
   $('#household-name').textContent = me.household;
+  $('#mobile-household').textContent = me.household;
+  $('#mobile-switch-household-name').textContent = me.household;
   $('#ai-badge').textContent = me.ai_enabled ? 'Hermes enabled · request limit' : 'Hermes off · No model spend';
   $('#push-status').textContent = me.push_configured ? 'Ready to connect this device.' : 'Generate VAPID keys to enable push.';
   $('#login-screen').hidden = true;
@@ -429,24 +446,23 @@ $('#message-form').onsubmit = async (event) => {
   finally { $('#send').disabled = false; }
 };
 
-$('#new-chat').onclick = async () => {
+async function createConversation(isPrivate) {
+  clearConversationError();
   try {
-    const row = await api('/api/conversations', { method: 'POST' });
+    const options = { method: 'POST' };
+    if (isPrivate) options.body = JSON.stringify({ visibility: 'private' });
+    const row = await api('/api/conversations', options);
     setView('assistant');
     await loadConversations(row.id);
+    if ($('#mobile-conversations').open) {
+      $('#mobile-conversations').close();
+      revealSection($('#chat-heading'));
+    }
     await refresh();
-  } catch (error) { notice(error.message); }
-};
-$('#new-private-chat').onclick = async () => {
-  try {
-    const row = await api('/api/conversations', {
-      method: 'POST', body: JSON.stringify({ visibility: 'private' }),
-    });
-    setView('assistant');
-    await loadConversations(row.id);
-    await refresh();
-  } catch (error) { notice(error.message); }
-};
+  } catch (error) { reportConversationError(error); }
+}
+$('#new-chat').onclick = () => createConversation(false);
+$('#new-private-chat').onclick = () => createConversation(true);
 
 async function loadParticipants() {
   const selected = conversation;
@@ -622,7 +638,10 @@ async function logout() {
     if (subscription) await subscription.unsubscribe();
   } catch (error) { notice(error.message); }
 }
-$('#logout').onclick = logout;
+$('#logout').onclick = () => {
+  closeMobileMenus();
+  return logout();
+};
 
 $('#notifications').onclick = async () => {
   try {
@@ -764,6 +783,75 @@ let currentView = 'planner';
 let plannerNotification = new URLSearchParams(location.search).get('notification');
 let birthdayNotification = new URLSearchParams(location.search).get('birthday');
 let assistantOpen = false;
+const mobileLayout = window.matchMedia('(max-width: 650px)');
+const desktopCategoryButtons = [...document.querySelectorAll('#category-nav [data-view]')];
+const mobileSecondaryViews = ['settings', 'meals', 'shopping', 'stock'];
+
+function closeMobileMenus() {
+  for (const sheet of document.querySelectorAll('.mobile-sheet[open]')) sheet.close();
+}
+
+function showMobileConversationScope(isPrivate) {
+  $('#mobile-private-scope').hidden = !isPrivate;
+  $('#mobile-household').hidden = isPrivate;
+}
+
+function clearConversationError() {
+  $('#mobile-conversation-error').hidden = true;
+}
+
+function reportConversationError(error) {
+  if (!$('#mobile-conversations').open) {
+    notice(error.message);
+    return;
+  }
+  const feedback = $('#mobile-conversation-error');
+  feedback.textContent = error.message;
+  feedback.hidden = false;
+}
+
+function syncMobileLayout() {
+  if (mobileLayout.matches) {
+    const navigation = $('#mobile-nav');
+    for (const view of ['planner', 'events', 'care', 'assistant']) {
+      navigation.insertBefore($(`#category-nav [data-view="${view}"]`), $('#mobile-more-button'));
+    }
+    for (const view of mobileSecondaryViews) {
+      $('#mobile-secondary-nav').append($(`#category-nav [data-view="${view}"]`));
+    }
+    $('.mobile-account-actions').append($('#switch-household'), $('#logout'));
+    $('.mobile-conversation-actions').append($('#conversations'), $('#new-chat'), $('#new-private-chat'));
+  } else {
+    const hadOpenSheet = Boolean($('.mobile-sheet[open]'));
+    closeMobileMenus();
+    $('#category-nav').append(...desktopCategoryButtons);
+    $('#household-name').after($('#switch-household'));
+    $('.sidebar-bottom').append($('#logout'));
+    $('#desktop-chat-actions').append($('#new-chat'));
+    $('#desktop-chat-actions').after($('#new-private-chat'), $('#conversations'));
+    if (hadOpenSheet) $('#category-nav [aria-current]')?.focus();
+  }
+}
+
+function openMobileConversations() {
+  clearConversationError();
+  $('#mobile-conversations').showModal();
+}
+
+$('#mobile-more-button').onclick = () => $('#mobile-more').showModal();
+$('#mobile-private-scope').onclick = openMobileConversations;
+$('#mobile-chat-picker').onclick = openMobileConversations;
+for (const sheet of document.querySelectorAll('.mobile-sheet')) {
+  sheet.addEventListener('click', (event) => {
+    if (event.target !== sheet) return;
+    const bounds = sheet.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) sheet.close();
+  });
+}
+mobileLayout.addEventListener('change', syncMobileLayout);
+if (mobileLayout.matches) syncMobileLayout();
+
 function openAssistant(target = $('#chat-heading')) {
   if (currentView !== 'events') setView('assistant');
   else { assistantOpen = true; setView('events'); }
@@ -784,6 +872,9 @@ function setView(view, focus = false) {
     if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  const more = $('#mobile-more-button');
+  if (mobileSecondaryViews.includes(view)) more.setAttribute('aria-current', 'page');
+  else more.removeAttribute('aria-current');
   $('#events-workspace').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
@@ -816,9 +907,10 @@ function setView(view, focus = false) {
   if (view === 'care' && me) void loadCare();
   if (conversation) void loadAppointments();
 }
-document.querySelectorAll('[data-view]').forEach((button) => {
+desktopCategoryButtons.forEach((button) => {
   button.onclick = () => {
-    if (button.dataset.view === 'assistant' && currentView === 'events') openAssistant();
+    closeMobileMenus();
+    if (!mobileLayout.matches && button.dataset.view === 'assistant' && currentView === 'events') openAssistant();
     else {
       if (button.dataset.view === 'events') showEventsHome(false);
       setView(button.dataset.view, true);

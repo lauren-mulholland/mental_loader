@@ -153,6 +153,12 @@
   </div>
 
   <div id="workspace" class="workspace" hidden>
+    <header class="mobile-header">
+      <a class="wordmark" href="/">m. <span>mental loader</span></a>
+      <span id="mobile-household"></span>
+      <button id="mobile-private-scope" class="quiet" type="button" aria-haspopup="dialog"
+        aria-controls="mobile-conversations" hidden>Private chat</button>
+    </header>
     <aside class="sidebar">
       <a class="wordmark" href="/">m. <span>mental loader</span></a>
       <nav id="category-nav" aria-label="Household sections">
@@ -167,9 +173,17 @@
       </nav>
       <p class="eyebrow">Your household</p>
       <h2 id="household-name">Household</h2>
-      <button id="switch-household" class="quiet" type="button" data-household-open="household-picker-panel" hidden>Switch household</button>
+      <button id="switch-household" class="quiet" type="button" data-household-open="household-picker-panel" hidden>
+        Switch household <small id="mobile-switch-household-name"></small>
+      </button>
       <p class="sidebar-note">Make room for everything else.</p>
-      <div class="section-label"><span>Conversations</span><button id="new-chat" class="quiet" aria-label="New conversation">+</button></div>
+      <div class="section-label" id="desktop-chat-actions">
+        <span>Conversations</span>
+        <button id="new-chat" class="quiet" aria-label="New conversation">
+          <span class="desktop-chat-label" aria-hidden="true">+</span>
+          <span class="mobile-chat-label" aria-hidden="true">＋ New conversation</span>
+        </button>
+      </div>
       <button id="new-private-chat" class="quiet" disabled>＋ New private chat</button>
       <nav id="conversations" aria-label="Saved conversations"></nav>
       <div class="sidebar-bottom">
@@ -639,7 +653,13 @@
           </dialog>
         </div>
         <section id="assistant-panel" class="chat-panel" hidden aria-labelledby="chat-heading">
-          <div class="panel-heading"><div><span class="status-dot"></span><h2 id="chat-heading" tabindex="-1">Household chat</h2></div><span id="chat-visibility" class="muted">Shared with your household</span><button id="assistant-close" type="button" class="quiet" aria-label="Close assistant">×</button></div>
+          <div class="panel-heading">
+            <div><span class="status-dot"></span><h2 id="chat-heading" tabindex="-1">Household chat</h2></div>
+            <span id="chat-visibility" class="muted">Shared with your household</span>
+            <button id="mobile-chat-picker" type="button" class="quiet" aria-haspopup="dialog"
+              aria-controls="mobile-conversations">Conversations</button>
+            <button id="assistant-close" type="button" class="quiet" aria-label="Close assistant">×</button>
+          </div>
           <details id="participants-panel" hidden>
             <summary>Manage participants</summary>
             <p class="fine">Adding someone gives them access to this chat’s saved messages and reminders.</p>
@@ -756,6 +776,27 @@
           </section>
       </div>
     </main>
+    <nav id="mobile-nav" aria-label="Household sections">
+      <button id="mobile-more-button" type="button" aria-haspopup="dialog" aria-controls="mobile-more">
+        <span aria-hidden="true">⋯</span> More
+      </button>
+    </nav>
+    <dialog id="mobile-more" class="mobile-sheet" aria-labelledby="mobile-more-title">
+      <header>
+        <h2 id="mobile-more-title">More</h2>
+        <form method="dialog"><button class="quiet">Done</button></form>
+      </header>
+      <nav id="mobile-secondary-nav" aria-label="More household sections"></nav>
+      <div class="mobile-account-actions"></div>
+    </dialog>
+    <dialog id="mobile-conversations" class="mobile-sheet" aria-labelledby="mobile-conversations-title">
+      <header>
+        <h2 id="mobile-conversations-title">Conversations</h2>
+        <form method="dialog"><button class="quiet">Done</button></form>
+      </header>
+      <p id="mobile-conversation-error" class="mobile-sheet-error" role="alert" hidden></p>
+      <div class="mobile-conversation-actions"></div>
+    </dialog>
   </div>
   <div id="notice" role="alert" hidden></div>
 </body>
