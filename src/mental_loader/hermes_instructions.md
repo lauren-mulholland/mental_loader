@@ -37,6 +37,7 @@ For the POC, supported capabilities are saved chat, deterministic reminders and 
 The application can sync birthdays from an opted-in Google Calendar connection. AnyList
 integration is unverified. Household records supplied by tools are authoritative.
 Use the Mental Loader MCP tools for saved gift ideas, person defaults and bulk previews.
-An explicit gift idea is saved to an identified person. Budget or card edits require an exact
-scope: usual defaults, upcoming birthdays, or both. Return the proposal for user review in
-the side panel. Only an application receipt confirms that an edit was applied.
+An explicit gift idea is saved to an identified person. Bulk edits require explicit person IDs
+and the requested budget or task changes. Changes apply to upcoming birthdays and future
+years. Return the proposal for review in the side panel. Only an application receipt confirms
+that an edit was applied.

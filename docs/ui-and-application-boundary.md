@@ -1,18 +1,27 @@
 # Category UI and application boundary
 
-Implemented locally 27 November 2026 (Pacific/Honolulu). This is the first Events slice, retaining the existing plain HTML/CSS/JavaScript PWA, database and Hermes runtime. It introduces no migration, scheduler, preference database or framework. No production deployment or paid provider check is part of this change.
+The plain HTML, CSS and JavaScript app uses shared application operations for
+browser actions and Hermes tools.
 
 ## Screen design
 
-Events is the default screen: dated birthdays and gift preparation on the left, upcoming accessible tasks on the right. Phone layouts stack these cards. Both have direct forms, pending feedback and completion/edit actions; no inference is required. Ready/cancelled birthdays stop preparation; purchased birthdays remain open. Cancelled is the supported way to remove an occasion from active work while retaining its history. This slice does not implement hard deletion, recurring occasions, general event CRUD or automatic Calendar import.
+Planner opens on the household calendar and shows accessible tasks and reminders.
+Events manages imports, household defaults, individual birthday settings and
+holidays. Open a birthday in Planner to save notes or gift progress. Ready
+birthdays stop gift preparation and purchased birthdays keep it open. Cancelling
+a birthday removes it from active work and retains its history. The
+[approved Events design](events-redesign.md) maps the current controls and page links.
 
-The persistent navigation contains Events, Meals, Shopping, Stock & supplies, Assistant and Settings. Desktop uses a sidebar; phones use a compact two-row category menu. Meals, Shopping and Stock lead to explicit planned-capability screens; they do not pretend to have saved records or write APIs. The Assistant keeps the existing transcript, participant controls, draft, request status and polling. Gift ideas opens a draft in the Assistant and does not send it automatically. Settings contains account recovery/rotation, read-only Calendar connections, device notifications and a place for future category setup.
+The navigation includes Planner, Events, Care, Meals, Shopping, Stock & supplies,
+Assistant and Settings. The Assistant keeps the transcript, participants, draft,
+request status and polling. Asking for gift suggestions opens an editable draft.
+Settings holds account recovery, read-only Calendar connections and notifications.
 
 The selected conversation remains the existing privacy scope for birthdays and new reminders. Conversation selection is available in every view, with separate shared/private chat creation. The scope note explains privacy and the household display timezone. Upcoming tasks retain the existing behavior of showing every reminder the authenticated person can access, including their other chats. This preserves private records rather than moving them into a household-wide Events table. A later standalone event sharing model will need an explicit migration and permission design.
 
 The URL retains both conversation and view on reload. Existing notification URLs with only a conversation open the Assistant. Switching category does not create a new conversation or native session. New reminder dates are entered in the explicitly labeled device timezone and sent with a UTC offset; saved task times display in the household timezone. Birthday preparation remains 09:00 in the household timezone across daylight-saving changes.
 
-Failed birthday saves keep the form and birthday UUID; failed reminder submissions keep their request UUID until the content or conversation changes. Submit buttons are disabled during saves. Empty Events and upcoming lists give a direct next step. Provider downtime does not disable these forms.
+Failed birthday saves keep the form and birthday UUID; failed reminder submissions keep their request UUID until the content or conversation changes. Submit buttons are disabled during saves. Provider downtime does not disable these forms.
 
 ## Implemented operation contract
 
@@ -47,7 +56,8 @@ Existing `agents.py` continues to own request/session translation, runtime routi
 
 | Information | Authority | Correction path |
 | --- | --- | --- |
-| Birthday date, budget, progress, preparation lead time and notes for this dated occasion | Application birthday record | Direct save or authorized tool save. Tools must reread the record before using its fields. Occasion notes are not a general recipient preference profile. |
+| Recurring birthday tasks, gift budget and preparation lead time | Application household defaults and per-person overrides | Edit in Events. The app reconciles upcoming birthdays and their tasks. |
+| Birthday date, progress and notes for a dated occasion | Application birthday record | Set the date through Calendar import or People. Save progress and notes on the birthday in Planner. Tools reread the stored record before using its fields. |
 | General tastes, favourite foods, routines and gift interests learned in conversation | Hermes native curated memory | Explicit correction through the Assistant using native memory; no app-side preference mirror is created. Existing native memory is not edited or erased by this change. |
 | Category selection, onboarding progress and explicit operational settings | Future structured app settings | Future direct settings API will validate and save them. Inject current settings into each agent request as authoritative structured context; do not also save them into native curated memory. |
 | Usual staples | Native preference until a dedicated editable setting is designed | Never infer current stock from it. Actual stock requires a timestamped application observation. |
@@ -64,4 +74,7 @@ Before Meals or Shopping gets write tools, implement an explicit `accept_meal_pl
 
 Automated checks exercise direct UI/tool parity, shared validation, birthday/reminder retry identities, scope enforcement without HTTP, and private-runtime read/write/completion denial across chats. Existing adapter tests retain distinct conversation/session keys and stable request identities using mocked provider responses; they do not prove live model tool selection.
 
-The isolated browser fixture runs with AI disabled on desktop and phone viewport sizes. It covers birthday creation/edit/completion/reload, failed-save draft retention/retry, direct reminder creation/completion, category navigation and chat draft retention. Screenshots contain synthetic data only in `.local/screenshots/categories/`. Separate browser checks cover adaptive polling and account/private-chat sharing/revocation. Real iPhone touch/notification delivery and hosted deployment remain separate checks.
+The local browser fixtures use simulated Google responses and AI disabled at desktop
+and mobile widths. They cover import, household defaults, person overrides, bulk task
+edits, Planner links, birthday notes and progress, and notification setup. Real device
+delivery and hosted deployment are separate checks.

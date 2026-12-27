@@ -17,7 +17,7 @@ from mental_loader.birthdays import (
     reconcile_task,
 )
 from mental_loader.integrations import calendar_events
-from mental_loader.planning import Defaults, Planning, Scope, pack
+from mental_loader.planning import Defaults, Planning, Scope
 from mental_loader.storage import (
     Birthday,
     BirthdayHeadsUp,
@@ -35,7 +35,6 @@ class SyncInput(Scope):
     enabled: bool
     review_id: UUID | None = None
     selected: list[int] = Field(default_factory=list, max_length=1000)
-    defaults: Defaults | None = None
     expected_defaults: Defaults | None = None
 
 
@@ -135,7 +134,7 @@ class BirthdaySync(Planning):
                 "keys": [item["key"] for item in entries],
                 "expires": (now() + timedelta(minutes=30)).isoformat(),
             }
-            self.save_settings(row, doc)
+            row.document = json.dumps(doc)
             return {
                 "review_id": review_id,
                 "people": [
@@ -191,18 +190,13 @@ class BirthdaySync(Planning):
             keys = review["keys"]
             if any(index < 0 or index >= len(keys) for index in body.selected):
                 raise ApplicationError(422, "Invalid birthday selection")
-            if body.defaults is not None:
+            if body.expected_defaults is not None:
                 current = Defaults.model_validate(doc["defaults"])
                 if body.expected_defaults != current:
                     raise ApplicationError(
                         409, "Birthday defaults changed. Start your review again."
                     )
-                doc["defaults"] = pack(body.defaults)
             selected = {keys[index] for index in body.selected}
-            pending_import = config.get("import_plan", {})
-            new_keys = selected & set(pending_import.get("keys", []))
-            if body.defaults is not None:
-                new_keys.update(selected - set(config.get("selected", [])))
             doc["sync"] = {
                 "user_id": tenant.user_id,
                 "state": "waiting",
@@ -210,27 +204,13 @@ class BirthdaySync(Planning):
                 "known": sorted(set(config.get("known", [])) | set(keys)),
                 "pending": sorted(set(config.get("pending", [])) - set(keys)),
             }
-            if new_keys:
-                doc["sync"]["import_plan"] = {
-                    "keys": sorted(new_keys),
-                    "defaults": doc["defaults"]
-                    if body.defaults is not None
-                    else pending_import["defaults"],
-                }
             doc.pop("calendar_review", None)
-            self.reconcile_selection(db, tenant, scope, doc, selected)
+            self.reconcile_selection(db, tenant, scope, selected)
             self.save_settings(row, doc)
             return {"enabled": True, "selected_count": len(selected)}
 
-    def reconcile_selection(self, db, tenant, scope, doc, selected):
+    def reconcile_selection(self, db, tenant, scope, selected):
         source = f"google:{tenant.user_id}:primary"
-        prefix = source + ":"
-        # Older rows stored the series-to-person link but had no per-instance key.
-        legacy_keys = {
-            person: digest(key.removeprefix(prefix))
-            for key, person in doc.get("calendar_people", {}).items()
-            if key.startswith(prefix)
-        }
         birthdays = db.scalars(
             select(Birthday)
             .where(
@@ -241,13 +221,7 @@ class BirthdaySync(Planning):
         )
         removed_people = set()
         for birthday in birthdays:
-            key = (
-                birthday.calendar_key
-                or legacy_keys.get(birthday.person_id)
-                or digest(birthday.event_id)
-            )
-            birthday.calendar_key = key
-            if key in selected or birthday.sync_excluded:
+            if birthday.calendar_key in selected or birthday.sync_excluded:
                 continue
             birthday.sync_excluded = True
             if birthday.person_id:
@@ -386,8 +360,6 @@ class BirthdaySync(Planning):
         count = 0
         sync = doc["sync"]
         selected = set(sync["selected"])
-        import_plan = sync.get("import_plan", {})
-        pending_keys = set(import_plan.get("keys", []))
         by_id = {event["id"]: event for event in events if event.get("id")}
         existing = {
             row.event_id: row
@@ -423,17 +395,12 @@ class BirthdaySync(Planning):
                     None,
                 )
             previous_plan = json.loads(birthday.actions or "{}")
-            if not previous_plan or (
-                excluded and item["key"] in pending_keys and not previous_plan.get("custom")
-            ):
+            if not previous_plan or excluded:
                 series_key = f"{source}:{identity(event)}"
                 birthday.person_id = birthday.person_id or series.get(series_key)
                 person = self.associate(doc, birthday)
                 series[series_key] = birthday.person_id
-                defaults = (
-                    import_plan["defaults"] if item["key"] in pending_keys else doc["defaults"]
-                )
-                self.apply_plan(db, actor, birthday, person["override"] or defaults)
+                self.apply_plan(db, actor, birthday, self.effective(doc, person))
             elif birthday.profile:
                 reconcile_task(db, actor, birthday)
             for other in related:
@@ -442,9 +409,4 @@ class BirthdaySync(Planning):
                     reconcile_task(db, actor, other)
                     cancel_birthday_suggestion(db, other)
             count += 1
-            pending_keys.discard(item["key"])
-        if pending_keys:
-            import_plan["keys"] = sorted(pending_keys)
-        else:
-            sync.pop("import_plan", None)
         return count

@@ -63,7 +63,8 @@ from mental_loader.planner import (
 )
 from mental_loader.planning import (
     ApplyInput,
-    BirthdayPlan,
+    BirthdayDate,
+    BirthdayProgress,
     BulkInput,
     IdeaInput,
     ManualBirthdayInput,
@@ -587,9 +588,13 @@ def create_app(settings=None, start_worker=True):
     def add_event_birthday(birthday_id: UUID, body: ManualBirthdayInput, tenant=Depends(household)):
         return planning.add_birthday(tenant, str(birthday_id), body)
 
-    @app.put("/api/events/birthday-plan")
-    def edit_birthday_plan(body: BirthdayPlan, tenant=Depends(household)):
-        return planning.edit_plan(tenant, body)
+    @app.put("/api/events/birthdays/{birthday_id}/progress")
+    def birthday_progress(birthday_id: UUID, body: BirthdayProgress, tenant=Depends(household)):
+        return planning.save_progress(tenant, str(birthday_id), body)
+
+    @app.put("/api/events/birthdays/{birthday_id}/date")
+    def birthday_date(birthday_id: UUID, body: BirthdayDate, tenant=Depends(household)):
+        return planning.save_date(tenant, str(birthday_id), body)
 
     @app.get("/api/events/birthdays/{birthday_id}/heads-up")
     def birthday_heads_up(birthday_id: UUID, tenant=Depends(personal)):
@@ -621,7 +626,7 @@ def create_app(settings=None, start_worker=True):
 
     @app.post("/api/events/preview")
     def preview_gift_edit(body: BulkInput, tenant=Depends(household)):
-        return planning.preview(tenant, body)
+        return planning.preview(tenant, body, assistant=False)
 
     @app.post("/api/events/apply")
     def apply_gift_edit(body: ApplyInput, tenant=Depends(household)):

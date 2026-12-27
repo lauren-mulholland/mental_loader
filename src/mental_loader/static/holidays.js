@@ -8,7 +8,6 @@ function clearHolidayState() {
   $('#holiday-preferences').hidden = true;
   $('#holiday-options').replaceChildren();
   $('#holiday-summary').textContent = '';
-  $('#open-holiday-preferences').setAttribute('aria-expanded', 'false');
   renderSelectedHoliday();
 }
 
@@ -25,15 +24,11 @@ function renderHolidaySummary() {
   renderSelectedHoliday();
 }
 
-function focusHoliday(id, reveal = false) {
+function focusHoliday(id) {
   focusedHoliday = id;
-  $('#occasion-panel').hidden = false;
+  showEventsScreen('occasion', '#occasion-heading');
   renderSelectedHoliday();
   renderOccasionSteps();
-  if (reveal) {
-    if (currentView !== 'events') setView('events');
-    revealSection($('#occasion-heading'));
-  }
 }
 
 function renderSelectedHoliday() {
@@ -41,8 +36,6 @@ function renderSelectedHoliday() {
   const record = eventBoard?.holidays?.occurrences.find(item => item.id === focusedHoliday);
   $('#birthdays').hidden = Boolean(record);
   $('#occasion-heading').textContent = record ? 'Holiday plan' : 'Birthday plan';
-  const showPicker = !record && $('#occasion-picker').options.length > 1;
-  $('#occasion-picker').hidden = $('#occasion-picker-label').hidden = !showPicker;
   panel.hidden = !record;
   renderBirthdayHeadsUp();
   renderOccasionNavigation();
@@ -52,17 +45,11 @@ function renderSelectedHoliday() {
   panel.replaceChildren();
   if (!record) return;
   const edit = actionButton('Edit holiday plan', () => openHolidayPreferences(record.holiday));
-  const back = actionButton('Back to birthdays', () => {
-    focusedHoliday = null;
-    renderSelectedHoliday();
-    renderOccasionSteps();
-    revealSection($('#occasion-heading'));
-  });
   panel.append(
     element('h3', record.title),
     element('p', dateLabel(record.date, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}), 'fine'),
     element('p', record.actions.map(action => holidayActivities[action]).join(' · '), 'fine'),
-    edit, back,
+    edit,
   );
 }
 
@@ -109,23 +96,22 @@ function openHolidayPreferences(holidayId) {
   const settings = eventBoard?.holidays;
   if (!settings) return;
   const plans = Object.fromEntries(Object.entries(settings.plans).map(([id, actions]) => [id, [...actions]]));
-  holidayDraft = {scope: conversation, revision: settings.revision, plans};
+  holidayDraft = {scope: conversation, revision: settings.revision, plans, fromOccasion: eventsScreen === 'occasion'};
   const fields = $('#holiday-options');
   const groups = settings.catalog.map(holiday => holidayOption(holiday, holidayDraft));
   fields.replaceChildren(...groups);
   $('#holiday-feedback').textContent = '';
-  $('#holiday-preferences').hidden = false;
-  $('#open-holiday-preferences').setAttribute('aria-expanded', 'true');
+  showEventsScreen('holidays', '#holiday-preferences-heading');
   const index = settings.catalog.findIndex(holiday => holiday.id === holidayId);
   if (index === -1) revealSection($('#holiday-preferences-heading'));
   else revealSection(groups[index], groups[index].querySelector('input'));
 }
 
 function closeHolidayPreferences() {
+  const fromOccasion = holidayDraft?.fromOccasion;
   holidayDraft = null;
-  $('#holiday-preferences').hidden = true;
-  $('#open-holiday-preferences').setAttribute('aria-expanded', 'false');
-  $('#open-holiday-preferences').focus();
+  if (fromOccasion && focusedHoliday) focusHoliday(focusedHoliday);
+  else showEventsHome();
 }
 
 async function submitHolidayPreferences(event) {

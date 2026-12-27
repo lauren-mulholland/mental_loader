@@ -23,7 +23,6 @@ function invalidatePlanner() {
   $('#planner-dialog-body').replaceChildren();
   $('#planner-lists').replaceChildren();
   $('#category-planner').replaceChildren();
-  $('#events-work-items').replaceChildren();
 }
 
 function clearPlanner() {
@@ -501,7 +500,7 @@ function openPlannerTask(id) {
   if (task.legacy && task.holiday_occurrence && task.conversation_id === conversation) {
     reminders.append(actionButton('Holiday plan', () => {
       $('#planner-dialog').close();
-      focusHoliday(task.holiday_occurrence, true);
+      focusHoliday(task.holiday_occurrence);
     }));
   }
   if (task.legacy && task.title === 'Check your private care plan') reminders.append(actionButton('Open Care', () => {
@@ -619,9 +618,6 @@ function renderPlanner() {
   if (currentView === 'planner') {
     if (plannerTab === 'calendar') renderCalendar();
     else plannerWorkPanel($('#planner-lists'), {view: plannerTab});
-  } else if (currentView === 'events') {
-    plannerWorkPanel($('#events-work-items'), {section: 'events', contextual: true});
-    renderPlannerPeople();
   } else if (['meals', 'shopping', 'stock'].includes(currentView)) {
     plannerWorkPanel($('#category-planner'), {section: currentView, contextual: true});
   } else if (currentView === 'care' && typeof renderCarePlanner === 'function') {
@@ -677,94 +673,12 @@ function openPlannerEvent(event) {
   plannerDialog(event.title, body);
 }
 
-function renderPlannerPeople() {
-  const host = $('#events-people');
-  host.replaceChildren();
-  for (const person of eventBoard?.people || []) {
-    const birthdays = eventBirthdays.filter(item => item.person_id === person.id && item.gift_status !== 'cancelled');
-    const birthday = birthdays.find(item => item.occasion_date >= inHouseholdDay()) || birthdays.at(-1);
-    const row = element('div', '', 'planner-row');
-    row.append(element('strong', person.name));
-    if (birthday) row.append(element('p', 'Birthday ' + dateLabel(birthday.occasion_date, {day: 'numeric', month: 'short'}), 'fine'));
-    if (person.ideas?.length) row.append(element('p', person.ideas.map(idea => idea.text).join(' · '), 'fine'));
-    const actions = element('div', '', 'planner-actions');
-    actions.append(actionButton('Edit birthday defaults', () => editPlannerPersonDefaults(person)),
-      actionButton('Gift ideas', () => openGiftIdeas(person.id)));
-    if (birthday) {
-      actions.append(actionButton('Birthday plan', () =>
-        openCalendarOccasion({birthday: birthday.id, scope: birthday.conversation_id}, false)));
-      for (const [action, label] of [['call', 'Plan birthday message'], ['gift', 'Plan birthday gift']]) {
-        if (!person.effective.actions.includes(action)) continue;
-        const gift = action === 'gift';
-        actions.append(actionButton(label, () => {
-          const date = gift ? plannerShift(birthday.occasion_date, -person.effective.lead_days) : birthday.occasion_date;
-          openPlannerTaskEditor({
-            section: 'events', person: person.id, eventKind: 'birthday', eventId: birthday.id,
-            due: birthday.occasion_date, title: gift ? 'Buy a birthday gift for ' + person.name : 'Message ' + person.name + ' for their birthday',
-            schedule: {first_at: date + 'T' + person.reminder_time, repeat: 'once'}, scheduleLabel: 'From ' + person.name + '’s birthday defaults.',
-          });
-        }));
-      }
-    }
-    if (!birthday) actions.append(actionButton('Add birthday', () => {
-      resetBirthday();
-      openBirthdayEditor();
-      $('#birthday-form').elements.person.value = person.id;
-      $('#birthday-form').elements.person.dispatchEvent(new Event('change'));
-    }));
-    row.append(actions);
-    host.append(row);
-  }
-  if (!host.childElementCount) host.append(element('p', 'No people added yet.', 'fine'));
-}
-
-function editPlannerPersonDefaults(person) {
-  const board = eventBoard;
-  const scope = conversation;
-  const options = structuredClone(person.effective);
-  const {form, finish} = plannerForm('Save defaults', async feedback => {
-    const latest = eventBoard?.people.find(item => item.id === person.id);
-    if (scope !== conversation || !latest) return;
-    if (JSON.stringify(latest.effective) !== JSON.stringify(person.effective) ||
-        latest.reminder_time !== person.reminder_time) {
-      feedback.textContent = 'This person’s defaults changed. Reopen the form to review them.';
-      return;
-    }
-    try {
-      await api('/api/events/people', {method: 'PUT', body: scopedBody({
-        revision: eventBoard.revision, defaults: eventBoard.defaults,
-        overrides: {[person.id]: inherit.checked ? null : options},
-        reminder_times: {[person.id]: time.value}, update_upcoming: false,
-      })});
-      $('#planner-dialog').close();
-      await refresh();
-    } catch (error) { feedback.textContent = error.message; }
-  });
-  const inherit = plannerField(form, 'Use household defaults', 'checkbox', !person.override);
-  const fields = element('fieldset', '', 'person-plan-fields');
-  fields.append(element('legend', 'Birthday plan', 'sr-only'));
-  addPlanFields(fields, options);
-  form.append(fields);
-  inherit.onchange = () => { fields.hidden = fields.disabled = inherit.checked; };
-  inherit.onchange();
-  const time = plannerField(form, 'Reminder time · ' + me.timezone, 'time', person.reminder_time);
-  time.required = true;
-  finish();
-  plannerDialog(person.name + '’s birthday defaults', form);
-}
-
 function bindPlanner() {
   $('#planner-close').onclick = () => $('#planner-dialog').close();
   $('#planner-dialog').addEventListener('close', () => {
     if (!$('#planner-dialog').open) plannerDialogTask = null;
   });
   $('#planner-add-event').onclick = openPlannerEventEditor;
-  $('#planner-bulk-gifts').onclick = () => {
-    $('#planning-settings').open = true;
-    const editor = $('#bulk-editor');
-    editor.open = true;
-    revealSection(editor, editor.querySelector('summary'));
-  };
   $('#planner-add-person').onclick = () => {
     const id = crypto.randomUUID();
     const {form, finish} = plannerForm('Save person', async feedback => {
@@ -772,6 +686,7 @@ function bindPlanner() {
         await api('/api/events/people', {method: 'POST', body: scopedBody({person_id: id, name: name.value})});
         $('#planner-dialog').close();
         await refresh();
+        openEventsPeople(id);
       } catch (error) { feedback.textContent = error.message; }
     });
     const name = plannerField(form, 'Name', 'text');

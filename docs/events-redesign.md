@@ -1,33 +1,29 @@
 # Household Events redesign
 
-See [Planner, tasks and reminders](planner-design.md) for the current mockup
-revision, where Planner holds the calendar and follow-ups and Events holds
-people, holidays and calendar setup. The notes below describe the earlier
-Events layout and the implemented appointment workflow.
+## Mobile-first birthday setup
 
-The user approved the [interactive desktop and mobile mockup](mockups/household-events.html)
-on 1 December 2026. Open the HTML file in a browser and use the Desktop and
-Mobile buttons to preview both layouts. The sample calendar, actions, and sync
-controls run locally inside the mockup.
+Approved on 27 December 2026. Open the [interactive Events mockup](mockups/events-birthday-settings.html) to try the import, settings, bulk review and Planner handoffs with sample data.
 
-Events is the household calendar. It starts with the current month and the next
-reminders. On desktop, reminders sit beside the calendar. On narrow screens,
-the first few reminders sit below the calendar controls and above the month.
-Choose a date or use Agenda to find an event, then open its details.
+Events opens with Google Calendar, then Household defaults, People, Bulk edit, manual birthday entry and Holidays. Each action opens a focused screen. The landing page shows a settings summary and keeps the people picker inside People. The app uses its existing navigation and selected household chat throughout.
 
-| Action | Approved location |
+| Action | Location and return path |
 | --- | --- |
-| Add an appointment or a birthday | **Add event** |
-| See prep and standalone reminders | **Upcoming reminders** |
-| Review a birthday or holiday plan | Open the event from the calendar or agenda |
-| Choose whose Google birthdays to sync, resync, or pause weekly sync | **Manage calendar sources** |
-| Change people defaults or holiday preferences, save a gift idea, or edit gift settings in bulk | **Planning settings** |
+| Find and import Google birthdays | **Events → Review birthday import**. Choose names and review what will be shared. **Edit defaults** returns to the selected names. **View birthdays in Planner** opens the month containing the first newly imported birthday, or the first synced birthday when there are no new ones. |
+| Connect Google Calendar | **Events → Connect Google Calendar** for the shared chat owner, or **Settings → Google Calendar**. Consent started from Events returns to birthday import. |
+| Refresh, pause or resume | **Events → Manage sync**. Resuming takes the owner through the current calendar selection. |
+| Set the usual birthday tasks, budget or gift reminder | **Events → Household defaults**. Saving updates upcoming birthdays that inherit the changed settings. |
+| Edit one person, their date of birth or gift ideas | **Events → People → Choose a person**. Custom settings override individual fields and tasks. **Use household defaults** clears the overrides. Add a person without a birthday when you only want to save ideas. **View birthday in Planner** opens their date. |
+| Change tasks or gift budgets for several people | **Events → Bulk edit → Choose people**. Search the list, select people, and check or uncheck the birthday tasks you want to change. **Varies by person** shows a mixed selection. Leaving that checkbox untouched preserves each person's setting. **Review changes** shows the actual changes per person, **Back to selection** keeps the draft, and **Apply changes** returns to Events with an undo action. |
+| Add a birthday manually | **Events → Add a birthday manually**, or **People → Add birthday** for someone without a date. Saving opens that birthday's month in Planner. |
+| Open or update an upcoming birthday | **Planner → Calendar → Open birthday**. Save notes and gift progress on the birthday. **Change birthday settings** and **Gift ideas** open the same person in Events. **Back to birthday** returns to that occurrence. **Back to Planner** restores the original calendar or task view. |
+| Set a private advance notification or add work for this birthday | Open the birthday in Planner. **Advance notification** links to notification Settings. **Add linked task** opens the Planner task editor. The existing shortcuts for a gift or message are under **More birthday actions**. |
+| Manage holidays | **Events → Holidays**, or open a holiday in Planner and choose **Edit holiday plan**. Saving from a holiday plan returns to that holiday. |
+| Find birthday setup from another page | **Planner → Calendar sources → Manage birthdays** and **Settings → Google Calendar → Manage in Events** both open the Events landing page. |
+| Find Events tasks and reminders | **Planner → Tasks** and **Planner → Reminders**. The Events settings page no longer repeats the work list. |
 
-The first implementation increment reorganized the calendar, reminders, and
-planning actions using the existing conversation permissions. The approved
-mockup also showed a manual appointment form with **Only me** as the default
-visibility and an option to share the appointment with the household. The
-newer direction below starts with appointments already booked in Google.
+Household defaults, per-person settings and bulk edits all reconcile the open task plan for upcoming birthdays immediately. Future imports and annual birthdays use the person's effective settings. Completed tasks, gift progress and notes stay with their occurrence. Settings edits leave past occurrences alone.
+
+The live Planner handoff uses the existing calendar and agenda rather than the compact sample list in the mockup. The import confirmation and holiday forms retain the existing sharing review and celebration options. All approved flows are in this increment. There is no later implementation increment for this mockup.
 
 ## Dedicated appointments calendar and follow-ups
 
@@ -62,27 +58,13 @@ For vet rechecks, the user records the month given by the vet and chooses a
 separate booking reminder date. Accepted rechecks use the existing notification
 delivery and appear as personal reminders.
 
-The Events review removed delivery codes and the model-status badge from the
-landing page, kept one birthday entry point, and made the current calendar
-date distinct from the selected date. The product keeps **Add birthday** as
-its manual entry point for this read-only increment. The live mobile
-navigation still takes more room than the compact mockup because it includes
-category navigation and conversation switching.
-
-The app follows the system colour scheme and uses the light and dark palettes
-from the approved mockups. Their Desktop preview still reflows when the
-available width is narrow. Compare the app and mockup at the same width and
-colour scheme. Events uses the mockup's month controls, calendar and reminder
-styling, and **Add reminder** dialog. It retains the actual household or private
-chat label, the shared app navigation, and the **Add birthday** entry point.
-
 ### Family profile and Care
 
 See [Family Care](family-care.md) for the approved mockup and implementation scope.
 
 Propose a dedicated **Care** tab for profiles, preventive guidance, and
-ongoing care. Events continues to show bookings, appointment follow-ups and
-accepted reminders. The Care tab owns profile-based suggestions and the
+ongoing care. Planner shows bookings, appointment follow-ups and accepted
+reminders. The Care tab owns profile-based suggestions and the
 conditions and medication records that support them.
 
 Provide a private **Family profile** within Care. Start with

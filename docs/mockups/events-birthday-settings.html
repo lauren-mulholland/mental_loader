@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Events birthday settings</title>
+  <style>
+    html { color-scheme: light dark; background: light-dark(#fff, #181818); }
+    body { margin: 0; padding: 1rem; }
+    .viz-dotted-background {
+      background-image: radial-gradient(light-dark(#d8d8d8, #414141) 1px, transparent 1px);
+      background-size: 14px 14px;
+    }
+    @media (max-width: 480px) { body { padding: 0; } }
+  </style>
+</head>
+<body>
+<div id="events-birthday-proposal" class="viz-dotted-background">
+  <style>
+    #events-birthday-proposal {
+      color-scheme: light dark;
+      --surface: light-dark(#f6f8f4, #171e1b);
+      --panel: light-dark(#fff, #222d27);
+      --ink: light-dark(#17261e, #edf5ef);
+      --quiet: light-dark(#4a6155, #b7c9bd);
+      --line: light-dark(#c8d6cc, #43584c);
+      --mint: light-dark(#245b46, #a6d9c1);
+      --button-ink: light-dark(#fff, #172f24);
+      padding: clamp(0px, 3vw, 24px);
+      font: 500 15px/1.48 system-ui, sans-serif;
+      color: var(--ink);
+    }
+    #events-birthday-proposal * { box-sizing: border-box; }
+    #events-birthday-proposal [hidden] { display: none !important; }
+    #events-birthday-proposal .phone {
+      max-width: 465px;
+      margin: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+    #events-birthday-proposal header { padding: 19px 20px 8px; }
+    #events-birthday-proposal h1,
+    #events-birthday-proposal h2 { font: 700 30px/1.18 Georgia, serif; margin: 0; }
+    #events-birthday-proposal h3 { margin: 0; font-size: 17px; }
+    #events-birthday-proposal p { margin: 0; }
+    #events-birthday-proposal .muted, #events-birthday-proposal small { color: var(--quiet); font-size: 13px; }
+    #events-birthday-proposal .brand { font-size: 13px; font-weight: 650; color: var(--mint); margin-bottom: 3px; }
+    #events-birthday-proposal main { padding: 8px 16px 19px; display: grid; gap: 13px; }
+    #events-birthday-proposal .box { border-radius: 15px; border: 1px solid var(--line); background: var(--panel); }
+    #events-birthday-proposal .import,
+    #events-birthday-proposal .form { padding: 14px; display: grid; gap: 10px; }
+    #events-birthday-proposal .import button { width: 100%; }
+    #events-birthday-proposal button, #events-birthday-proposal select,
+    #events-birthday-proposal input, #events-birthday-proposal textarea { font: inherit; color: inherit; }
+    #events-birthday-proposal button, #events-birthday-proposal select,
+    #events-birthday-proposal input:not([type=checkbox]), #events-birthday-proposal textarea {
+      min-height: 44px; padding: 8px 10px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--line);
+    }
+    #events-birthday-proposal button { font-weight: 650; cursor: pointer; }
+    #events-birthday-proposal button.primary { background: var(--mint); color: var(--button-ink); border-color: transparent; }
+    #events-birthday-proposal button.quiet { background: transparent; color: var(--mint); border-color: transparent; }
+    #events-birthday-proposal button:disabled { opacity: .55; cursor: default; }
+    #events-birthday-proposal .row {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; width: 100%; text-align: left; overflow-wrap: anywhere;
+    }
+    #events-birthday-proposal .settings .row {
+      padding: 9px 14px; border: 0; border-radius: 0; background: transparent; min-height: 55px;
+    }
+    #events-birthday-proposal .settings .row + .row { border-top: 1px solid var(--line); }
+    #events-birthday-proposal .row small, #events-birthday-proposal label.field { display: block; }
+    #events-birthday-proposal .chevron { font-size: 23px; color: var(--mint); }
+    #events-birthday-proposal .field > :is(input, select, textarea) { display: block; width: 100%; min-width: 0; margin-top: 4px; font-size: 16px; }
+    #events-birthday-proposal fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    #events-birthday-proposal .check { display: flex; align-items: center; min-height: 44px; gap: 9px; }
+    #events-birthday-proposal .check + .check { border-top: 1px solid var(--line); }
+    #events-birthday-proposal input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--mint); }
+    #events-birthday-proposal .form-inner { display: grid; gap: 9px; }
+    #events-birthday-proposal .form :is(details, fieldset) > summary { min-height: 44px; align-content: center; color: var(--mint); }
+    #events-birthday-proposal .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #events-birthday-proposal .heading { display: grid; gap: 4px; }
+    #events-birthday-proposal .heading h2 { font-size: 27px; }
+    #events-birthday-proposal .review-row { padding-top: 9px; border-top: 1px solid var(--line); }
+    #events-birthday-proposal .status:not(:empty) { padding: 9px 12px; border-radius: 10px; background: var(--panel); color: var(--mint); }
+    #events-birthday-proposal footer { display: flex; justify-content: space-around; border-top: 1px solid var(--line); padding: 3px 12px; }
+    #events-birthday-proposal footer button[aria-current=page] { color: var(--mint); text-decoration: underline; text-underline-offset: 4px; }
+  </style>
+  <div class="phone">
+    <header>
+      <p class="brand">Household planner</p>
+      <h1 id="birthday-proposal-title">Events</h1>
+    </header>
+    <main>
+      <p class="status" role="status" hidden></p>
+      <section data-page="home" class="box import" aria-labelledby="birthday-source-demo">
+        <div>
+          <h3 id="birthday-source-demo">Google Calendar</h3>
+          <p class="muted" data-sync-status>2 birthdays in Planner · Weekly sync on</p>
+        </div>
+        <button class="primary" data-go="import">Review birthday import</button>
+        <button class="quiet" data-go="sync">Manage sync</button>
+      </section>
+      <section data-page="home" aria-labelledby="birthday-settings-demo">
+        <h2 id="birthday-settings-demo" style="font-size:22px;margin:0 0 8px 3px">Birthdays</h2>
+        <div class="box settings">
+          <button class="row" data-go="defaults"><span>Household defaults<small data-summary></small></span><span class="chevron" aria-hidden="true">›</span></button>
+          <button class="row" data-go="person"><span>People<small>Settings, birthdays and gift ideas</small></span><span class="chevron" aria-hidden="true">›</span></button>
+          <button class="row" data-go="bulk"><span>Bulk edit<small>Change settings for selected people</small></span><span class="chevron" aria-hidden="true">›</span></button>
+        </div>
+        <button class="quiet" data-go="add">+ Add a birthday manually</button>
+      </section>
+      <section data-page="home" class="box settings">
+        <button class="row" data-go="holidays"><span>Holidays</span><span class="chevron" aria-hidden="true">›</span></button>
+      </section>
+      <div data-page="detail" hidden>
+        <button class="quiet" data-go="home" data-back>‹ Back to Events</button>
+      </div>
+      <section data-page="detail" data-view="sync" class="box form" hidden>
+        <h2>Calendar sync</h2>
+        <p class="muted">Google Calendar birthdays</p>
+        <button class="primary" data-sync-now>Sync now</button>
+        <button data-pause>Pause weekly sync</button>
+      </section>
+      <section data-page="detail" data-view="import" class="box form" hidden>
+        <h2>Review birthday import</h2>
+        <p class="muted">Choose which new birthdays to share with this household and show in Planner.</p>
+        <p class="row"><span data-summary></span><button class="quiet" data-go="defaults">Edit defaults</button></p>
+        <form class="form-inner" data-form="import">
+          <fieldset data-import-list></fieldset>
+          <button type="submit" class="primary" data-import-submit disabled>Import selected birthdays</button>
+        </form>
+      </section>
+      <form data-page="detail" data-view="defaults" class="box form" data-form="defaults" hidden>
+        <div class="heading"><h2>Household defaults</h2><p class="muted">Updates upcoming birthdays for people who use these settings.</p></div>
+        <label class="field">Gift budget (AUD)<input name="budget" type="number" min="0" max="100000" required inputmode="numeric"></label>
+        <label class="field">Gift reminder (days before)<input name="lead" type="number" min="0" max="90" required inputmode="numeric"></label>
+        <details data-celebrations><summary>Birthday tasks</summary></details>
+        <button class="primary" type="submit">Save household defaults</button>
+      </form>
+      <section data-page="detail" data-view="person" class="box form" hidden>
+        <h2>People</h2>
+        <label class="field">Choose a person<select data-person></select></label>
+        <form class="form-inner" data-form="person" hidden>
+          <p data-person-date class="muted"></p>
+          <label class="field">Birthday settings<select name="source"><option value="household">Use household defaults</option><option value="custom">Custom settings</option></select></label>
+          <p data-inherits class="muted"></p>
+          <fieldset data-custom hidden>
+            <label class="field">Gift budget (AUD)<input name="budget" type="number" min="0" max="100000" inputmode="numeric" required></label>
+            <label class="field">Gift reminder (days before)<input name="lead" type="number" min="0" max="90" inputmode="numeric" required></label>
+            <details data-celebrations><summary>Birthday tasks</summary></details>
+          </fieldset>
+          <button class="primary" type="submit">Save birthday settings</button>
+        </form>
+        <form class="form-inner" data-form="idea" hidden>
+          <div class="review-row"><h3>Gift ideas</h3><ul data-ideas hidden></ul></div>
+          <label class="field">New idea<input name="idea" required maxlength="150"></label>
+          <button class="quiet" type="submit">Save gift idea</button>
+        </form>
+      </section>
+      <form data-page="detail" data-view="bulk" class="box form" data-form="bulk" hidden>
+        <div class="heading"><h2>Bulk edit</h2><p class="muted">Choose who to update. Changes apply to their upcoming birthdays in Planner and each year going forward.</p></div>
+        <button type="button" class="row" data-pick aria-expanded="false" aria-controls="events-demo-pick"><span>Choose people</span><small data-picked>0 selected</small></button>
+        <div id="events-demo-pick" hidden>
+          <label class="field">Search names<input type="search" data-search></label>
+          <fieldset data-bulk-list></fieldset>
+        </div>
+        <label class="field">Gift budget (AUD)<input name="budget" type="number" min="0" max="100000" inputmode="numeric" placeholder="Optional"></label>
+        <details data-bulk-tasks>
+          <summary>Change birthday tasks</summary>
+          <p class="muted">Check a task to include it for everyone selected. Uncheck it to skip it.</p>
+          <fieldset data-task-edits aria-label="Birthday tasks for selected people"></fieldset>
+        </details>
+        <button class="primary" type="submit" data-preview disabled>Review changes</button>
+      </form>
+      <section data-page="detail" data-view="review" class="box form" hidden>
+        <h2>Review changes</h2>
+        <p class="muted">Applies to upcoming birthdays and future years.</p>
+        <div data-review></div>
+        <div class="actions"><button class="primary" data-apply>Apply changes</button><button class="quiet" data-go="bulk">Back to selection</button></div>
+      </section>
+      <form data-page="detail" data-view="add" class="box form" data-form="add" hidden>
+        <h2>Add a birthday</h2>
+        <label class="field">Name<input name="person" autocomplete="off" required maxlength="60"></label>
+        <label class="field">Date of birth<input name="date" type="date" required></label>
+        <p class="muted">Repeats annually and uses household defaults.</p>
+        <button class="primary" type="submit">Add birthday</button>
+      </form>
+      <form data-page="detail" data-view="holidays" class="box form" data-form="holidays" hidden>
+        <h2>Holidays</h2>
+        <p class="muted">Choose which holidays to show in Planner.</p>
+        <label class="check"><input name="christmas" type="checkbox" checked> Christmas</label>
+        <label class="check"><input name="easter" type="checkbox"> Easter</label>
+        <button class="primary" type="submit">Save holidays</button>
+      </form>
+      <section data-page="planner" class="box form" hidden>
+        <h2>Upcoming birthdays</h2>
+        <div data-planner></div>
+      </section>
+      <section data-page="occurrence" class="box form" hidden>
+        <button class="quiet" data-go="planner">‹ Back to Planner</button>
+        <h2 data-event-title></h2>
+        <p class="muted" data-event-date></p>
+        <p data-event-settings></p>
+        <p data-event-tasks hidden></p>
+        <label class="check"><input type="checkbox" data-done> Gift ready</label>
+        <label class="field">Notes for this birthday<textarea data-note maxlength="500" rows="2"></textarea></label>
+        <div class="actions"><button class="primary" data-save-event>Save progress</button><button class="quiet" data-edit-person>Change birthday settings</button></div>
+      </section>
+    </main>
+    <footer aria-label="Preview navigation">
+      <button class="quiet" data-go="planner">Planner</button>
+      <button class="quiet" data-go="home" aria-current="page">Events</button>
+    </footer>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById('events-birthday-proposal');
+      const find = selector => root.querySelector(selector);
+      const all = selector => [...root.querySelectorAll(selector)];
+      const form = name => find('[data-form="' + name + '"]');
+      const celebrations = {
+        gift: 'Plan a gift', call: 'Call or message', meal: 'Plan a meal',
+        flowers: 'Flowers', experience: 'An experience', delivery: 'Post or deliver', cake: 'Cake or treats'
+      };
+      const taskLabels = {card: 'Birthday card', ...celebrations};
+      let defaults = {budget: 50, card: true, lead: 14};
+      for (const key of Object.keys(celebrations)) defaults[key] = key === 'gift';
+      const people = [
+        {name: 'Avery', date: '12 Feb', included: true, override: {}, ideas: []},
+        {name: 'Jamie', date: '28 Mar', included: true, override: {budget: 80}, ideas: ['Bookshop voucher']},
+        {name: 'Morgan', date: '16 Apr', included: false, override: {}, ideas: []},
+        {name: 'Robin', date: '9 May', included: false, override: {}, ideas: []}
+      ];
+      const selected = new Set();
+      const importSelected = new Set();
+      let pending = {};
+      const taskEdits = new Map();
+      let returnToImport = false;
+      let weekly = true;
+      let active = '';
+      let occurrence = 0;
+
+      const effective = person => ({...defaults, ...person.override});
+      const summary = plan => (plan.gift ? '$' + plan.budget + ' gift' : 'Skip gift') + ' · ' + (plan.card ? 'Card' : 'Skip card');
+      const make = (tag, value) => {
+        const node = document.createElement(tag);
+        if (value !== undefined) node.textContent = value;
+        return node;
+      };
+      for (const container of all('[data-celebrations]')) {
+        for (const [key, title] of Object.entries(taskLabels)) {
+          const label = make('label');
+          label.className = 'check';
+          const input = make('input');
+          input.type = 'checkbox';
+          input.name = key;
+          label.append(input, make('span', title));
+          container.append(label);
+        }
+      }
+      function status(message) {
+        const node = find('.status');
+        node.hidden = !message;
+        node.textContent = message || '';
+      }
+      function drawPeople() {
+        const picker = find('[data-person]');
+        const current = picker.value;
+        picker.replaceChildren(new Option('Select a person…', ''));
+        people.forEach((person, index) => {
+          if (person.included) picker.add(new Option(person.name, String(index)));
+        });
+        picker.value = current;
+        if (picker.selectedIndex < 0) picker.value = '';
+      }
+      function readSettings(fields) {
+        const plan = {budget: fields.budget.valueAsNumber, card: fields.card.checked, lead: fields.lead.valueAsNumber};
+        for (const key of Object.keys(celebrations)) plan[key] = fields[key].checked;
+        return plan;
+      }
+      function fillSettings(fields, plan) {
+        fields.budget.value = plan.budget;
+        fields.card.checked = plan.card;
+        fields.lead.value = plan.lead;
+        for (const key of Object.keys(celebrations)) fields[key].checked = plan[key];
+      }
+      function setMode() {
+        const fields = form('person').elements;
+        const custom = fields.source.value === 'custom';
+        find('[data-custom]').hidden = !custom;
+        find('[data-custom]').disabled = !custom;
+        find('[data-inherits]').hidden = custom;
+      }
+      function drawPerson() {
+        const person = people[find('[data-person]').value];
+        form('person').hidden = !person;
+        form('idea').hidden = !person;
+        if (!person) return;
+        const fields = form('person').elements;
+        fields.source.value = Object.keys(person.override).length ? 'custom' : 'household';
+        fillSettings(fields, effective(person));
+        find('[data-inherits]').textContent = summary(defaults) + ' · Reminder ' + defaults.lead + ' days before';
+        find('[data-person-date]').textContent = 'Birthday · ' + person.date;
+        const ideas = find('[data-ideas]');
+        ideas.hidden = !person.ideas.length;
+        ideas.replaceChildren(...person.ideas.map(idea => make('li', idea)));
+        setMode();
+      }
+      function drawChecks(type) {
+        const isImport = type === 'import';
+        const target = find(isImport ? '[data-import-list]' : '[data-bulk-list]');
+        const selection = isImport ? importSelected : selected;
+        const search = isImport ? '' : find('[data-search]').value.trim().toLowerCase();
+        target.replaceChildren();
+        people.forEach((person, index) => {
+          if (person.included === isImport || !person.name.toLowerCase().includes(search)) return;
+          const label = make('label');
+          label.className = 'check';
+          const checkbox = make('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = selection.has(index);
+          checkbox.onchange = () => {
+            if (checkbox.checked) selection.add(index);
+            else selection.delete(index);
+            if (!isImport) drawTaskChecks();
+            drawCounts();
+          };
+          label.append(checkbox, make('span', isImport ? person.name + ' · ' + person.date : person.name));
+          target.append(label);
+        });
+        if (!target.children.length) target.append(make('p', isImport ? 'No new birthdays to review.' : 'No matching people.'));
+        drawCounts();
+      }
+      function drawTaskChecks() {
+        const target = find('[data-task-edits]');
+        target.disabled = selected.size === 0;
+        target.replaceChildren();
+        for (const [key, title] of Object.entries(taskLabels)) {
+          const current = new Set([...selected].map(index => effective(people[index])[key]));
+          const label = make('label');
+          label.className = 'check';
+          const checkbox = make('input');
+          checkbox.type = 'checkbox';
+          const text = make('span', title);
+          const hint = make('small');
+          const sync = () => {
+            checkbox.indeterminate = !taskEdits.has(key) && current.size > 1;
+            checkbox.checked = taskEdits.get(key) ?? (current.size === 1 && current.has(true));
+            hint.textContent = checkbox.indeterminate ? ' · Varies by person' : '';
+          };
+          checkbox.onchange = () => {
+            if (current.size === 1 && current.has(checkbox.checked)) taskEdits.delete(key);
+            else taskEdits.set(key, checkbox.checked);
+            sync();
+            drawCounts();
+          };
+          label.append(checkbox, text, hint);
+          target.append(label);
+          sync();
+        }
+      }
+      function drawCounts() {
+        find('[data-import-submit]').disabled = importSelected.size === 0;
+        find('[data-picked]').textContent = selected.size + ' selected';
+        const changedTasks = [...taskEdits].some(([key, value]) =>
+          [...selected].some(index => effective(people[index])[key] !== value)
+        );
+        const hasChanges = form('bulk').elements.budget.value || changedTasks;
+        find('[data-preview]').disabled = selected.size === 0 || !hasChanges;
+      }
+      function extraTasks(plan) {
+        return Object.keys(celebrations).filter(key => key !== 'gift' && plan[key]).map(key => celebrations[key]);
+      }
+      function drawPlanner() {
+        const list = find('[data-planner]');
+        list.replaceChildren();
+        people.forEach((person, index) => {
+          if (!person.included) return;
+          const row = make('div');
+          row.className = 'review-row row';
+          const labels = make('div');
+          const plan = effective(person);
+        labels.append(make('strong', person.name + ' · ' + person.date), make('p', summary(plan)));
+        const additionalTasks = extraTasks(plan);
+        if (additionalTasks.length) labels.append(make('small', additionalTasks.join(' · ')));
+          const button = make('button', 'Open');
+          button.setAttribute('aria-label', 'Open ' + person.name + '’s birthday');
+          button.onclick = () => { occurrence = index; show('occurrence'); };
+          row.append(labels, button);
+          list.append(row);
+        });
+      }
+      function show(page, message) {
+        if (page === 'defaults') returnToImport = active === 'import';
+        active = page;
+        const mainPage = ['home', 'planner', 'occurrence'].includes(page) ? page : 'detail';
+        all('[data-page]').forEach(node => {
+          node.hidden = node.dataset.page !== mainPage || Boolean(node.dataset.view && node.dataset.view !== page);
+        });
+        find('#birthday-proposal-title').textContent = ['planner', 'occurrence'].includes(page) ? 'Planner' : 'Events';
+        all('footer button').forEach(button => {
+          if (button.dataset.go === (mainPage === 'detail' ? 'home' : page === 'occurrence' ? 'planner' : page)) {
+            button.setAttribute('aria-current', 'page');
+          } else button.removeAttribute('aria-current');
+        });
+        all('[data-summary]').forEach(node => { node.textContent = summary(defaults); });
+        find('[data-sync-status]').textContent = people.filter(person => person.included).length + ' birthdays in Planner · Weekly sync ' + (weekly ? 'on' : 'paused');
+        find('[data-pause]').textContent = weekly ? 'Pause weekly sync' : 'Resume weekly sync';
+        find('[data-back]').textContent = page === 'defaults' && returnToImport ? '‹ Back to import' : '‹ Back to Events';
+        if (page === 'defaults') fillSettings(form('defaults').elements, defaults);
+        if (page === 'person') { drawPeople(); drawPerson(); }
+        if (page === 'import' || page === 'bulk') drawChecks(page);
+        if (page === 'bulk') drawTaskChecks();
+        if (page === 'planner') drawPlanner();
+        if (page === 'occurrence') {
+          const person = people[occurrence];
+          const plan = effective(person);
+          find('[data-event-title]').textContent = person.name + '’s birthday';
+          find('[data-event-date]').textContent = person.date;
+          find('[data-event-settings]').textContent = summary(plan) + ' · Reminder ' + plan.lead + ' days before';
+          const tasks = extraTasks(plan);
+        find('[data-event-tasks]').textContent = tasks.join(' · ');
+        find('[data-event-tasks]').hidden = tasks.length === 0;
+        find('[data-done]').checked = Boolean(person.done);
+          find('[data-note]').value = person.note || '';
+        }
+        status(message);
+      }
+      all('[data-go]').forEach(button => {
+        button.onclick = () => show(button.hasAttribute('data-back') && active === 'defaults' && returnToImport ? 'import' : button.dataset.go);
+      });
+      find('[data-sync-now]').onclick = () => status('Sample calendar synced.');
+      find('[data-pause]').onclick = () => { weekly = !weekly; show('sync', weekly ? 'Weekly sync resumed.' : 'Weekly sync paused.'); };
+      find('[data-person]').onchange = () => { drawPerson(); status(); };
+      form('person').elements.source.onchange = setMode;
+      find('[data-edit-person]').onclick = () => {
+        show('person');
+        find('[data-person]').value = String(occurrence);
+        drawPerson();
+      };
+      find('[data-save-event]').onclick = () => {
+        people[occurrence].done = find('[data-done]').checked;
+        people[occurrence].note = find('[data-note]').value;
+        status('Birthday progress saved.');
+      };
+      find('[data-pick]').onclick = event => {
+        const panel = find('#events-demo-pick');
+        panel.hidden = !panel.hidden;
+        event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+      };
+      find('[data-search]').oninput = () => drawChecks('bulk');
+      form('bulk').oninput = drawCounts;
+      function onSubmit(name, save) {
+        form(name).onsubmit = event => {
+          event.preventDefault();
+          save(event.currentTarget.elements);
+        };
+      }
+      onSubmit('import', () => {
+        importSelected.forEach(index => { people[index].included = true; });
+        importSelected.clear();
+        show('planner', 'Birthdays imported using their saved settings.');
+      });
+      onSubmit('defaults', fields => {
+        defaults = readSettings(fields);
+        show(returnToImport ? 'import' : 'home', 'Household defaults saved. Upcoming birthdays updated.');
+      });
+      onSubmit('person', fields => {
+        const person = people[find('[data-person]').value];
+        if (fields.source.value === 'household') person.override = {};
+        else {
+          const draft = readSettings(fields);
+          person.override = Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== defaults[key] || Object.hasOwn(person.override, key)));
+        }
+        show('person', 'Birthday settings saved. Planner updated.');
+      });
+      onSubmit('idea', fields => {
+        const idea = fields.idea.value.trim();
+        if (!idea) return;
+        people[find('[data-person]').value].ideas.push(idea);
+        fields.idea.value = '';
+        drawPerson();
+        status('Gift idea saved.');
+      });
+      onSubmit('bulk', fields => {
+        pending = Object.fromEntries([...taskEdits].filter(([key, value]) =>
+          [...selected].some(index => effective(people[index])[key] !== value)
+        ));
+        if (fields.budget.value) pending.budget = fields.budget.valueAsNumber;
+        const rows = [...selected].map(index => {
+          const person = people[index];
+          const before = effective(person);
+          const row = make('div');
+          row.className = 'review-row';
+          row.append(make('strong', person.name));
+          for (const [key, value] of Object.entries(pending)) {
+            const label = key === 'budget' ? 'Gift budget' : taskLabels[key];
+            const display = setting => key === 'budget' ? '$' + setting : setting ? 'Included' : 'Skipped';
+            const delta = before[key] === value ? display(value) + ' already' : display(before[key]) + ' → ' + display(value);
+            row.append(make('p', label + ' · ' + delta));
+          }
+          return row;
+        });
+        find('[data-review]').replaceChildren(...rows);
+        show('review');
+      });
+      find('[data-apply]').onclick = () => {
+        const count = selected.size;
+        selected.forEach(index => Object.assign(people[index].override, pending));
+        selected.clear();
+        form('bulk').reset();
+        find('#events-demo-pick').hidden = true;
+        find('[data-pick]').setAttribute('aria-expanded', 'false');
+        taskEdits.clear();
+        find('[data-bulk-tasks]').open = false;
+        show('home', 'Birthday settings updated for ' + count + (count === 1 ? ' person.' : ' people.'));
+      };
+      onSubmit('add', fields => {
+        const name = fields.person.value.trim();
+        if (!name) return;
+        const date = new Date(fields.date.value + 'T12:00:00').toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
+        people.push({name, date, included: true, override: {}, ideas: []});
+        form('add').reset();
+        show('planner', 'Birthday added.');
+      });
+      onSubmit('holidays', () => show('home', 'Holiday preferences saved.'));
+      show('home');
+    })();
+  </script>
+</div>
+</body>
+</html>

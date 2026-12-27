@@ -27,8 +27,8 @@ def tools_for(planning):
         "preview_bulk_gift_settings": (
             BulkInput,
             planning.preview,
-            "Propose budget/card changes. Set the intended scope. Show the preview in the app; "
-            "only a signed-in user can apply it.",
+            "Propose budget or birthday task changes for explicit person_ids. "
+            "Show the preview in the app; only a signed-in user can apply it.",
         ),
         "get_gift_edit_receipt": (
             PreviewInput,

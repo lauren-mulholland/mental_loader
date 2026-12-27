@@ -69,13 +69,16 @@ def check_handoffs(page, code, width):
     page.evaluate("""() => sessionStorage.setItem('mental-loader-google-calendar-return',
       JSON.stringify({view: 'events', conversation, household: me.household_id}))""")
     page.goto(ORIGIN + "/?google_calendar=connected")
-    expect(page.locator("#birthday-import-defaults-heading")).to_be_focused()
-    page.locator("#birthday-import-defaults-form").get_by_label("Gift budget (AUD)").fill("25")
-    page.get_by_role("button", name="Continue to choose people").click()
+    expect(page.locator("#birthday-sync-heading")).to_be_focused()
+    page.locator("#birthday-import-edit-defaults").click()
+    defaults = page.locator("#people-panel")
+    defaults.get_by_label("Gift budget (AUD)").fill("25")
+    defaults.get_by_role("button", name="Save household defaults").click()
+    expect(page.locator("#birthday-sync-heading")).to_be_focused()
     alex = page.locator("#birthday-sync-people").get_by_label("Alex", exact=False)
     expect(alex).not_to_be_checked()
     alex.check()
-    page.get_by_role("button", name="Review import", exact=True).click()
+    page.locator("#birthday-review-selection").click()
     expect(page.locator("#birthday-import-summary")).to_contain_text("AUD 25")
     expect(page.locator("#birthday-import-summary")).to_contain_text(
         "Off for newly imported people"
@@ -125,8 +128,7 @@ def check_handoffs(page, code, width):
     expect(page.locator("#birthday-source-heading")).to_be_focused()
     page.locator("#people-setup").click()
     page.locator("#people-fields").get_by_label("Gift budget (AUD)").fill("30")
-    page.get_by_label("Also update upcoming birthdays that still use defaults").check()
-    page.locator("#people-next").click()
+    defaults.get_by_role("button", name="Save household defaults").click()
     expect(page.locator("#people-panel")).to_be_hidden()
     expect(page.locator("#birthday-defaults-summary")).to_contain_text("AUD 30")
     assert page.request.get(ORIGIN + "/api/birthdays").json()[0]["budget"] == "30"

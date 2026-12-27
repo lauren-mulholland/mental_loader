@@ -7,7 +7,7 @@ approved mockups below are the reference for the implementation and review.
 | Mockup | What to try |
 | --- | --- |
 | [Planner and appointment follow-ups](mockups/appointment-follow-ups.html) | Choose Calendar, Tasks or Reminders. Calendar shows events and task deadlines with a symbol for each. Open the Christmas gift checklist, set a list default, snooze a reminder, or review an appointment suggestion. |
-| [Events setup](mockups/household-events.html) | Edit Karen’s birthday rules, start a birthday task, change which holidays appear, and manage calendar sources. |
+| [Events birthday settings](mockups/events-birthday-settings.html) | Import birthdays, change household or person settings, make a bulk edit and follow the result into Planner. |
 | [Family Care](mockups/family-care.html) | Open the private skin-check task or turn a suggestion into a task with a reminder. |
 | [Add Care profile](mockups/care-add-profile.html) | Add a profile and create a task using the Health list’s reminder defaults. |
 | [Care profile details](mockups/care-profile-details.html) | Start a private refill task with the estimated supply end date as its draft deadline. |
@@ -118,40 +118,15 @@ one source failing while another refreshes.
 
 ## Birthday import and calendar handoffs
 
-The [birthday import and calendar handoff mockup](mockups/birthday-import.html)
-shows separate private calendar and shared birthday statuses in Settings.
-Connection and disconnect stay in Settings. **Manage in Planner** opens the
-private calendar controls, and **Manage in Events** opens birthday settings
-for the selected shared chat. Planner's calendar sources also links to
-birthdays in Events. Calendar choices use a single tappable row per calendar.
+See [Mobile-first birthday setup](events-redesign.md#mobile-first-birthday-setup) for
+the approved flow between Planner, Events and Settings.
 
-In Events, **Review birthday import** takes over the first-time selection and
-new-birthday review. Confirm the household defaults, choose people, and
-review who will be shared with the chat before importing. **Edit birthday
-defaults** moves beside the birthday source and retains the option to update
-upcoming birthdays using defaults. Weekly refresh and pause controls stay
-with the birthday source. **Use household defaults** and all individual
-celebration actions are available in each person's defaults in People.
-The confirmed import plan stays with the selection through the first
-successful refresh, so a later edit to shared defaults cannot silently
-change the plan already reviewed.
-
-Google consent returns to the action that requested it. After import,
-**View birthdays in Planner** opens the month of the first imported birthday.
-**Back to Planner** restores the date and view when a Planner event opened
-its plan in Events. Calendar rows, source actions, and form fields reflow on
-small screens.
-
-The mockup also shows **Advance notification** in each person's birthday
-plan. Import leaves it off. A person can opt in to a single private
-notification a chosen number of days before that birthday. The notification
-opens the birthday plan. Calendar shows the birthday and applicable task
-deadlines. Tasks and Reminders continue to show the work and its scheduled
-alerts. The advance notification stays outside those views.
+**Advance notification** is a private opt-in on the birthday plan. Import leaves it off.
+The notification opens the birthday plan. Planner lists the birthday and its task
+deadlines, and Tasks and Reminders show the work and scheduled task alerts.
 
 Migration 016 retires automatic heads-up tasks and cancels their pending
-deliveries. Any saved individual timing remains available for review. The
-private setting follows the person across annual occurrences. The existing
+deliveries. The private setting follows the person across annual occurrences. The existing
 notification worker sends it once per active device on its scheduled
 household date, with the same retry policy as task reminders. Tapping
 opens the birthday plan, where milestone ages remain visible. The preview
@@ -161,5 +136,3 @@ the signed-in app.
 A heads-up is skipped if its scheduled date has passed, if the user opted
 in after its scheduled time, or if a birthday action reminder already falls
 on the same day. Existing AI gift suggestions run from gift preparation tasks.
-
-Editing per-person overrides during import is a later increment.

@@ -51,7 +51,7 @@ structured transactional facts remain in PostgreSQL. Define how profile correcti
 native memory when implementing editable onboarding answers. These are target boundaries;
 the first birthday/reminder category APIs are implemented; adaptive onboarding and inventory records are not yet implemented.
 
-On 27 November the first category/boundary slice was implemented locally. Events is the default view, with direct dated-birthday editing and reminder creation/completion; Assistant and Settings have dedicated views, and Meals/Shopping/Stock have explicit future-capability screens. `application.HouseholdOperations` owns transactions and scoped operations shared by browser and native tool adapters. Task completion now lives in domain code. The existing Hermes adapter/session identity, worker leases and native cron schedule remain unchanged. See [UI and application boundary](ui-and-application-boundary.md) for operation contracts, privacy scope, preference ownership, proposal acceptance and verification limits.
+Planner is the default view for calendar, tasks and reminders. Events owns imports, recurring birthday settings and holidays. `application.HouseholdOperations` owns transactions and scoped operations shared by browser and native tool adapters. Task completion now lives in domain code. The existing Hermes adapter/session identity, worker leases and native cron schedule remain unchanged. See [UI and application boundary](ui-and-application-boundary.md) for operation contracts, privacy scope, preference ownership, proposal acceptance and verification limits.
 
 ## Agent responsibilities
 

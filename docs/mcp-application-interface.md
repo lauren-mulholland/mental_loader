@@ -8,26 +8,30 @@ The custom Mental Loader application will expose an MCP server that our Hermes a
 
 MCP is a thin tool interface over application capabilities. Household rules, validation, dates, calculations, permissions, transactions, idempotency and integration actions remain in ordinary application code. The MCP adapter must not contain a second implementation of those rules or give the agent direct database access. Hermes continues to own reasoning, provider execution, native sessions, curated memory, skills and delegation.
 
-The current native plugin already wraps authenticated application endpoints. Bulk editing is possible through that mechanism too; the reason for choosing MCP is a standard, discoverable interface for the application's tools. Existing birthday/task/reminder operations are the starting point. Person defaults, gift-setting bulk operations and their persistence are still to be implemented after design approval.
+The current native plugin already wraps authenticated application endpoints. Bulk editing is possible through that mechanism too; the reason for choosing MCP is a standard, discoverable interface for the application's tools. Birthday settings and bulk previews use the same operations as the Events page.
 
 ## Initial tool surface
 
-The names below illustrate the intended capability boundaries; finalize schemas with the application operations rather than treating these names as an existing API.
+These tools use the same conversation-scoped records and planning operations as Events.
 
-| Capability | Example tools | Application responsibility |
+| Capability | Tool | Application responsibility |
 | --- | --- | --- |
-| Inspect people and settings | `list_people`, `get_gift_settings` | Return only accessible records, including the effective defaults and explicit person/occasion overrides. |
+| Inspect people and settings | `list_people`, `get_gift_settings` | Return only accessible records, including household defaults, effective settings and explicit per-person overrides. |
 | Capture an explicit gift idea | `save_gift_idea` | Resolve an accessible recipient, validate input and return a durable success receipt under the ownership contract agreed during design. |
 | Prepare a bulk edit | `preview_bulk_gift_settings` | Resolve the exact targets, field changes, affected records and current versions without writing the requested settings. |
-| Apply a bulk edit | `apply_bulk_gift_settings` | Revalidate authorization and record versions, apply the accepted changes atomically and return the affected records and counts. |
+| Check the edit outcome | `get_gift_edit_receipt` | Return the state or receipt for a reviewed change. The signed-in browser applies the change. |
 
-Prefer bounded operations such as changing selected people's budgets or card defaults. Do not expose unrestricted SQL, arbitrary table updates or generic internal API execution.
+Prefer bounded operations such as changing selected people's budgets or birthday tasks. Do not expose unrestricted SQL, arbitrary table updates or generic internal API execution.
 
 ## Bulk changes and side-panel interaction
 
-For a request such as “Set everyone's gift budget to $40,” Hermes interprets the intent and calls application tools. The application resolves which accessible people are included. The result must distinguish changes to **usual defaults**, **existing occasion plans**, or **both**; a change to one must not silently imply the others. Inherited values and explicit overrides must remain distinguishable.
+For “Set everyone's gift budget to $40,” Hermes resolves the people and sends
+their IDs and the new budget to the preview tool. The preview lists the changes
+per person. Approved settings update upcoming birthdays and carry into future years.
 
-The preview operation returns a concrete change set that the assistant side panel and direct bulk-edit UI can display. Application code owns the identity and contents of that change set. Applying it must not let the model substitute different targets or values after review. A preview ID alone is not authorization, and a model-supplied `confirmed: true` is not evidence of any required user approval. The main design review will determine when an explicit request is sufficient and when a separate Apply action is useful; MCP itself does not impose an extra confirmation for every edit.
+Both the assistant side panel and Events can display a preview. A signed-in user
+applies it. The application binds the approved person IDs and values to the
+preview and rechecks permissions and revisions when applying it.
 
 Apply operations use a stable request identity so network retries do not duplicate changes. Reject stale previews with a clear conflict and fresh preview rather than silently overwriting intervening edits. Recheck permissions at apply time. Commit a bounded bulk edit and any required task reconciliation in one transaction; validation failure must not leave a partially changed set. Return saved identifiers, counts and a visible result receipt so the agent reports what actually happened.
 
@@ -101,9 +105,14 @@ and then report the tool receipt. Proactive appointment check-ins are future wor
 
 The application now serves stateless Streamable HTTP at `/mcp` under the existing runtime bearer scope. The pinned Hermes client discovers it as `mental_loader` via environment references for the origin and credential. Browser calls use sign-in cookies and the same planning operations. The MCP surface exposes people and settings reads, explicit gift idea capture, bulk preview, and edit receipts. The signed-in browser performs apply and undo. No model-provided flag can approve a write. Preview, apply and undo are scoped to the selected app conversation. Existing native task and reminder tools remain available and have no equivalent in this MCP tool set.
 
-Defaults and saved gift ideas belong to the application and are scoped with their conversation, including private conversations. A person can inherit the usual defaults or override them. A dated birthday can have its own plan. Users can remove an incorrect idea and save a corrected one through the app. Unstructured learned tastes and routines stay in Hermes memory. The browser shows what each proposed edit changes and distinguishes usual defaults from dated birthdays. Review expires after 30 minutes. Revision checks and a transaction protect against stale or partial updates. Undo restores prior inheritance as well as values, provided the records have not changed since apply.
+Household defaults, per-person overrides and gift ideas are scoped to the selected
+conversation. Each person can inherit household values and override individual
+settings. Notes and gift progress belong to a dated birthday. Bulk changes show
+the changed settings per person. Review expires after 30 minutes. Undo restores
+the prior values and inheritance if the planning settings have stayed the same
+since apply.
 
-A household owner can opt in from Events after connecting Google Calendar in Settings. The owner reviews candidates privately and can select any combination, select all, or deselect all. Only chosen names and dates are imported into the shared conversation. Removing someone hides their synced birthdays and stops their preparation reminders. Their saved ideas and plans are retained for reselection. The source is Google's typed birthday events on the primary calendar, excluding the owner's own date and other significant dates. The existing no-model reminder tick checks for a weekly refresh. **Resync now** refreshes on demand. New candidates stay unchecked and prompt the calendar owner to review them from Events or the Assistant. Legacy sync settings without a selected list require review before fetching again. A birthday plan creates a gift task, selected celebration tasks, and a heads-up as appropriate. With AI enabled, a due heads-up can queue a gift suggestion in the shared Assistant under the existing request limits.
+A household owner can opt in from Events after connecting Google Calendar in Settings. The owner reviews candidates privately and can select any combination, select all, or deselect all. Only chosen names and dates are imported into the shared conversation. Removing someone hides their synced birthdays and stops their preparation reminders. Their saved ideas and plans are retained for reselection. The source is Google's typed birthday events on the primary calendar, excluding the owner's own date and other significant dates. The existing no-model reminder tick checks for a weekly refresh. **Manage sync → Sync now** refreshes on demand. New candidates stay unchecked and prompt the calendar owner to review them from Events or the Assistant. Birthday settings create the selected celebration tasks. Advance notifications are a separate private opt-in. With AI enabled, gift preparation can queue a gift suggestion under the existing request limits.
 
 The application stores a known `birth_date` separately from each dated `occasion_date`. The reminder tick creates the next manual celebration with a fresh plan and tasks. Google Calendar continues to supply dates for synced celebrations, and a user can add the full birth date in the app. The scoped MCP reads include `age_at_occasion` and `milestone`. Age is unknown until a full birth date is available. The app marks 18, 21 and decade birthdays from 30 onward as milestones.
 

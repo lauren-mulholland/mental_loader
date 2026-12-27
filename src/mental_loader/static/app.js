@@ -2,6 +2,7 @@ const $ = (selector) => document.querySelector(selector);
 let conversation = null;
 let me = null;
 let birthdayDraft = null;
+let birthdayAiAvailable = false;
 let poll = null;
 let pendingRequest = null;
 let refreshing = null;
@@ -180,6 +181,7 @@ async function refreshOnce() {
   if (conversation !== selectedConversation || $('#workspace').hidden) return;
   const isPrivate = data.visibility === 'private';
   readPlanner(planner, tasks, isPrivate);
+  birthdayAiAvailable = data.ai_available;
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
   renderPlanner();
   void loadAppointments();
@@ -608,7 +610,7 @@ function draftAssistant(text) {
 }
 $('#try-reminder').onclick = () => draftAssistant('/remind 1m ');
 $('#try-ideas').onclick = () => draftAssistant('Save a gift idea for ');
-$('#try-bulk').onclick = () => draftAssistant('Preview changing the usual gift budget for these people: ');
+$('#try-bulk').onclick = () => draftAssistant('Preview changing the birthday settings for these people: ');
 
 
 async function logout() {
@@ -650,113 +652,107 @@ function resetBirthday() {
   birthdayDraft = null;
   $('#birthday-feedback').textContent = '';
   $('#birthday-form').reset();
-  $('#birthday-form').elements.birth_date.required = true;
-  $('#birthday-form').elements.occasion_date.disabled = false;
-  $('#birthday-form').elements.occasion_date.required = false;
-  $('#birthday-occasion-label').hidden = true;
   $('#birthday-form').elements.recipient.readOnly = false;
-  $('#birthday-person-label').hidden = false;
-  $('#birthday-legacy-fields').hidden = true;
 }
+
 function renderBirthdays(rows) {
   const list = $('#birthdays');
-  const visible = rows.filter(row => row.conversation_id === conversation);
-  const picker = $('#occasion-picker');
-  if (!visible.some(row => row.id === focusedBirthday)) {
-    const today = me ? inHouseholdDay() : '';
-    const upcoming = visible.find(row => row.gift_status !== 'cancelled' && row.occasion_date >= today);
-    focusedBirthday = (upcoming || visible[0])?.id || null;
-  }
-  const signature = JSON.stringify(visible);
-  if (list.dataset.signature === signature && list.childNodes.length) return;
-  const expanded = new Set([...list.querySelectorAll('details[open]')].map(item => item.id));
+  const row = rows.find(item => item.id === focusedBirthday && item.conversation_id === conversation);
+  const signature = JSON.stringify(row || null);
+  if (list.dataset.signature === signature) return;
   list.dataset.signature = signature;
   list.replaceChildren();
-  picker.replaceChildren(...visible.map(row => new Option(
-    row.recipient + ' · ' + dateLabel(row.occasion_date, {
-      day: 'numeric', month: 'short', ...(!row.calendar_id || row.birth_date ? {year: 'numeric'} : {}),
-    }), row.id
-  )));
-  picker.value = focusedBirthday || '';
-  picker.hidden = $('#occasion-picker-label').hidden = visible.length < 2;
-  if (!visible.length) list.append(textElement('p', 'Birthdays appear here after syncing. You can also add one manually.', 'empty'));
-  visible.forEach((row) => {
-    const card = textElement('div', '', 'birthday-card');
-    card.id = 'birthday-' + row.id;
-    card.hidden = row.id !== focusedBirthday;
-    card.append(birthdayPlanControl(row));
-    card.querySelector('details').id = 'birthday-plan-' + row.id;
-    card.querySelector('details').open = expanded.has('birthday-plan-' + row.id);
-    card.append(textElement('strong', row.recipient),
-      textElement('p', dateLabel(row.occasion_date, {weekday: 'long', day: 'numeric', month: 'long'}) +
-        ' · ' + (row.calendar_id ? 'Google Calendar' : 'Added manually') + ' · ' + row.gift_status),
-      textElement('p', row.plan?.custom ? 'Custom plan for this birthday' :
-        row.plan ? 'Based on this person’s defaults' : 'Saved birthday plan', 'fine'),
-      textElement('p', row.budget === null ? 'Budget not set' : `${row.currency} ${row.budget}`));
-    if (row.age_at_occasion !== null && row.age_at_occasion !== undefined) {
-      card.append(textElement('p', `Age at celebration: ${row.age_at_occasion}${row.milestone ? ' · Milestone birthday' : ''}`, 'fine'));
-    }
-    card.append(card.firstChild);
-    const edit = textElement('button', 'Edit', 'quiet');
-    edit.onclick = () => {
-      birthdayDraft = row;
-      const form = $('#birthday-form');
-      ['recipient', 'birth_date', 'occasion_date', 'preferences', 'budget', 'currency', 'lead_days', 'gift_status'].forEach((key) => { form.elements[key].value = row[key] ?? ''; });
-      $('#birthday-occasion-label').hidden = row.calendar_id ? !row.birth_date : Boolean(row.birth_date);
-      form.elements.birth_date.required = Boolean(row.birth_date);
-      form.elements.occasion_date.disabled = !!row.calendar_id;
-      form.elements.recipient.readOnly = Boolean(row.calendar_id || row.person_id);
-      $('#birthday-person-label').hidden = true;
-      $('#birthday-legacy-fields').hidden = Boolean(row.plan);
-      openBirthdayEditor();
-    };
-    const ideas = actionButton('Gift ideas', () => {
-      openGiftIdeas(row.person_id || '');
-    });
-    const suggestions = actionButton('Ask for suggestions', () => {
-      draftAssistant(`Suggest three gifts for birthday ${row.id} using saved ideas and the gift budget.`);
-    });
-    suggestions.dataset.birthdayAssistant = '';
-    card.append(edit, ideas, suggestions);
-    $('#birthdays').append(card);
+  if (!row) {
+    list.append(element('p', 'This birthday is no longer available.', 'fine'));
+    return;
+  }
+  const date = dateLabel(row.occasion_date, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+  const title = /\bbirthday$/i.test(row.recipient) ? row.recipient : row.recipient + '’s birthday';
+  const card = element('div', '', 'birthday-card');
+  card.append(
+    element('h3', title),
+    element('p', date + ' · ' + (row.calendar_id ? 'Google Calendar' : 'Added manually'), 'fine'),
+  );
+  if (row.age_at_occasion != null) {
+    card.append(element('p', 'Age at celebration: ' + row.age_at_occasion + (row.milestone ? ' · Milestone birthday' : ''), 'fine'));
+  }
+  if (row.plan) card.append(element('p', birthdayDefaultSummary(row.plan)));
+  const form = element('form', '', 'record-form');
+  const notes = element('label', 'Notes for this birthday');
+  const textarea = element('textarea');
+  textarea.maxLength = 1000;
+  textarea.value = row.preferences || '';
+  notes.append(textarea);
+  const label = element('label', 'Gift progress');
+  const progress = element('select');
+  for (const [value, text] of Object.entries({
+    planning: 'Planning', purchased: 'Purchased', ready: 'Gift ready', cancelled: 'Cancelled',
+  })) progress.add(new Option(text, value));
+  progress.value = row.gift_status;
+  label.append(progress);
+  const save = element('button', 'Save progress');
+  save.type = 'submit';
+  const feedback = element('p', '', 'fine');
+  feedback.setAttribute('role', 'status');
+  form.append(notes, label, save, feedback);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (row.conversation_id !== conversation) return;
+    save.disabled = true;
+    try {
+      await api('/api/events/birthdays/' + row.id + '/progress', {
+        method: 'PUT', body: scopedBody({preferences: textarea.value, gift_status: progress.value}),
+      });
+      await refresh();
+      notice('Birthday progress saved.');
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = false; }
+  };
+  card.append(form);
+  const actions = element('div', '', 'events-actions');
+  if (row.person_id) actions.append(
+    actionButton('Change birthday settings', () => openEventsPeople(row.person_id, {birthday: row.id})),
+    actionButton('Gift ideas', () => openEventsPeople(row.person_id, {birthday: row.id, ideas: true})),
+  );
+  const suggestions = actionButton('Ask for suggestions', () => {
+    draftAssistant(`Suggest three gifts for birthday ${row.id} using saved ideas and the gift budget.`);
   });
+  suggestions.dataset.birthdayAssistant = '';
+  suggestions.hidden = !birthdayAiAvailable;
+  actions.append(suggestions);
+  card.append(actions);
+  list.append(card);
 }
-$('#birthday-new').onclick = resetBirthday;
-$('#birthday-form').onsubmit = async (event) => {
+
+$('#birthday-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const button = event.submitter;
   button.disabled = true;
   $('#birthday-feedback').textContent = 'Saving…';
-  if (!birthdayDraft) birthdayDraft = {id: crypto.randomUUID(), conversation_id: conversation, newRecord: true};
+  if (!birthdayDraft) birthdayDraft = {id: crypto.randomUUID(), conversation_id: conversation};
   const attempt = birthdayDraft;
-  const body = { conversation_id: birthdayDraft.conversation_id };
-  ['recipient', 'preferences', 'currency', 'gift_status'].forEach((key) => { body[key] = form.elements[key].value; });
-  if (form.elements.birth_date.value) body.birth_date = form.elements.birth_date.value;
-  if (form.elements.occasion_date.value) body.occasion_date = form.elements.occasion_date.value;
-  body.lead_days = Number(form.elements.lead_days.value);
-  body.budget = form.elements.budget.value || null;
   try {
-    if (attempt.newRecord) body.person_id = form.elements.person.value || null;
-    const endpoint = attempt.newRecord ? '/api/events/birthdays/' : '/api/birthdays/';
-    const saved = await api(endpoint + attempt.id, {method: 'PUT', body: JSON.stringify(body)});
+    const saved = await api('/api/events/birthdays/' + attempt.id, {
+      method: 'PUT', body: scopedBody({
+        recipient: form.elements.recipient.value,
+        birth_date: form.elements.birth_date.value,
+        person_id: form.elements.person.value || null,
+      }),
+    });
     if (birthdayDraft !== attempt) return;
-    focusedBirthday = attempt.id;
-    focusedHoliday = null;
-    calendarDay = saved.occasion_date;
-    calendarMonth = calendarDay.slice(0, 7);
     resetBirthday();
-    $('#birthday-editor').open = false;
-    $('#occasion-panel').hidden = false;
     await refresh();
-    notice('Birthday saved.');
-  } catch (error) { $('#birthday-feedback').textContent = `${error.message} Your draft is still here.`; }
-  finally { button.disabled = false; }
+    showBirthdayInPlanner(saved.occasion_date);
+    notice('Birthday added.');
+  } catch (error) {
+    if (birthdayDraft === attempt) $('#birthday-feedback').textContent = error.message;
+  } finally { button.disabled = false; }
 };
 
 const viewCopy = {
   planner: ['', 'Planner', 'Calendar, tasks and reminders'],
-  events: ['', 'Events', 'People, occasions and calendar sources'],
+  events: ['', 'Events', ''],
   care: ['', 'Care', 'Private · Only you can see these profiles'],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
   meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
@@ -789,11 +785,9 @@ function setView(view, focus = false) {
     else button.removeAttribute('aria-current');
   });
   $('#events-workspace').hidden = view !== 'events';
-  $('#events-panel').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
   $('#ai-badge').hidden = ['events', 'care', 'planner'].includes(view);
-  $('#event-add-birthday').hidden = view !== 'events';
   syncCareAddAction();
   $('#care-panel').hidden = view !== 'care';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
@@ -825,7 +819,10 @@ function setView(view, focus = false) {
 document.querySelectorAll('[data-view]').forEach((button) => {
   button.onclick = () => {
     if (button.dataset.view === 'assistant' && currentView === 'events') openAssistant();
-    else setView(button.dataset.view, true);
+    else {
+      if (button.dataset.view === 'events') showEventsHome(false);
+      setView(button.dataset.view, true);
+    }
   };
 });
 $('#assistant-toggle').onclick = () => openAssistant();

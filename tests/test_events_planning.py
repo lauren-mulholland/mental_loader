@@ -122,9 +122,15 @@ def test_reviewed_mcp_workflow(context):
     ]
 
     proposal = call(
-        client, headers, "preview_bulk_gift_settings", **body, budget=40, cards=True, scope="both"
+        client,
+        headers,
+        "preview_bulk_gift_settings",
+        **body,
+        person_ids=[person],
+        budget=40,
+        actions={"card": True},
     )["structuredContent"]
-    assert len(proposal["changes"]) == 2
+    assert len(proposal["changes"]) == 1
     assert (
         client.post(
             "/api/events/apply",
@@ -153,8 +159,8 @@ def test_reviewed_mcp_workflow(context):
         json={
             **body,
             "budget": 45,
-            "cards": True,
-            "scope": "both",
+            "person_ids": [person],
+            "actions": {"card": True, "call": False, "cake": True},
         },
     ).json()
     apply["preview_id"] = proposal["preview_id"]
@@ -165,7 +171,7 @@ def test_reviewed_mcp_workflow(context):
         == "awaiting_review"
     )
     result = client.post("/api/events/apply", json=apply)
-    assert result.status_code == 200 and result.json()["updated"] == 2
+    assert result.status_code == 200 and result.json()["updated"] == 1
     assert client.post("/api/events/apply", json=apply).json() == result.json()
     assert (
         call(client, headers, "get_gift_edit_receipt", **body, preview_id=apply["preview_id"])[
@@ -173,7 +179,12 @@ def test_reviewed_mcp_workflow(context):
         ]
         == result.json()
     )
-    assert any("birthday card" in task["title"] for task in client.get("/api/tasks").json())
+    tasks = client.get("/api/tasks").json()
+    assert any("birthday card" in task["title"] and task["status"] == "open" for task in tasks)
+    assert any("birthday cake" in task["title"] and task["status"] == "open" for task in tasks)
+    assert not any(
+        "Call or message" in task["title"] and task["status"] == "open" for task in tasks
+    )
 
     undo = client.post("/api/events/undo", json={**body, "preview_id": apply["preview_id"]})
     assert undo.status_code == 200 and undo.json()["state"] == "undone"
@@ -234,13 +245,11 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert review["people"] == [{"name": "Sam", "date": day, "selected": False, "new": False}]
     assert client.get("/api/birthdays").json() == []
     defaults = client.get("/api/events/" + chat).json()["defaults"]
-    reviewed = {**defaults, "budget": 23, "lead_days": 5}
     selection = {
         **scope,
         "enabled": True,
         "review_id": review["review_id"],
         "selected": [0],
-        "defaults": reviewed,
     }
     assert (
         client.put(
@@ -264,7 +273,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         == 200
     )
     configured = client.get("/api/events/" + chat).json()
-    later = {**configured["defaults"], "budget": 35}
+    later = {**configured["defaults"], "budget": 35, "lead_days": 5}
     assert (
         client.put(
             "/api/events/people",
@@ -283,8 +292,8 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     synced = board["birthdays"][0]
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
     assert synced["birth_date"] is None
-    assert synced["budget"] == "23" and synced["lead_days"] == 5
-    assert board["defaults"] == later
+    assert synced["budget"] == "35" and synced["lead_days"] == 5
+    assert board["defaults"] == {**later, "actions": sorted(later["actions"])}
     assert client.get(f"/api/events/birthdays/{synced['id']}/heads-up").json() == {
         "days_before": None
     }
@@ -486,3 +495,72 @@ def test_weekly_sync_surfaces_new_birthdays_without_importing_until_selected(con
     assert selected == {"Alex", "Jo"}
     assert save(selection, {"Alex", "Jo"}).status_code == 200
     assert client.get(status_url).json()["paused"] is False
+
+
+def test_person_overrides_update_upcoming_plans_and_preserve_occurrence_progress(context):
+    app, client, households, _ = context
+    scope, upcoming = seed(client, households)
+    person_id = upcoming["person_id"]
+    with app.state.sessions.begin() as db:
+        past = Birthday(
+            household_id=households[0][0],
+            conversation_id=scope["conversation_id"],
+            person_id=person_id,
+            recipient="Alex",
+            occasion_date=(now() - timedelta(days=30)).date(),
+            gift_status="ready",
+            budget="25",
+        )
+        db.add(past)
+        db.flush()
+        past_id = past.id
+
+    occurrence = f"/api/events/birthdays/{upcoming['id']}/progress"
+    progress = {"preferences": "Already wrapped", "gift_status": "ready"}
+    assert client.put(occurrence, json={**scope, **progress}).status_code == 200
+    board_url = "/api/events/" + scope["conversation_id"]
+    board = client.get(board_url).json()
+    assert (
+        client.put(
+            "/api/events/people",
+            json={
+                **scope,
+                "revision": board["revision"],
+                "defaults": {**board["defaults"], "budget": 60, "lead_days": 12},
+                "overrides": {person_id: {"budget": 95, "actions": {"cake": True}}},
+            },
+        ).status_code
+        == 200
+    )
+    board = client.get(board_url).json()
+    birthdays = {item["id"]: item for item in board["birthdays"]}
+    assert birthdays[past_id]["budget"] == "25"
+    future = birthdays[upcoming["id"]]
+    assert future["budget"] == "95"
+    assert future["lead_days"] == 12
+    assert set(future["plan"]["actions"]) == {"gift", "call", "cake"}
+    assert all(future[key] == value for key, value in progress.items())
+    assert all(
+        task["status"] == "done"
+        for task in client.get("/api/tasks").json()
+        if task["id"] == future["task_id"]
+    )
+
+    assert (
+        client.put(
+            "/api/events/people",
+            json={
+                **scope,
+                "revision": board["revision"],
+                "defaults": {**board["defaults"], "lead_days": 20},
+                "overrides": {person_id: None},
+            },
+        ).status_code
+        == 200
+    )
+    future = next(
+        item for item in client.get(board_url).json()["birthdays"] if item["id"] == upcoming["id"]
+    )
+    assert future["budget"] == "60" and future["lead_days"] == 20
+    assert "cake" not in future["plan"]["actions"]
+    assert all(future[key] == value for key, value in progress.items())

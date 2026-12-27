@@ -184,7 +184,6 @@
         <div class="header-actions"><span id="ai-badge" class="pill">Assistant off</span>
           <button type="button" id="assistant-toggle" class="secondary" aria-controls="assistant-panel"
             aria-expanded="false">✧ Assistant</button>
-          <button type="button" id="event-add-birthday" aria-controls="birthday-editor">+ Add birthday</button>
           <button type="button" id="care-add" aria-controls="care-content" hidden>Add profile</button>
         </div>
       </header>
@@ -417,93 +416,131 @@
       <div class="main-grid" id="view-grid">
         <div id="events-workspace">
           <section id="events-panel" class="task-panel" aria-label="Events settings">
-            <section id="birthday-source" class="task-panel planner-panel" aria-labelledby="birthday-source-heading">
-                <div class="calendar-source">
-                  <div>
-                    <h2 id="birthday-source-heading" tabindex="-1">Google Calendar birthdays</h2>
-                    <p id="birthday-sync-status" class="fine" role="status"></p>
-                  </div>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-sync-toggle" hidden>Review birthday import</button>
-                    <button type="button" id="birthday-sync-now" class="quiet" hidden>Resync now</button>
-                    <button type="button" id="birthday-pause-sync" class="quiet" hidden>Pause weekly sync</button>
-                  </div>
-                </div>
+            <button type="button" id="events-back" class="quiet events-back" hidden>‹ Back to Events</button>
+            <div data-events-screen="home" class="events-home">
+              <section id="birthday-source" class="events-surface" aria-labelledby="birthday-source-heading">
+                <h2 id="birthday-source-heading" tabindex="-1">Google Calendar</h2>
+                <p id="birthday-sync-status" class="fine" role="status"></p>
+                <button type="button" id="birthday-sync-toggle" hidden>Review birthday import</button>
+                <button type="button" id="birthday-manage-sync" class="quiet" hidden>Manage sync</button>
                 <p id="birthday-import-result" class="fine" role="status"></p>
                 <button type="button" id="birthday-view-in-planner" class="secondary" hidden>View birthdays in Planner</button>
-                <div class="source-row">
-                  <div>
-                    <h3>Birthday defaults</h3>
-                    <p id="birthday-defaults-summary" class="fine"></p>
-                  </div>
-                  <button type="button" id="people-setup" class="secondary" aria-controls="people-panel">Edit birthday defaults</button>
+              </section>
+              <section aria-labelledby="events-birthdays-heading">
+                <h2 id="events-birthdays-heading">Birthdays</h2>
+                <div class="events-settings-list">
+                  <button type="button" id="people-setup" aria-controls="people-panel">
+                    <span>Household defaults<small id="birthday-defaults-summary"></small></span>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                  <button type="button" id="events-open-people" aria-controls="events-people-panel">
+                    <span>People<small>Settings, birthdays and gift ideas</small></span>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                  <button type="button" id="planner-bulk-gifts" aria-controls="bulk-editor">
+                    <span>Bulk edit<small>Change settings for selected people</small></span>
+                    <span aria-hidden="true">›</span>
+                  </button>
                 </div>
-                <section id="birthday-import-defaults" class="record-detail" hidden>
-                  <h3 id="birthday-import-defaults-heading" tabindex="-1">Birthday defaults</h3>
-                  <p class="fine">Confirm the plan new birthdays will use in this chat. Advance notifications are off at import.</p>
-                  <form id="birthday-import-defaults-form" class="record-form">
-                    <div id="birthday-import-fields"></div>
-                    <div class="events-actions">
-                      <button type="submit">Continue to choose people</button>
-                      <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
-                    </div>
-                  </form>
-                </section>
-                <section id="birthday-sync-picker" class="record-detail" hidden aria-labelledby="birthday-sync-heading">
-                  <h3 id="birthday-sync-heading" tabindex="-1">Choose whose birthdays to import</h3>
-                  <p class="fine">Only selected names and dates are shared with this chat and shown in Planner. New people start unchecked.</p>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-select-all" class="quiet">Select all</button>
-                    <button type="button" id="birthday-deselect-all" class="quiet">Deselect all</button>
-                    <p id="birthday-selection-count" class="fine" role="status"></p>
-                  </div>
-                  <fieldset id="birthday-sync-people" class="sync-people">
-                    <legend class="sr-only">People in Google Calendar</legend>
-                  </fieldset>
-                  <p id="birthday-selection-error" class="fine" role="status"></p>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-review-selection">Review import</button>
-                    <button type="button" id="birthday-back-defaults" class="quiet">Back</button>
-                    <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
-                  </div>
-                </section>
-                <section id="birthday-import-review" class="record-detail" hidden>
-                  <h3 id="birthday-import-review-heading" tabindex="-1">Review birthday import</h3>
-                  <dl id="birthday-import-summary"></dl>
-                  <p id="birthday-import-error" class="fine" role="alert"></p>
-                  <div class="events-actions">
-                    <button type="button" id="birthday-save-selection">Import birthdays</button>
-                    <button type="button" id="birthday-back-people" class="quiet">Back</button>
-                    <button type="button" class="quiet" data-cancel-birthday-import>Cancel</button>
-                  </div>
-                </section>
-                <section id="people-panel" class="record-detail" hidden aria-labelledby="people-heading">
-                  <h3 id="people-heading" tabindex="-1">Edit birthday defaults</h3>
-                  <p class="fine">Set the plan for future birthdays in this chat. Edit exceptions in People.</p>
-                  <form id="people-form" class="record-form">
-                    <div id="people-fields"></div>
-                    <label id="people-update-label"><input type="checkbox" name="upcoming">
-                      Also update upcoming birthdays that still use defaults</label>
-                    <p class="fine">Individually edited birthday plans keep their settings.</p>
-                    <div class="events-actions">
-                      <button type="submit" id="people-next">Save defaults</button>
-                      <button type="button" id="people-close" class="quiet">Cancel</button>
-                    </div>
-                    <p id="people-feedback" class="fine" role="alert"></p>
-                  </form>
-                </section>
-            </section>
-            <section class="task-panel planner-panel" aria-labelledby="events-people-title">
-              <div class="panel-heading">
-                <h2 id="events-people-title" tabindex="-1">People</h2>
-                <div class="planner-actions">
-                  <button type="button" id="planner-add-person" class="quiet">Add person</button>
-                  <button type="button" id="planner-bulk-gifts" class="quiet">Bulk gift settings</button>
-                </div>
+                <div id="events-bulk-receipt" class="events-actions" role="status"></div>
+                <button type="button" id="event-add-birthday" class="quiet" aria-controls="birthday-editor">+ Add a birthday manually</button>
+              </section>
+              <div class="events-settings-list">
+                <button type="button" id="open-holiday-preferences" aria-controls="holiday-preferences">
+                  <span>Holidays<small id="holiday-summary"></small></span>
+                  <span aria-hidden="true">›</span>
+                </button>
               </div>
-              <div id="events-people"></div>
+            </div>
+            <section data-events-screen="sync" class="events-surface" hidden aria-labelledby="birthday-manage-heading">
+              <h2 id="birthday-manage-heading" tabindex="-1">Calendar sync</h2>
+              <p id="birthday-manage-status" class="fine"></p>
+              <button type="button" id="birthday-sync-now" hidden>Sync now</button>
+              <button type="button" id="birthday-pause-sync" class="secondary" hidden>Pause weekly sync</button>
+              <button type="button" id="birthday-resume-sync" class="secondary" hidden>Resume weekly sync</button>
             </section>
-            <section id="occasion-panel" class="occasion-panel" aria-labelledby="occasion-heading" hidden>
+            <section data-events-screen="import" class="events-surface" aria-labelledby="birthday-sync-heading" hidden>
+              <h2 id="birthday-sync-heading" tabindex="-1">Review birthday import</h2>
+              <p class="fine">Choose which names and dates to share with this household and show in Planner. New people start unchecked.</p>
+              <div class="events-actions">
+                <p id="birthday-import-plan-summary" class="fine"></p>
+                <button type="button" id="birthday-import-edit-defaults" class="quiet">Edit defaults</button>
+              </div>
+              <div class="events-actions">
+                <button type="button" id="birthday-select-all" class="quiet">Select all</button>
+                <button type="button" id="birthday-deselect-all" class="quiet">Deselect all</button>
+                <p id="birthday-selection-count" class="fine" role="status"></p>
+              </div>
+              <fieldset id="birthday-sync-people" class="sync-people">
+                <legend class="sr-only">People in Google Calendar</legend>
+              </fieldset>
+              <p id="birthday-selection-error" class="fine" role="status"></p>
+              <button type="button" id="birthday-review-selection">Review selection</button>
+            </section>
+            <section id="birthday-import-review" data-events-screen="import-review" class="events-surface" hidden>
+              <h2 id="birthday-import-review-heading" tabindex="-1">Confirm birthday import</h2>
+              <dl id="birthday-import-summary"></dl>
+              <p id="birthday-import-error" class="fine" role="alert"></p>
+              <div class="events-actions">
+                <button type="button" id="birthday-save-selection">Import birthdays</button>
+                <button type="button" id="birthday-back-people" class="quiet">Back to selection</button>
+              </div>
+            </section>
+            <section id="people-panel" data-events-screen="defaults" class="events-surface" hidden aria-labelledby="people-heading">
+              <h2 id="people-heading" tabindex="-1">Household defaults</h2>
+              <p class="fine">Updates upcoming birthdays for people who use these settings.</p>
+              <form id="people-form" class="record-form">
+                <div id="people-fields"></div>
+                <button type="submit">Save household defaults</button>
+                <p id="people-feedback" class="fine" role="alert"></p>
+              </form>
+            </section>
+            <section id="events-people-panel" data-events-screen="people" class="events-surface" hidden aria-labelledby="events-people-title">
+              <h2 id="events-people-title" tabindex="-1">People</h2>
+              <label class="events-field" for="events-person">Choose a person</label>
+              <select id="events-person"></select>
+              <div id="events-people"></div>
+              <button type="button" id="planner-add-person" class="quiet">Add person</button>
+              <section id="gift-idea-panel" class="record-detail" hidden aria-labelledby="gift-idea-heading">
+                <h3 id="gift-idea-heading" tabindex="-1">Gift ideas</h3>
+                <div id="saved-ideas"></div>
+                <form id="gift-idea-form" class="record-form">
+                  <label>New idea<input name="idea" maxlength="500" required></label>
+                  <button type="submit" class="secondary">Save gift idea</button>
+                </form>
+              </section>
+            </section>
+            <section id="bulk-editor" data-events-screen="bulk" class="events-surface" hidden aria-labelledby="bulk-heading">
+              <h2 id="bulk-heading" tabindex="-1">Bulk edit</h2>
+              <p class="fine">Changes apply to upcoming birthdays in Planner and each year going forward.</p>
+              <form id="bulk-form" class="record-form">
+                <details>
+                  <summary>Choose people <span id="bulk-count">0 selected</span></summary>
+                  <label>Search names<input id="bulk-search" type="search"></label>
+                  <fieldset id="bulk-people"><legend class="sr-only">People to update</legend></fieldset>
+                  <p id="bulk-search-empty" class="fine" hidden>No matching people.</p>
+                </details>
+                <label>Gift budget (AUD)<input type="number" name="budget" min="0" max="100000" inputmode="numeric" placeholder="Optional"></label>
+                <details>
+                  <summary>Change birthday tasks</summary>
+                  <p class="fine">Check a task to include it for everyone selected. Uncheck it to skip it.</p>
+                  <fieldset id="bulk-tasks" aria-label="Birthday tasks for selected people"></fieldset>
+                </details>
+                <button type="submit" disabled>Review changes</button>
+                <p id="bulk-error" class="fine" role="alert"></p>
+              </form>
+            </section>
+            <section data-events-screen="bulk-review" class="events-surface" hidden aria-labelledby="bulk-review-heading">
+              <h2 id="bulk-review-heading" tabindex="-1">Review changes</h2>
+              <p class="fine">Applies to upcoming birthdays and future years.</p>
+              <div id="bulk-review-changes"></div>
+              <div class="events-actions">
+                <button type="button" id="bulk-apply">Apply changes</button>
+                <button type="button" id="bulk-back" class="quiet">Back to selection</button>
+              </div>
+              <p id="bulk-review-error" class="fine" role="alert"></p>
+            </section>
+            <section id="occasion-panel" data-events-screen="occasion" class="events-surface occasion-panel" aria-labelledby="occasion-heading" hidden>
               <div class="panel-heading">
                 <h2 id="occasion-heading" tabindex="-1">Birthday plan</h2>
                 <div class="events-actions">
@@ -511,8 +548,6 @@
                   <button type="button" id="occasion-back-people" class="quiet" hidden>Back to People</button>
                 </div>
               </div>
-              <label id="occasion-picker-label" for="occasion-picker" class="fine" hidden>Choose a birthday</label>
-              <select id="occasion-picker" hidden></select>
               <div id="birthdays"></div>
               <form id="birthday-heads-up" class="record-form record-detail" hidden>
                 <h3>Advance notification</h3>
@@ -541,78 +576,29 @@
               <div id="holiday-plan" hidden></div>
               <div id="occasion-steps"></div>
             </section>
-            <div id="events-work-items"></div>
-            <section class="task-panel planner-panel" aria-labelledby="events-holidays-title">
-              <div class="panel-heading">
-                <h2 id="events-holidays-title">Holidays</h2>
-                  <button type="button" id="open-holiday-preferences" class="secondary"
-                    aria-controls="holiday-preferences" aria-expanded="false">Edit holidays</button>
-              </div>
-                <p id="holiday-summary" class="fine"></p>
-                <section id="holiday-preferences" class="record-detail" hidden aria-labelledby="holiday-preferences-heading">
-                  <h3 id="holiday-preferences-heading" tabindex="-1">Which holidays do you celebrate?</h3>
-                  <p class="fine">Choose how you celebrate each one. Holidays you celebrate appear on the calendar. Dates follow Australian observances.</p>
-                  <form id="holiday-form">
-                    <div id="holiday-options"></div>
-                    <div class="events-actions">
-                      <button type="submit">Save holiday plans</button>
-                      <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
-                    </div>
-                    <p id="holiday-feedback" class="fine" role="status"></p>
-                  </form>
-                </section>
-            </section>
-            <div class="events-management">
-              <details id="planning-settings">
-                <summary>Planning settings</summary>
+            <section id="holiday-preferences" data-events-screen="holidays" class="events-surface" hidden aria-labelledby="holiday-preferences-heading">
+              <h2 id="holiday-preferences-heading" tabindex="-1">Holidays</h2>
+              <p class="fine">Choose which holidays to show in Planner and how you celebrate. Dates follow Australian observances.</p>
+              <form id="holiday-form">
+                <div id="holiday-options"></div>
                 <div class="events-actions">
-                  <button type="button" id="gift-idea-open" class="secondary" aria-controls="gift-idea-panel">Save a gift idea</button>
-                  <button type="button" id="browse-birthday-plans" class="quiet" aria-controls="occasion-panel">Browse birthday plans</button>
+                  <button type="submit">Save holidays</button>
+                  <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
                 </div>
-                <section id="gift-idea-panel" class="record-detail" hidden aria-labelledby="gift-idea-heading">
-                  <h3 id="gift-idea-heading">Gift ideas</h3><p class="fine">Save an idea for someone anytime, even before you have a date.</p>
-                  <form id="gift-idea-form" class="record-form">
-                    <label>Person<select name="person"></select></label>
-                    <label id="new-idea-name" hidden>Name<input name="name" maxlength="100"></label>
-                    <label>Idea<textarea name="idea" maxlength="500" required></textarea></label>
-                    <button type="submit">Save idea</button>
-                    <button type="button" id="gift-idea-close" class="quiet">Close gift ideas</button>
-                  </form>
-                  <div id="saved-ideas"></div>
-                </section>
-                <details id="bulk-editor"><summary>Change gift settings for several people</summary>
-                  <form id="bulk-form" class="record-form">
-                    <details>
-                      <summary>Choose people · optional</summary>
-                      <p class="fine">Leave everyone unselected to apply to the whole chat.</p>
-                      <fieldset id="bulk-people"><legend class="sr-only">People to update</legend></fieldset>
-                    </details>
-                    <label>Gift budget (AUD)<input type="number" name="budget" min="0" max="100000"></label>
-                    <label>Birthday cards<select name="cards"><option value="">Keep as set</option><option value="yes">Include cards</option><option value="no">Skip cards</option></select></label>
-                    <label>Apply to<select name="scope"><option value="defaults">Usual defaults</option><option value="occasions">Upcoming birthdays</option><option value="both">Defaults and upcoming birthdays</option></select></label>
-                    <button type="submit">Preview changes</button>
-                  </form>
-                </details>
-              </details>
-            </div>
-            <details id="birthday-editor" hidden><summary>Birthday details</summary>
-              <form id="birthday-form" class="birthday-form record-form">
-                <label id="birthday-person-label" hidden>Use an existing person<select name="person"></select></label>
-                <label>Recipient<input name="recipient" required maxlength="100"></label>
-                <label>Date of birth<input name="birth_date" type="date" required></label>
-                <label id="birthday-occasion-label" hidden>Celebration date<input name="occasion_date" type="date"></label>
-                <label>Notes for this occasion<textarea name="preferences" maxlength="1000"></textarea></label>
-                <div id="birthday-legacy-fields">
-                <label>Budget<input name="budget" type="number" min="0" max="1000000" step="0.01"></label>
-                <label>Currency<input name="currency" value="AUD" required pattern="[A-Z]{3}" maxlength="3"></label>
-                <label>Prepare days before<input name="lead_days" type="number" min="0" max="365" value="14" required></label>
-                </div>
-                <label>Progress<select name="gift_status"><option value="planning">Planning</option><option value="purchased">Purchased</option><option value="ready">Ready</option><option value="cancelled">Cancelled</option></select></label>
-                <button type="submit">Save birthday</button><p id="birthday-feedback" class="fine" role="status"></p>
-                <button type="button" id="birthday-new" class="quiet">New birthday</button>
-                <p class="fine">A date of birth lets us calculate the age at each celebration. Manual birthdays with a date of birth repeat annually. Reminders use 9 am in your household timezone.</p>
+                <p id="holiday-feedback" class="fine" role="status"></p>
               </form>
-            </details>
+            </section>
+            <section id="birthday-editor" data-events-screen="add" class="events-surface" hidden aria-labelledby="birthday-editor-heading">
+              <h2 id="birthday-editor-heading" tabindex="-1">Add a birthday</h2>
+              <form id="birthday-form" class="record-form">
+                <label>Use an existing person<select name="person"></select></label>
+                <label>Name<input name="recipient" required maxlength="100"></label>
+                <label>Date of birth<input name="birth_date" type="date" required></label>
+                <p class="fine">Repeats annually and uses the person’s birthday settings.</p>
+                <button type="submit">Add birthday</button>
+                <p id="birthday-feedback" class="fine" role="status"></p>
+              </form>
+            </section>
           </section>
           <dialog id="appointment-dialog" aria-labelledby="appointment-dialog-title">
             <div class="panel-heading">

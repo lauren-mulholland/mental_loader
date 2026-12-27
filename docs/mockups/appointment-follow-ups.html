@@ -215,7 +215,7 @@
         <div class="brand"><span aria-hidden="true">m.</span> mental loader</div>
         <ul class="side-list">
           <li class="active-nav" aria-current="page"><a href="appointment-follow-ups.html"><span class="nav-icon" aria-hidden="true">◷</span>Planner</a></li>
-          <li><a href="household-events.html">Events</a></li>
+          <li><a href="events-birthday-settings.html">Events</a></li>
           <li><a href="family-care.html">Care</a></li>
           <li><a href="?view=tasks&amp;section=Meals"><span class="nav-icon" aria-hidden="true">♧</span>Meals</a></li>
           <li><a href="?view=tasks&amp;section=Shopping"><span class="nav-icon" aria-hidden="true">▤</span>Shopping</a></li>
@@ -279,7 +279,7 @@
           </section>
 
           <div class="management plan-ui plan-actions">
-            <a class="plan-button" href="household-events.html">Events and calendar setup</a>
+            <a class="plan-button" href="events-birthday-settings.html">Events and calendar setup</a>
           </div>
         </div>
       </main>
@@ -506,7 +506,7 @@
         section: personal ? 'Care' : 'Events', due: event.date});
     }, true));
     if (event.kind === 'birthday' || event.kind === 'holiday') {
-      actions.append(P.link('Occasion settings', 'household-events.html'));
+      actions.append(P.link('Occasion settings', 'events-birthday-settings.html'));
     }
     body.append(actions);
     openDialog(event.title, body);

@@ -1,7 +1,7 @@
 """Application operations for people, birthday plans and reviewed edits."""
 
 import json
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -26,7 +26,7 @@ from mental_loader.birthdays import (
 from mental_loader.storage import Birthday, Conversation, GiftEditPreview, OccasionSettings, now
 
 Action = Literal["gift", "call", "card", "meal", "flowers", "experience", "delivery", "cake"]
-DEFAULT = {"actions": ["gift", "call"], "budget": 50, "lead_days": 7, "nudge_days": 14}
+DEFAULT = {"actions": ["gift", "call"], "budget": 50, "lead_days": 7}
 
 
 class Input(BaseModel):
@@ -41,14 +41,18 @@ class Defaults(Input):
     actions: set[Action] = Field(max_length=8)
     budget: int = Field(ge=0, le=100_000)
     lead_days: int = Field(ge=0, le=90)
-    nudge_days: int = Field(ge=0, le=90)
+
+
+class PersonOverride(Input):
+    actions: dict[Action, bool] = Field(default_factory=dict, max_length=8)
+    budget: int | None = Field(default=None, ge=0, le=100_000)
+    lead_days: int | None = Field(default=None, ge=0, le=90)
 
 
 class PeopleInput(Scope):
     defaults: Defaults
-    overrides: dict[UUID, Defaults | None] = Field(max_length=100)
+    overrides: dict[UUID, PersonOverride | None] = Field(max_length=100)
     revision: int = Field(ge=0)
-    update_upcoming: bool = False
     reminder_times: dict[UUID, time] = Field(default_factory=dict, max_length=100)
 
 
@@ -73,15 +77,14 @@ class RemoveIdeaInput(Scope):
 
 
 class BulkInput(Scope):
-    person_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
+    person_ids: list[UUID] = Field(min_length=1, max_length=100)
     budget: int | None = Field(default=None, ge=0, le=100_000)
-    cards: bool | None = None
-    scope: Literal["defaults", "occasions", "both"]
+    actions: dict[Action, bool] = Field(default_factory=dict, max_length=8)
 
     @model_validator(mode="after")
     def changes_present(self):
-        if self.budget is None and self.cards is None:
-            raise ValueError("Choose a budget or card change")
+        if self.budget is None and not self.actions:
+            raise ValueError("Choose a budget or birthday task change")
         return self
 
 
@@ -93,14 +96,13 @@ class ApplyInput(PreviewInput):
     request_id: UUID
 
 
-class BirthdayPlan(Scope, Defaults):
-    birthday_id: UUID
+class BirthdayProgress(Scope):
+    preferences: str = Field(max_length=1000)
+    gift_status: Literal["planning", "purchased", "ready", "cancelled"]
 
 
-def pack(model):
-    result = model.model_dump(mode="json")
-    result["actions"] = sorted(result["actions"])
-    return result
+class BirthdayDate(Scope):
+    birth_date: date
 
 
 class Planning(HouseholdOperations):
@@ -131,8 +133,17 @@ class Planning(HouseholdOperations):
             )
         )
 
-    def effective(self, doc, person):
-        return person["override"] or doc["defaults"]
+    @staticmethod
+    def effective(doc, person):
+        override = person["override"] or {}
+        base = doc["defaults"]
+        actions = set(base["actions"])
+        for action, enabled in override.get("actions", {}).items():
+            if enabled:
+                actions.add(action)
+            else:
+                actions.discard(action)
+        return {**base, **override, "actions": sorted(actions)}
 
     def people_data(self, row, doc):
         return {
@@ -267,26 +278,35 @@ class Planning(HouseholdOperations):
                 for key in body.overrides.keys() | body.reminder_times.keys()
             ):
                 raise ApplicationError(404, "Person not found")
-            doc["defaults"] = pack(body.defaults)
+            doc["defaults"] = {
+                **body.defaults.model_dump(),
+                "actions": sorted(body.defaults.actions),
+            }
             for key, value in body.overrides.items():
-                doc["people"][str(key)]["override"] = pack(value) if value else None
+                override = (
+                    value.model_dump(exclude_none=True, exclude_defaults=True) if value else {}
+                )
+                doc["people"][str(key)]["override"] = override or None
             for key, reminder_time in body.reminder_times.items():
                 if reminder_time.tzinfo:
                     raise ApplicationError(422, "Use a reminder time in the household timezone")
                 doc["people"][str(key)]["reminder_time"] = reminder_time.isoformat(
                     timespec="minutes"
                 )
-            if body.update_upcoming:
-                for birthday in self.birthday_rows(db, scope):
-                    if not self.upcoming(tenant, birthday):
-                        continue
-                    old = json.loads(birthday.actions or "{}")
-                    if old.get("custom"):
-                        continue
-                    person = self.associate(doc, birthday)
-                    self.apply_plan(db, tenant, birthday, self.effective(doc, person))
+            self.refresh_upcoming_plans(db, tenant, row, doc)
             self.save_settings(row, doc)
             return self.people_data(row, doc)
+
+    def refresh_upcoming_plans(self, db, tenant, row, doc, person_ids=None):
+        for birthday in self.birthday_rows(db, row.conversation_id):
+            if birthday.gift_status == "cancelled" or not self.upcoming(tenant, birthday):
+                continue
+            if person_ids is not None and birthday.person_id not in person_ids:
+                continue
+            person = self.associate(doc, birthday)
+            plan = self.effective(doc, person)
+            if plan != json.loads(birthday.actions or "{}"):
+                self.apply_plan(db, tenant, birthday, plan)
 
     def upcoming(self, tenant, birthday):
         return birthday.occasion_date >= now().astimezone(ZoneInfo(tenant.timezone)).date()
@@ -297,18 +317,53 @@ class Planning(HouseholdOperations):
         birthday.lead_days = plan["lead_days"]
         reconcile_task(db, tenant, birthday)
 
-    def edit_plan(self, tenant, body):
-        scope = str(body.conversation_id)
+    def editable_birthday(self, db, row, birthday_id):
+        birthday = db.get(Birthday, birthday_id, with_for_update=True)
+        if (
+            birthday is None
+            or birthday.conversation_id != row.conversation_id
+            or birthday.sync_excluded
+        ):
+            raise ApplicationError(404, "Birthday not found")
+        return birthday
+
+    def save_progress(self, tenant, birthday_id, body):
         with self.sessions.begin() as db:
-            row, doc = self.settings(db, tenant, scope, write=True)
-            birthday = db.get(Birthday, str(body.birthday_id))
-            if birthday is None or birthday.conversation_id != scope or birthday.sync_excluded:
-                raise ApplicationError(404, "Birthday not found")
-            self.associate(doc, birthday)
-            plan = pack(body)
-            for key in ("conversation_id", "birthday_id"):
-                plan.pop(key)
-            self.apply_plan(db, tenant, birthday, {**plan, "custom": True})
+            row, doc = self.settings(db, tenant, str(body.conversation_id), write=True)
+            birthday = self.editable_birthday(db, row, birthday_id)
+            birthday.preferences = body.preferences
+            birthday.gift_status = body.gift_status
+            if self.upcoming(tenant, birthday) and birthday.gift_status != "cancelled":
+                self.apply_plan(
+                    db, tenant, birthday, self.effective(doc, self.associate(doc, birthday))
+                )
+            else:
+                reconcile_task(db, tenant, birthday)
+            self.save_settings(row, doc)
+            return birthday_dict(birthday)
+
+    def save_date(self, tenant, birthday_id, body):
+        with self.sessions.begin() as db:
+            row, doc = self.settings(db, tenant, str(body.conversation_id), write=True)
+            birthday = self.editable_birthday(db, row, birthday_id)
+            try:
+                birthday = save_birthday(
+                    db,
+                    tenant,
+                    birthday_id,
+                    BirthdayInput(
+                        conversation_id=row.conversation_id,
+                        recipient=birthday.recipient,
+                        birth_date=body.birth_date,
+                        preferences=birthday.preferences,
+                        budget=birthday.budget,
+                        currency=birthday.currency,
+                        lead_days=birthday.lead_days,
+                        gift_status=birthday.gift_status,
+                    ),
+                )
+            except ValueError as error:
+                raise ApplicationError(422, str(error)) from error
             self.save_settings(row, doc)
             return birthday_dict(birthday)
 
@@ -341,58 +396,43 @@ class Planning(HouseholdOperations):
                 self.save_settings(row, doc)
             return {"ok": True}
 
-    def change_set(self, db, tenant, row, doc, body):
+    def change_set(self, row, doc, body):
         people = doc["people"]
-        ids = list(dict.fromkeys(map(str, body.person_ids))) if body.person_ids else list(people)
-        if not ids or len(ids) > 100 or any(key not in people for key in ids):
-            raise ApplicationError(422, "Choose up to 100 accessible people")
+        ids = list(dict.fromkeys(map(str, body.person_ids)))
+        if any(key not in people for key in ids):
+            raise ApplicationError(422, "Choose accessible people")
         changes = []
-        if body.scope in {"defaults", "both"}:
-            for key in ids:
-                before = self.effective(doc, people[key])
-                changes.append(
-                    {
-                        "kind": "default",
-                        "id": key,
-                        "name": people[key]["name"],
-                        "before": before,
-                        "before_override": people[key]["override"],
-                        "after": self.changed(before, body),
-                    }
-                )
-        if body.scope in {"occasions", "both"}:
-            for birthday in self.birthday_rows(db, str(body.conversation_id)):
-                if birthday.person_id not in ids or not self.upcoming(tenant, birthday):
-                    continue
-                before = json.loads(birthday.actions or "{}")
-                if not before or birthday.gift_status == "cancelled" or birthday.sync_excluded:
-                    continue
-                changes.append(
-                    {
-                        "kind": "birthday",
-                        "id": birthday.id,
-                        "name": birthday.recipient,
-                        "date": birthday.occasion_date.isoformat(),
-                        "before": before,
-                        "after": self.changed(before, body) | {"custom": True},
-                    }
-                )
-        if not changes or len(changes) > 100:
-            raise ApplicationError(422, "Choose between 1 and 100 affected records")
-        return {"revision": row.revision, "changes": changes, "scope": body.scope}
+        for key in ids:
+            person = people[key]
+            before = self.effective(doc, person)
+            override = person["override"] or {}
+            changes_to_actions = {
+                action: enabled
+                for action, enabled in body.actions.items()
+                if (action in before["actions"]) != enabled
+            }
+            after_override = dict(override)
+            if changes_to_actions:
+                after_override["actions"] = {**override.get("actions", {}), **changes_to_actions}
+            if body.budget is not None and body.budget != before["budget"]:
+                after_override["budget"] = body.budget
+            if after_override == override:
+                continue
+            changes.append(
+                {
+                    "id": key,
+                    "name": person["name"],
+                    "before": before,
+                    "before_override": person["override"],
+                    "after": self.effective(doc, {"override": after_override}),
+                    "after_override": after_override,
+                }
+            )
+        if not changes:
+            raise ApplicationError(422, "These settings already match the selected people")
+        return {"revision": row.revision, "changes": changes}
 
-    @staticmethod
-    def changed(before, body):
-        patch = dict(before)
-        if body.budget is not None:
-            patch["budget"] = body.budget
-        if body.cards is not None:
-            actions = set(patch["actions"])
-            actions.add("card") if body.cards else actions.discard("card")
-            patch["actions"] = sorted(actions)
-        return patch
-
-    def preview(self, tenant, body):
+    def preview(self, tenant, body, *, assistant=True):
         with self.sessions.begin() as db:
             row, doc = self.settings(db, tenant, str(body.conversation_id), write=True)
             stamp = now()
@@ -402,7 +442,8 @@ class Planning(HouseholdOperations):
                     GiftEditPreview.created < (stamp - timedelta(days=1)).isoformat(),
                 )
             )
-            proposal = self.change_set(db, tenant, row, doc, body)
+            proposal = self.change_set(row, doc, body)
+            proposal["assistant"] = assistant
             preview = GiftEditPreview(
                 conversation_id=row.conversation_id,
                 created=stamp.isoformat(),
@@ -416,19 +457,23 @@ class Planning(HouseholdOperations):
         scope = str(body.conversation_id)
         with self.sessions() as db:
             self.require_conversation(db, tenant, scope)
-            return [
-                {"preview_id": p.id, **json.loads(p.document)}
-                for p in db.scalars(
-                    select(GiftEditPreview)
-                    .where(
-                        GiftEditPreview.conversation_id == scope,
-                        GiftEditPreview.request_id.is_(None),
-                        GiftEditPreview.created >= (now() - timedelta(minutes=30)).isoformat(),
-                    )
-                    .order_by(GiftEditPreview.created.desc())
-                    .limit(5)
+            recent = db.scalars(
+                select(GiftEditPreview)
+                .where(
+                    GiftEditPreview.conversation_id == scope,
+                    GiftEditPreview.request_id.is_(None),
+                    GiftEditPreview.created >= (now() - timedelta(minutes=30)).isoformat(),
                 )
-            ]
+                .order_by(GiftEditPreview.created.desc())
+            )
+            previews = []
+            for preview in recent:
+                proposal = json.loads(preview.document)
+                if proposal.get("assistant"):
+                    previews.append({"preview_id": preview.id, **proposal})
+                    if len(previews) == 5:
+                        break
+            return previews
 
     def apply(self, tenant, body):
         scope = str(body.conversation_id)
@@ -450,23 +495,10 @@ class Planning(HouseholdOperations):
             ):
                 raise ApplicationError(409, "This preview is stale. Request a new preview.")
             for change in proposal["changes"]:
-                if change["kind"] == "default":
-                    person = doc["people"][change["id"]]
-                    person["override"] = change["after"]
-                else:
-                    birthday = db.get(Birthday, change["id"], with_for_update=True)
-                    if (
-                        not birthday
-                        or birthday.conversation_id != scope
-                        or birthday.occasion_date.isoformat() != change["date"]
-                        or birthday.recipient != change["name"]
-                        or json.loads(birthday.actions or "{}") != change["before"]
-                        or not self.upcoming(tenant, birthday)
-                        or birthday.gift_status == "cancelled"
-                        or birthday.sync_excluded
-                    ):
-                        raise ApplicationError(409, "A birthday changed. Request a new preview.")
-                    self.apply_plan(db, tenant, birthday, change["after"])
+                doc["people"][change["id"]]["override"] = change["after_override"]
+            self.refresh_upcoming_plans(
+                db, tenant, row, doc, {c["id"] for c in proposal["changes"]}
+            )
             self.save_settings(row, doc)
             proposal["receipt"] = {
                 "preview_id": preview.id,
@@ -491,22 +523,10 @@ class Planning(HouseholdOperations):
             if row.revision != proposal["applied_revision"]:
                 raise ApplicationError(409, "Planning settings changed after this edit")
             for change in proposal["changes"]:
-                if change["kind"] == "default":
-                    doc["people"][change["id"]]["override"] = change["before_override"]
-                else:
-                    birthday = db.get(Birthday, change["id"], with_for_update=True)
-                    if (
-                        not birthday
-                        or birthday.conversation_id != scope
-                        or birthday.occasion_date.isoformat() != change["date"]
-                        or birthday.recipient != change["name"]
-                        or json.loads(birthday.actions or "{}") != change["after"]
-                        or not self.upcoming(tenant, birthday)
-                        or birthday.gift_status == "cancelled"
-                        or birthday.sync_excluded
-                    ):
-                        raise ApplicationError(409, "A birthday changed after this edit")
-                    self.apply_plan(db, tenant, birthday, change["before"])
+                doc["people"][change["id"]]["override"] = change["before_override"]
+            self.refresh_upcoming_plans(
+                db, tenant, row, doc, {c["id"] for c in proposal["changes"]}
+            )
             self.save_settings(row, doc)
             proposal["undone"] = True
             proposal["receipt"] = {**proposal["receipt"], "state": "undone"}
