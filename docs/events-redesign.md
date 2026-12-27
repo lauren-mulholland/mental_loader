@@ -59,6 +59,12 @@ household, within 9 am to 6 pm in the birthday person's city. It otherwise uses
 the first overlap between daytime hours, or 9 am in the person's city when the
 windows do not overlap. All approved flows are part of this increment.
 
+For a wider release, make the birthday time zone picker searchable worldwide
+by city, region, or IANA time zone name. Use the same picker in People,
+Birthday reminder, and Bulk edit, including the post-import shortcut. Review
+the featured cities for a wider audience. The current shortcuts reflect the
+household's family in Canada and the UK.
+
 ## Holiday preparation
 
 The [approved interactive mockup](mockups/holiday-preparation.html) shows the
