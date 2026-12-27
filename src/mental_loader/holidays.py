@@ -1,19 +1,20 @@
 """Conversation-scoped holiday plans and their deterministic preparation tasks."""
 
 import json
+from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 from zoneinfo import ZoneInfo
 
 from pydantic import Field
 from sqlalchemy import select
 
 from mental_loader.accounts import Principal
-from mental_loader.application import ApplicationError
-from mental_loader.birthdays import preparation_deadline
-from mental_loader.planning import Planning, Scope
-from mental_loader.storage import Conversation, Delivery, OccasionSettings, Run, Task, now
+from mental_loader.application import ApplicationError, as_utc
+from mental_loader.birthdays import cancel_birthday_deliveries, preparation_deadline
+from mental_loader.planning import Input, Planning, Scope
+from mental_loader.storage import Conversation, OccasionSettings, Run, Task, now
 
 
 class Holiday(StrEnum):
@@ -28,6 +29,7 @@ class Holiday(StrEnum):
 class Activity(StrEnum):
     GIFT = "gift"
     HOST = "host"
+    BOOK = "book"
     VISIT = "visit"
 
 
@@ -43,14 +45,41 @@ TITLES = {
 PREPARATIONS = {
     Activity.GIFT: ("Arrange gifts", 14),
     Activity.HOST: ("Organise hosting", 10),
+    Activity.BOOK: ("Make a reservation", 21),
     Activity.VISIT: ("Confirm visit plans", 7),
 }
 TASK_PREFIX = "Holiday preparation:"
 
 
+class HolidayTiming(Input):
+    lead_days: int = Field(ge=0, le=365)
+    override_for: date | None = None
+    due_on: date | None = None
+
+
+class HolidayDetails(Input):
+    recipients: set[UUID] = Field(default_factory=set, max_length=100)
+    guests: set[UUID] = Field(default_factory=set, max_length=100)
+    timing: dict[Activity, HolidayTiming] = Field(default_factory=dict)
+
+
 class HolidayPreferences(Scope):
     revision: int = Field(ge=0)
     plans: dict[Holiday, set[Activity]] = Field(max_length=len(Holiday))
+    details: dict[Holiday, HolidayDetails] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Preparation:
+    occurrence: str
+    activity: str
+    title: str
+    day: date
+    guests: tuple[str, ...] = ()
+
+    def run_input(self):
+        text = f"{TASK_PREFIX}{self.occurrence}:{self.activity}"
+        return text + "\n" + json.dumps(self.guests) if self.guests else text
 
 
 def sunday(year, month, occurrence):
@@ -90,6 +119,63 @@ def task_identity(conversation_id, occurrence_id, activity):
     )
 
 
+def next_occurrence(holiday, today):
+    day = holiday_date(holiday, today.year)
+    return day if day >= today else holiday_date(holiday, today.year + 1)
+
+
+def preparation_day(event_day, activity, details):
+    timing = details.get("timing", {}).get(activity, {})
+    if timing.get("override_for") == event_day.isoformat() and timing.get("due_on"):
+        return date.fromisoformat(timing["due_on"])
+    return event_day - timedelta(days=timing.get("lead_days", PREPARATIONS[activity][1]))
+
+
+def preparation_tasks(scope, prefs, roster, today):
+    for event in occurrences(prefs.get("plans", {}), today):
+        if event["date"] < today:
+            continue
+        details = prefs.get("details", {}).get(event["holiday"])
+        for activity in event["actions"]:
+            title, _ = PREPARATIONS[activity]
+            day = preparation_day(event["date"], activity, details or {})
+            if activity == Activity.GIFT and details is not None:
+                for person_id in details["recipients"]:
+                    if person_id in roster:
+                        key = f"{activity}@{person_id}"
+                        yield (
+                            task_identity(scope, event["id"], key),
+                            Preparation(
+                                event["id"],
+                                key,
+                                f"{event['title']}: Buy a gift for {roster[person_id]['name']}",
+                                day,
+                            ),
+                        )
+                continue
+            guests = (
+                tuple(
+                    sorted(
+                        roster[key]["name"]
+                        for key in (details or {}).get("guests", [])
+                        if key in roster
+                    )
+                )
+                if activity == Activity.HOST
+                else ()
+            )
+            yield (
+                task_identity(scope, event["id"], activity),
+                Preparation(
+                    event["id"],
+                    activity,
+                    f"{event['title']}: {title}",
+                    day,
+                    guests,
+                ),
+            )
+
+
 def occurrences(plans, today):
     end = today + timedelta(days=380)
     result = []
@@ -117,8 +203,14 @@ class Holidays(Planning):
         today = now().astimezone(ZoneInfo(tenant.timezone)).date()
         return {
             "revision": prefs.get("revision", 0),
-            "catalog": [{"id": key, "title": title} for key, title in TITLES.items()],
+            "today": today,
+            "catalog": [
+                {"id": key, "title": title, "next_date": next_occurrence(key, today)}
+                for key, title in TITLES.items()
+            ],
+            "lead_days": {key: days for key, (_, days) in PREPARATIONS.items()},
             "plans": plans,
+            "details": prefs.get("details", {}),
             "occurrences": occurrences(plans, today),
         }
 
@@ -131,11 +223,36 @@ class Holidays(Planning):
         with self.sessions.begin() as db:
             scope = str(body.conversation_id)
             row, doc = self.settings(db, tenant, scope, write=True)
-            if body.revision != doc.get("holidays", {}).get("revision", 0):
+            previous = doc.get("holidays", {})
+            if body.revision != previous.get("revision", 0):
                 raise ApplicationError(409, "Holiday preferences changed. Reopen the planner.")
             plans = {key: sorted(actions) for key, actions in body.plans.items()}
-            doc["holidays"] = {"revision": body.revision + 1, "plans": plans}
-            self.reconcile(db, tenant, scope, doc)
+            details = {
+                key: value for key, value in previous.get("details", {}).items() if key in plans
+            }
+            for holiday, plan in body.details.items():
+                if holiday not in plans:
+                    raise ApplicationError(422, "Choose to celebrate before adding preparation.")
+                contacts = {str(key) for key in plan.recipients | plan.guests}
+                if not contacts <= doc["people"].keys():
+                    raise ApplicationError(404, "A selected contact is unavailable in this chat.")
+                for timing in plan.timing.values():
+                    if timing.override_for is None and timing.due_on is None:
+                        continue
+                    if (
+                        timing.override_for is None
+                        or timing.due_on is None
+                        or timing.due_on > timing.override_for
+                        or timing.override_for != holiday_date(holiday, timing.override_for.year)
+                    ):
+                        raise ApplicationError(422, "Choose a due date on or before the holiday.")
+                details[holiday] = {
+                    **plan.model_dump(mode="json"),
+                    "recipients": sorted(str(key) for key in plan.recipients),
+                    "guests": sorted(str(key) for key in plan.guests),
+                }
+            doc["holidays"] = {"revision": body.revision + 1, "plans": plans, "details": details}
+            self.reconcile(db, tenant, scope, doc, previous=previous)
             row.document = json.dumps(doc)
             return self.view(doc, tenant)
 
@@ -167,25 +284,16 @@ class Holidays(Planning):
                 if error.status_code not in {401, 404}:
                     raise
 
-    def reconcile(self, db, tenant: Principal, scope, doc):
+    def reconcile(self, db, tenant: Principal, scope, doc, *, previous=None):
         stamp = now()
         today = stamp.astimezone(ZoneInfo(tenant.timezone)).date()
         prefs = doc["holidays"]
-        desired = {}
-        for event in occurrences(prefs["plans"], today):
-            if event["date"] < today:
-                continue
-            for activity in event["actions"]:
-                title, lead = PREPARATIONS[activity]
-                key = task_identity(scope, event["id"], activity)
-                desired[key] = (
-                    f"{TASK_PREFIX}{event['id']}:{activity}",
-                    f"{event['title']}: {title}",
-                    preparation_deadline(event["date"], lead, tenant.timezone),
-                )
-        existing = dict(
-            db.execute(
-                select(Run.request_id, Task)
+        desired = dict(preparation_tasks(scope, prefs, doc["people"], today))
+        old = dict(preparation_tasks(scope, previous or prefs, doc["people"], today))
+        existing = {
+            run.request_id: (run, task)
+            for run, task in db.execute(
+                select(Run, Task)
                 .join(Task, Task.run_id == Run.id)
                 .where(
                     Run.household_id == tenant.id,
@@ -193,29 +301,40 @@ class Holidays(Planning):
                     Run.input.startswith(TASK_PREFIX),
                 )
                 .with_for_update()
-            ).all()
-        )
-        for key, task in existing.items():
-            if key in desired:
-                if task.status == "cancelled":
-                    task.status = "open"
-                    task.due_at = max(desired[key][2], stamp)
-            elif task.status == "open":
+            )
+        }
+        cancel_deliveries = []
+        for key, (run, task) in existing.items():
+            step = desired.get(key)
+            if task.status == "done":
+                continue
+            if step is None and task.status == "open":
                 task.status = "cancelled"
-                for delivery in db.scalars(
-                    select(Delivery).where(
-                        Delivery.task_id == task.id, Delivery.status == "pending"
-                    )
-                ):
-                    delivery.status = "cancelled"
-        for key, (text, title, due_at) in desired.items():
+                cancel_deliveries.append(task)
+            if step is None:
+                continue
+            deadline = preparation_deadline(step.day, 0, tenant.timezone)
+            changed = key in old and old[key].day != step.day
+            reenabled = task.status == "cancelled" and key not in old
+            rescheduled = task.status == "open" and (
+                changed or (deadline > stamp and as_utc(task.due_at) != deadline)
+            )
+            if reenabled or rescheduled:
+                task.status = "open"
+                task.due_at = max(deadline, stamp)
+                cancel_deliveries.append(task)
+            task.title = step.title
+            run.input = step.run_input()
+        if cancel_deliveries:
+            cancel_birthday_deliveries(db, cancel_deliveries)
+        for key, step in desired.items():
             if key in existing:
                 continue
             run = Run(
                 household_id=tenant.id,
                 conversation_id=scope,
                 request_id=key,
-                input=text,
+                input=step.run_input(),
                 status="completed",
                 requested_by=tenant.user_id,
             )
@@ -226,8 +345,8 @@ class Holidays(Planning):
                     household_id=tenant.id,
                     conversation_id=scope,
                     run_id=run.id,
-                    title=title,
-                    due_at=max(due_at, stamp),
+                    title=step.title,
+                    due_at=max(preparation_deadline(step.day, 0, tenant.timezone), stamp),
                     status="open",
                 )
             )

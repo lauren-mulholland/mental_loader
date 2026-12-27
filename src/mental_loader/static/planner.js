@@ -36,7 +36,8 @@ function readPlanner(data, legacy, privateChat = plannerPrivateChat) {
   plannerLegacy = legacy.map(task => ({
     ...task, legacy: true,
     section: task.personal ? 'care' : 'events', list_name: task.personal ? 'Health' : 'Events',
-    due_on: null, checklist: [], reminders: task.notified_at ? [] : [{
+    due_on: task.holiday_occurrence ? inHouseholdDay(task.due_at) : null,
+    checklist: [], reminders: task.notified_at ? [] : [{
       id: task.id, next_at: task.due_at, repeat: 'once', legacy: true,
     }],
   }));
@@ -439,6 +440,9 @@ function openPlannerTask(id) {
     task.recheck_month && 'Recheck ' + dateLabel(task.recheck_month + '-01', {month: 'long', year: 'numeric'}),
     {open: 'Open', done: 'Done', cancelled: 'Cancelled'}[task.status],
   ].filter(Boolean).join(' · '), 'fine'));
+  if (task.holiday_guests?.length) {
+    body.append(element('p', 'Guests: ' + task.holiday_guests.join(', '), 'fine'));
+  }
   if (task.parent_id) body.append(actionButton('Open parent task', () => openPlannerTask(task.parent_id)));
   if (open) {
     const actions = element('div', '', 'planner-actions');

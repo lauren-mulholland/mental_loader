@@ -1048,7 +1048,7 @@ function bindEvents() {
     if (eventsScreen === 'defaults' && defaultsFromImport && birthdayImport) showImportSelection();
     else if (eventsScreen === 'people' && peopleReturn?.birthday) focusBirthday(peopleReturn.birthday);
     else if (eventsScreen === 'add' && addFromPerson) openEventsPeople(addFromPerson);
-    else if (eventsScreen === 'holidays' && holidayDraft?.fromOccasion) closeHolidayPreferences();
+    else if (eventsScreen === 'holidays') closeHolidayPreferences();
     else showEventsHome();
   };
   $('#event-add-birthday').onclick = () => openBirthdayEditor();

@@ -4,6 +4,7 @@ Credentials are resolved by transport adapters. Operations accept a server-creat
 Principal, enforce its scope, and own transactions. No Hermes or HTTP dependencies.
 """
 
+import json
 from datetime import UTC, date
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -65,12 +66,16 @@ def holiday_for_action(run_input, request_id, conversation_id):
 
     if not run_input.startswith(TASK_PREFIX):
         return None
-    occurrence_id, _, activity = run_input.removeprefix(TASK_PREFIX).rpartition(":")
+    text, _, _ = run_input.partition("\n")
+    occurrence_id, _, activity = text.removeprefix(TASK_PREFIX).rpartition(":")
     name, _, date_text = occurrence_id.partition(":")
     try:
         date.fromisoformat(date_text)
         Holiday(name)
-        Activity(activity)
+        action, _, recipient = activity.partition("@")
+        Activity(action)
+        if recipient and (action != Activity.GIFT or str(UUID(recipient)) != recipient):
+            return None
     except ValueError:
         return None
     return (
@@ -78,6 +83,20 @@ def holiday_for_action(run_input, request_id, conversation_id):
         if task_identity(conversation_id, occurrence_id, activity) == request_id
         else None
     )
+
+
+def holiday_task_fields(run_input, request_id, conversation_id):
+    event = holiday_for_action(run_input, request_id, conversation_id)
+    _, _, guest_data = run_input.partition("\n")
+    guests = []
+    if event and guest_data:
+        try:
+            names = json.loads(guest_data)
+            if isinstance(names, list) and all(isinstance(name, str) for name in names):
+                guests = names
+        except ValueError:
+            pass
+    return {"holiday_occurrence": event, "holiday_guests": guests}
 
 
 class HouseholdOperations:
@@ -180,9 +199,7 @@ class HouseholdOperations:
                     "id": r.id,
                     "conversation_id": r.conversation_id,
                     "birthday_id": birthday_id or birthday_for_action(run_input, request_id),
-                    "holiday_occurrence": holiday_for_action(
-                        run_input, request_id, r.conversation_id
-                    ),
+                    **holiday_task_fields(run_input, request_id, r.conversation_id),
                     "title": r.title,
                     "due_at": as_utc(r.due_at),
                     "status": r.status,

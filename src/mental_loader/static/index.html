@@ -578,15 +578,23 @@
             </section>
             <section id="holiday-preferences" data-events-screen="holidays" class="events-surface" hidden aria-labelledby="holiday-preferences-heading">
               <h2 id="holiday-preferences-heading" tabindex="-1">Holidays</h2>
-              <p class="fine">Choose which holidays to show in Planner and how you celebrate. Dates follow Australian observances.</p>
-              <form id="holiday-form">
-                <div id="holiday-options"></div>
-                <div class="events-actions">
-                  <button type="submit">Save holidays</button>
-                  <button type="button" id="close-holiday-preferences" class="quiet">Cancel</button>
-                </div>
-                <p id="holiday-feedback" class="fine" role="status"></p>
-              </form>
+              <p class="fine">Choose what you celebrate and how you prepare each year. Dates follow Australian observances.</p>
+              <div class="holiday-layout">
+                <nav id="holiday-options" aria-label="Choose a holiday"></nav>
+                <form id="holiday-form" class="holiday-editor">
+                  <div id="holiday-fields"></div>
+                  <section id="holiday-preview" aria-labelledby="holiday-preview-heading" hidden>
+                    <h3 id="holiday-preview-heading">Preparation for the next holiday</h3>
+                    <div id="holiday-task-preview" aria-live="polite"></div>
+                  </section>
+                  <div class="events-actions">
+                    <button type="submit">Save holidays</button>
+                    <button type="button" id="close-holiday-preferences" class="quiet">Cancel changes</button>
+                    <button type="button" id="holiday-view-tasks" class="quiet">View Planner tasks</button>
+                  </div>
+                  <p id="holiday-feedback" class="fine" role="status"></p>
+                </form>
+              </div>
             </section>
             <section id="birthday-editor" data-events-screen="add" class="events-surface" hidden aria-labelledby="birthday-editor-heading">
               <h2 id="birthday-editor-heading" tabindex="-1">Add a birthday</h2>

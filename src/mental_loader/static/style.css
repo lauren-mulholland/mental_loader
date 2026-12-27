@@ -104,12 +104,38 @@
 .calendar-entry-link:hover{text-decoration:underline}
 @media(max-width:600px){.calendar-legend{gap:8px;flex-wrap:wrap}}
 
-#holiday-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin:15px 0}
-.holiday-option{min-width:0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px}
-.holiday-option legend{font-size:13px;font-weight:600;padding:0 4px}
-.holiday-check{display:flex;align-items:center;gap:9px;min-height:38px;font-size:13px}
+.holiday-layout{display:grid;grid-template-columns:minmax(155px,.7fr) minmax(0,2fr);gap:14px;align-items:start;margin-top:15px;max-width:890px}
+#holiday-options{display:grid;max-width:none;gap:4px}
+#holiday-options .holiday-choice{min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:7px 10px;border:1px solid var(--line);background:var(--paper);color:var(--green);font-weight:600}
+#holiday-options .holiday-choice[aria-current=true]{background:var(--sage)}
+.holiday-choice small{display:block;font-weight:400;color:var(--muted)}
+.holiday-editor{min-width:0;padding:clamp(12px,2.5vw,19px);border:1px solid var(--line);border-radius:13px}
+#holiday-fields h3{font:24px Georgia,serif;margin:0 0 5px}
+#holiday-fields h4,#holiday-preview h3{font-size:14px;margin:0 0 4px}
+#holiday-fields p,#holiday-preview p{margin:0}
+.holiday-check{display:flex;align-items:center;gap:9px;min-height:44px;font-size:13px}
 .holiday-check input{width:17px;height:17px;margin:0;accent-color:var(--green);flex-shrink:0}
-.holiday-activities{margin:5px 0 0 27px;border-top:1px solid var(--line);padding-top:5px}
+.holiday-activities{min-width:0;margin:0;padding:0;border:0}
+.holiday-activities legend{font-size:14px;font-weight:650;padding:0 0 3px}
+.holiday-activity{border-top:1px solid var(--line)}
+.holiday-picker,.holiday-timing,#holiday-preview{background:var(--canvas);border-radius:10px;padding:8px 11px;margin-bottom:8px}
+.holiday-contact-names{display:flex;flex-wrap:wrap;gap:4px;padding-top:5px}
+.holiday-picker summary,.holiday-timing summary{min-height:44px;padding:10px 0}
+.holiday-timing-fields{display:flex;flex-wrap:wrap;gap:8px 15px;padding-bottom:4px}
+.holiday-field{display:grid;gap:4px;font-size:13px;max-width:100%;min-width:0}
+.holiday-field input{min-width:0;max-width:100%;min-height:44px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-size:16px}
+.holiday-field input[type=number]{width:90px}
+#holiday-preview{margin-top:10px;padding:10px 12px;overflow-wrap:anywhere}
+#holiday-preview ul{list-style:none;padding:0;margin:0}
+#holiday-preview li{padding:6px 0;font-size:13px}
+#holiday-preview li+li{border-top:1px solid var(--line)}
+#holiday-preview small{display:block}
+#holiday-form .events-actions{margin-top:12px}
+#holiday-feedback{margin:6px 0 0}
+@media(max-width:760px){
+  .holiday-layout{grid-template-columns:minmax(0,1fr)}
+  #holiday-options{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+}
 #holiday-plan h3{font:24px Georgia,serif;margin:14px 0 7px}
 #holiday-plan p{margin:5px 0}
 

@@ -39,6 +39,29 @@ keep their receipt.
 The timing and budget controls move from the separate fields above the birthday
 checklist into each task row. No part of this mockup is deferred.
 
+## Holiday preparation
+
+The [approved interactive mockup](mockups/holiday-preparation.html) shows the
+holiday editor, contact pickers, timing controls and task preview.
+
+| Action | Location and return path |
+| --- | --- |
+| Choose holidays and how you celebrate | **Events → Holidays**. The celebration and activity checkboxes move into the selected holiday's editor. Save keeps the editor open. |
+| Choose gift recipients and guests | **Buy gifts → Who do you buy gifts for?** and **Host a gathering → Who are you hosting?** use the searchable checklist from Events. The picker lists People from the current chat. Gifts create one Planner task per recipient. Hosting creates one task with the guest list in its details. |
+| Plan a booking or visit | **Make a reservation** and **Visit or attend** each create one preparation task. |
+| Change due dates | Open **Timing** under the relevant activity. Set the number of days before the holiday each year and optionally choose a specific date for the next occurrence. The task preview updates before saving. |
+| Review or complete preparation | **View Planner tasks** opens the existing **Planner → Tasks** view. Open a holiday in Planner to see its linked steps and **Edit holiday plan**. Saving from an occurrence returns to that occurrence when it is still celebrated. **Add linked task** stays on the occurrence. |
+
+The plan reuses contacts and lead times annually. Defaults are 14 days for gifts,
+10 for hosting, 21 for reservations and 7 for visiting. One-time dates apply to
+the selected occurrence. Changing an activity's timing updates its open tasks.
+Removing a contact cancels that contact's open gift tasks. Completed tasks keep
+their title, due date and status. Existing generic gift plans continue to work
+until the holiday is configured with contact-based preparation.
+
+The app uses the existing Planner workspace for the mockup's task view. All
+holiday editor controls shown in the approved mockup are in this increment.
+
 ## Dedicated appointments calendar and follow-ups
 
 The user approved the [interactive appointment follow-ups mockup](mockups/appointment-follow-ups.html)
