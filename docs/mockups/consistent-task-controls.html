@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner task controls</title>
+</head>
+<body>
+<div id="consistent-task-controls" class="viz-dotted-background">
+  <main class="work-preview">
+    <nav aria-label="Sections" class="work-sections">
+      <button type="button" data-page="planner">Planner</button>
+      <button type="button" data-page="care">Care</button>
+      <button type="button" data-page="meals">Meals</button>
+      <button type="button" data-page="shopping">Shopping</button>
+      <button type="button" data-page="stock">Stock &amp; supplies</button>
+    </nav>
+    <h1 data-page-title></h1>
+    <div data-planner-switch class="work-switch" role="group" aria-label="Planner views" hidden>
+      <button type="button" data-view="calendar">Calendar</button>
+      <button type="button" data-view="tasks">Tasks</button>
+      <button type="button" data-view="reminders">Reminders</button>
+    </div>
+    <section class="work-panel" aria-labelledby="consistent-task-heading">
+      <div class="work-toolbar">
+        <h2 id="consistent-task-heading"></h2>
+        <button type="button" class="work-primary" data-add></button>
+      </div>
+      <div class="work-toolbar work-tools">
+        <div data-section-switch class="work-switch" role="group" aria-label="Task view">
+          <button type="button" data-view="tasks">Tasks</button>
+          <button type="button" data-view="reminders">Reminders</button>
+        </div>
+        <label class="work-filter" hidden>List <select data-filter aria-label="List"></select></label>
+        <details class="work-options">
+          <summary class="cursor-interaction">Options</summary>
+          <div class="work-menu">
+            <button type="button" data-new-list>New list</button>
+            <button type="button" data-defaults>List reminder defaults</button>
+            <button type="button" data-open-planner>Open Planner</button>
+          </div>
+        </details>
+      </div>
+      <div data-rows></div>
+    </section>
+    <dialog aria-labelledby="consistent-task-dialog">
+      <div class="work-toolbar">
+        <h2 id="consistent-task-dialog"></h2>
+        <button type="button" data-close>Close</button>
+      </div>
+      <div data-dialog-body class="work-fields"></div>
+    </dialog>
+  </main>
+</div>
+
+<style>
+  #consistent-task-controls {
+    color-scheme: light dark;
+    --work-canvas: light-dark(#f6f8f5, #18211c);
+    --work-paper: light-dark(#fff, #212c25);
+    --work-ink: light-dark(#21352a, #e7f0ea);
+    --work-muted: light-dark(#4a6255, #b8c9be);
+    --work-line: light-dark(#cdd9d0, #45584c);
+    --work-green: light-dark(#236349, #a5d8c1);
+    --work-on-green: light-dark(#fff, #173628);
+    --work-sage: light-dark(#e0eee5, #31483b);
+    padding: 10px; font: 15px/1.4 system-ui, sans-serif; color: var(--work-ink);
+  }
+  #consistent-task-controls * { box-sizing: border-box; }
+  #consistent-task-controls [hidden] { display: none !important; }
+  #consistent-task-controls .work-preview {
+    max-width: 680px; margin: auto; padding: clamp(12px, 3.5vw, 24px);
+    display: grid; justify-items: start; gap: 12px; border: 1px solid var(--work-line);
+    border-radius: 16px; background: var(--work-canvas);
+  }
+  #consistent-task-controls .work-panel {
+    width: 100%; min-width: 0; padding: clamp(10px, 3vw, 16px); border-radius: 14px;
+    background: var(--work-paper); border: 1px solid var(--work-line); display: grid; gap: 10px;
+  }
+  #consistent-task-controls :is(h1,h2,p) { margin: 0; }
+  #consistent-task-controls h1 { font: 30px Georgia, serif; }
+  #consistent-task-controls h2 { font: 22px Georgia, serif; }
+  #consistent-task-controls h3 { margin: 4px 0 0; font-size: 13px; }
+  #consistent-task-controls :is(p, .work-meta) { font-size: 13px; color: var(--work-muted); }
+  #consistent-task-controls :is(.work-toolbar,.work-sections,.work-switch) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  }
+  #consistent-task-controls .work-toolbar { justify-content: space-between; }
+  #consistent-task-controls .work-tools:has(.work-filter:not([hidden])) { justify-content: flex-start; gap: 12px; }
+  #consistent-task-controls .work-switch { gap: 0; padding: 2px; border-radius: 10px; background: var(--work-canvas); }
+  #consistent-task-controls [data-planner-switch] { background: var(--work-paper); }
+  #consistent-task-controls :is(button, summary, input, select) {
+    font: inherit; min-height: 36px; color: inherit; border-radius: 8px;
+  }
+  #consistent-task-controls button {
+    background: transparent; border: 0; padding: 6px 9px; font-weight: 600;
+    text-align: start; max-width: 100%; overflow-wrap: anywhere;
+  }
+  #consistent-task-controls [aria-pressed="true"] { background: var(--work-sage); }
+  #consistent-task-controls [aria-current="page"] { background: var(--work-sage); color: var(--work-green); }
+  #consistent-task-controls .work-primary { background: var(--work-green); color: var(--work-on-green); padding-inline: 12px; }
+  #consistent-task-controls .work-row {
+    width: 100%; border-top: 1px solid var(--work-line); border-radius: 0; padding: 9px 2px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  }
+  #consistent-task-controls .work-row:hover { background: var(--work-canvas); }
+  #consistent-task-controls .work-meta { display: block; font-weight: 400; }
+  #consistent-task-controls .work-arrow { color: var(--work-green); font-size: 22px; font-weight: 400; }
+  #consistent-task-controls .work-options { position: relative; }
+  #consistent-task-controls summary { padding: 7px 2px; color: var(--work-green); }
+  #consistent-task-controls .work-menu {
+    position: absolute; inset-inline-end: 0; z-index: 1; min-width: max-content; display: grid;
+    padding: 6px; background: var(--work-paper); border: 1px solid var(--work-line); border-radius: 10px;
+  }
+  #consistent-task-controls :is(.work-menu button,[data-close]) { color: var(--work-green); }
+  #consistent-task-controls label { display: grid; gap: 3px; font-size: 13px; }
+  #consistent-task-controls .work-filter { display: flex; align-items: center; gap: 6px; }
+  #consistent-task-controls :is(input,select) {
+    padding: 5px 8px; min-width: 0; border: 1px solid var(--work-line); background: var(--work-canvas);
+  }
+  #consistent-task-controls dialog {
+    width: min(420px, calc(100% - 24px)); padding: 16px; color: inherit;
+    background: var(--work-paper); border: 1px solid var(--work-line); border-radius: 14px;
+  }
+  #consistent-task-controls dialog::backdrop { background: light-dark(rgb(15 30 22 / .35), rgb(0 0 0 / .6)); }
+  #consistent-task-controls .work-fields { display: grid; gap: 9px; margin-top: 8px; }
+  @media (pointer: coarse) {
+    #consistent-task-controls :is(button, summary, select, input) { min-height: 44px; }
+    #consistent-task-controls :is(input, select) { font-size: 16px; }
+  }
+  @media (max-width: 360px) {
+    #consistent-task-controls h2 { font-size: 19px; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('consistent-task-controls');
+  const get = selector => root.querySelector(selector);
+  const pages = {planner: 'Planner', care: 'Care', meals: 'Meals', shopping: 'Shopping', stock: 'Stock & supplies'};
+  const lists = [
+    {page: 'care', name: 'Health', rule: '1 month after the task is added, then monthly'},
+    {page: 'meals', name: 'Meals', rule: 'No reminder'},
+    {page: 'shopping', name: 'Shopping', rule: 'No reminder'},
+    {page: 'stock', name: 'Stock & supplies', rule: 'No reminder'},
+    {page: 'planner', name: 'Home admin', rule: '2 days before the task is due, then weekly'},
+  ];
+  const tasks = [
+    {title: 'Arrange prescription refill', list: lists[0], due: '2 Feb', reminder: '26 Jan at 9:00'},
+    {title: 'Plan next week’s dinners', list: lists[1], due: '31 Jan', reminder: '29 Jan at 18:00'},
+    {title: 'Pick up pantry staples', list: lists[2], due: '30 Jan', reminder: ''},
+    {title: 'Check spare batteries', list: lists[3], due: '', reminder: ''},
+    {title: 'Book a car service', list: lists[4], due: '', reminder: ''},
+  ];
+  const events = [{title: 'School starts', due: '2 Feb'}];
+  const views = {planner: 'tasks', care: 'tasks', meals: 'tasks', shopping: 'tasks', stock: 'tasks'};
+  const menu = get('.work-options');
+  const dialog = get('dialog');
+  const filter = get('[data-filter]');
+  let page = 'shopping';
+  let selectedList = '';
+  let opener;
+  const isPlanner = () => page === 'planner';
+  const currentView = () => views[page];
+  const make = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
+  const button = (text, onClick, className = '') => {
+    const control = make('button', text);
+    control.type = 'button';
+    control.onclick = onClick;
+    control.className = 'cursor-interaction ' + className;
+    return control;
+  };
+
+  function showDialog(title, ...content) {
+    get('#consistent-task-dialog').textContent = title;
+    get('[data-dialog-body]').replaceChildren(...content);
+    if (!dialog.open) {
+      const active = document.activeElement;
+      opener = menu.contains(active) ? menu.querySelector('summary') : active;
+      dialog.showModal();
+      menu.open = false;
+    }
+  }
+
+  function row(record, mode) {
+    const title = make('strong', record.title);
+    const timing = mode === 'reminders' ? record.reminder : [record.due && 'Due ' + record.due,
+      record.reminder && 'Next reminder ' + record.reminder].filter(Boolean).join(' · ');
+    const meta = make('span', [record.list?.name, timing].filter(Boolean).join(' · '));
+    meta.className = 'work-meta';
+    const copy = make('span', '');
+    copy.append(title, meta);
+    const arrow = make('span', '›');
+    arrow.className = 'work-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    const control = button('', () => {
+      const details = [make('p', [record.list?.name, record.due && 'Due ' + record.due].filter(Boolean).join(' · '))];
+      if (record.reminder) details.push(make('p', 'Next reminder ' + record.reminder));
+      showDialog(record.title, ...details);
+    }, 'work-row');
+    control.append(copy, arrow);
+    return control;
+  }
+
+  function field(label, control) {
+    const wrapper = make('label', label);
+    control.setAttribute('aria-label', label);
+    wrapper.append(control);
+    return wrapper;
+  }
+
+  function editTask(reminderTask) {
+    const addReminder = Boolean(reminderTask);
+    const listChoices = lists.filter(list => isPlanner() || list.page === page);
+    const title = make('input', '');
+    title.required = true;
+    const list = make('select', '');
+    list.replaceChildren(...listChoices.map(choice => new Option(choice.name)));
+    if (isPlanner() && selectedList) list.value = selectedList;
+    if (isPlanner() && !selectedList) list.value = 'Home admin';
+    const defaults = make('p', '');
+    const updateDefault = () => { defaults.textContent = listChoices.find(choice => choice.name === list.value).rule; };
+    list.onchange = updateDefault;
+    updateDefault();
+    const day = make('input', '');
+    day.type = 'date';
+    day.required = addReminder;
+    const reminderMode = makeReminderSelect(defaults);
+    const save = button(addReminder ? 'Save reminder' : 'Save task', () => {
+      const required = addReminder ? day : title;
+      if (!required.reportValidity() || (!addReminder && !title.value.trim())) return;
+      const due = day.value && new Date(day.value + 'T12:00').toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
+      if (addReminder) reminderTask.reminder = due + ' at 9:00';
+      else {
+        const chosen = lists.find(choice => choice.name === list.value);
+        const first = reminderMode.value === 'Use list default' && (
+          chosen.rule.startsWith('1 month') ? new Date('2027-02-28T12:00')
+            : chosen.rule.startsWith('2 days') && day.value ? new Date(new Date(day.value + 'T12:00').getTime() - 172800000) : null
+        );
+        const reminder = first ? first.toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) + ' at 9:00' : '';
+        tasks.push({title: title.value.trim(), list: chosen, due, reminder});
+      }
+      dialog.close();
+      render();
+    }, 'work-primary');
+    if (addReminder) showDialog('Add reminder', make('p', reminderTask.title), field('First reminder', day), save);
+    else showDialog('Add task', field('Task', title), field('List', list), field('Task due date · optional', day),
+      field('Reminder', reminderMode), defaults, save);
+  }
+
+  function makeReminderSelect(defaults) {
+    const reminder = make('select', '');
+    reminder.append(new Option('Use list default'), new Option('No reminder'));
+    reminder.onchange = () => { defaults.hidden = reminder.value === 'No reminder'; };
+    return reminder;
+  }
+
+  function editList(existing) {
+    const name = make('input', '');
+    name.value = existing?.name || '';
+    const rule = make('select', '');
+    for (const value of ['No reminder', '1 month after the task is added, then monthly',
+      '2 days before the task is due, then weekly']) rule.add(new Option(value));
+    if (existing) rule.value = existing.rule;
+    const save = button('Save list', () => {
+      const value = name.value.trim();
+      if (!value) { name.focus(); return; }
+      if (lists.some(list => list !== existing && list.name === value)) return;
+      if (existing) {
+        existing.name = selectedList = value;
+        existing.rule = rule.value;
+      } else {
+        lists.push({page, name: value, rule: rule.value});
+        if (isPlanner()) selectedList = value;
+      }
+      dialog.close();
+      render();
+    }, 'work-primary');
+    showDialog(existing ? 'List reminder defaults' : 'New list', field('List name', name), field('Default reminder', rule), save);
+  }
+
+  function render() {
+    const mode = currentView();
+    const planner = isPlanner();
+    const calendar = mode === 'calendar';
+    get('[data-page-title]').textContent = pages[page];
+    get('#consistent-task-heading').textContent = planner
+      ? {tasks: 'Tasks', reminders: 'Reminders', calendar: 'Calendar'}[mode]
+      : page === 'care' ? 'Care tasks and reminders' : 'Tasks and reminders';
+    get('[data-add]').textContent = {tasks: 'Add task', reminders: 'Add reminder', calendar: 'Add event'}[mode];
+    get('[data-planner-switch]').hidden = !planner;
+    get('[data-section-switch]').hidden = planner;
+    get('.work-filter').hidden = !planner || calendar;
+    root.querySelectorAll('[data-page]').forEach(control => {
+      if (control.dataset.page === page) control.setAttribute('aria-current', 'page');
+      else control.removeAttribute('aria-current');
+    });
+    root.querySelectorAll('[data-view]').forEach(control =>
+      control.setAttribute('aria-pressed', String(control.dataset.view === mode)));
+    filter.replaceChildren(new Option('All lists', ''), ...lists.map(list => new Option(list.name)));
+    filter.value = selectedList;
+    menu.open = false;
+    menu.hidden = calendar || (planner && mode === 'reminders');
+    get('.work-tools').hidden = calendar;
+    get('[data-new-list]').hidden = mode !== 'tasks';
+    get('[data-defaults]').hidden = !planner || !selectedList;
+    get('[data-open-planner]').hidden = planner;
+    const matching = tasks.filter(task => planner ? !selectedList || task.list.name === selectedList : task.list.page === page);
+    const visible = mode === 'reminders' ? matching.filter(task => task.reminder) : matching;
+    const rows = get('[data-rows]');
+    rows.replaceChildren();
+    if (calendar) rows.append(make('h3', 'February'), ...events.map(event => row(event, mode)));
+    else if (!visible.length) rows.append(make('p', 'No open ' + mode + ' for this view.'));
+    else if (planner && mode === 'tasks') {
+      const dated = visible.filter(task => task.due);
+      const undated = visible.filter(task => !task.due);
+      if (dated.length) rows.append(make('h3', 'Next 7 days'), ...dated.map(task => row(task, mode)));
+      if (undated.length) rows.append(make('h3', 'No date'), ...undated.map(task => row(task, mode)));
+    } else rows.append(...visible.map(task => row(task, mode)));
+    get('[data-add]').onclick = () => {
+      if (mode === 'tasks') editTask();
+      if (mode === 'reminders') {
+        if (matching.length) showDialog('Add reminder', ...matching.map(task => button(task.title, () => editTask(task))));
+        else editTask();
+      }
+      if (calendar) {
+        const title = make('input', '');
+        const date = make('input', '');
+        date.type = 'date';
+        showDialog('Add event', field('Event name', title), field('Date', date), button('Save event', () => {
+          if (!title.value.trim() || !date.value) return;
+          events.push({title: title.value.trim(), due: date.value});
+          dialog.close();
+          render();
+        }, 'work-primary'));
+      }
+    };
+  }
+
+  root.querySelectorAll('[data-page]').forEach(control => {
+    control.onclick = () => { page = control.dataset.page; render(); };
+  });
+  root.querySelectorAll('[data-view]').forEach(control => {
+    control.onclick = () => { views[page] = control.dataset.view; render(); };
+  });
+  filter.onchange = () => { selectedList = filter.value; render(); };
+  get('[data-new-list]').onclick = () => editList();
+  get('[data-defaults]').onclick = () => editList(lists.find(list => list.name === selectedList));
+  get('[data-open-planner]').onclick = () => {
+    views.planner = currentView();
+    page = 'planner';
+    selectedList = '';
+    render();
+    get('[data-page="planner"]').focus();
+  };
+  get('[data-close]').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => opener?.focus());
+  root.addEventListener('click', event => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  root.querySelectorAll('button').forEach(control => control.classList.add('cursor-interaction'));
+  render();
+})();
+</script>
+</body>
+</html>

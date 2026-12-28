@@ -2,6 +2,7 @@
 
 import calendar
 import json
+from collections import Counter
 from datetime import date, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
@@ -323,7 +324,31 @@ def preventive(profile, today):
     )
 
 
-def tracked(profile):
+def medication_follow_up(medication):
+    plan = medication_plan(medication)
+    supply_end = plan["supply_end"]
+    name = medication["name"]
+    if plan["repeats_remaining"] == 0:
+        cycle = supply_end or medication.get("last_collection") or "undated"
+        return proposal(
+            f"medication:{medication['id']}:renewal:{cycle}",
+            "Plan a prescription renewal for " + name,
+            "You have no repeats left. Plan a renewal before your current supply runs out.",
+            "Your medication record",
+            due_on=supply_end,
+        ), "Renew prescription: " + name
+    if supply_end:
+        return proposal(
+            f"medication:{medication['id']}:refill_day:{supply_end}",
+            "Refill " + name,
+            "This date comes from the supply information you entered.",
+            "Your medication record",
+            due_on=supply_end,
+        ), "Arrange refill: " + name
+    return None, "Arrange refill: " + name
+
+
+def tracked(profile, medication_options):
     for condition in profile["conditions"]:
         if day := condition["review_day"]:
             yield proposal(
@@ -340,26 +365,7 @@ def tracked(profile):
                 "Ask the provider what monitoring applies and record any date they give you.",
                 "Your care plan",
             )
-    for medication in profile["medications"]:
-        plan = medication_plan(medication)
-        supply_end = plan["supply_end"]
-        if plan["repeats_remaining"] == 0:
-            cycle = supply_end or medication.get("last_collection") or "undated"
-            yield proposal(
-                f"medication:{medication['id']}:renewal:{cycle}",
-                "Plan a prescription renewal for " + medication["name"],
-                "You have no repeats left. Plan a renewal before your current supply runs out.",
-                "Your medication record",
-                due_on=supply_end,
-            )
-        elif supply_end:
-            yield proposal(
-                f"medication:{medication['id']}:refill_day:{supply_end}",
-                "Refill " + medication["name"],
-                "This date comes from the supply information you entered.",
-                "Your medication record",
-                due_on=supply_end,
-            )
+    yield from medication_options
     for test in profile.get("tests", []):
         if test["status"] == "completed" and not test["follow_up_day"]:
             continue
@@ -506,10 +512,45 @@ class Care:
                     events = appointment.data.get("events", [])
             else:
                 events = appointment_entries(appointment.data, include_stale=False)
+        legacy_tasks = {}
+        if (
+            self.planner
+            and appointment
+            and any(profile["medications"] for profile in data["profiles"].values())
+        ):
+            legacy_tasks = self.planner.unlinked_medication_tasks(
+                db, appointment.reminder_conversation_id
+            )
         profiles = []
         for profile in data["profiles"].values():
             suggestions = []
-            options = list(tracked(profile))
+            medication_options = {}
+            medication_tasks = {}
+            follow_ups = [
+                (medication, *medication_follow_up(medication))
+                for medication in profile["medications"]
+            ]
+            signatures = Counter((title, item and item["due_on"]) for _, item, title in follow_ups)
+            for medication, item, title in follow_ups:
+                task_data = {"title": title}
+                medication_tasks[medication["id"]] = task_data
+                if item is None:
+                    continue
+                key = digest(f"{profile['id']}:{item['key']}")
+                decision = data["decisions"].get(key)
+                signature = (title, item["due_on"])
+                matches = legacy_tasks.get((profile["id"], *signature), [])
+                if decision:
+                    if decision["action"] == "planner":
+                        task_data["task_id"] = decision["planner_task_id"]
+                elif signatures[signature] == 1 and len(matches) == 1:
+                    task_id, status = matches[0]
+                    if status == "open":
+                        task_data["task_id"] = task_id
+                else:
+                    task_data["suggestion_id"] = key
+                    medication_options[item["key"]] = {**item, "medication_id": medication["id"]}
+            options = list(tracked(profile, medication_options.values()))
             if data["enabled"]:
                 options.extend(preventive(profile, today))
             names = {words(profile["name"]), words(profile["alias"])}
@@ -548,6 +589,11 @@ class Care:
                         "source_url": item["source_url"],
                         "due_on": due,
                         "match": {"title": match["title"], "day": match["day"]} if match else None,
+                        **(
+                            {"medication_id": item["medication_id"]}
+                            if "medication_id" in item
+                            else {}
+                        ),
                     }
                 )
             suggestions.sort(key=lambda item: (item["due_on"] is None, item["due_on"] or ""))
@@ -569,6 +615,7 @@ class Care:
                         {**medication, "plan": medication_plan(medication)}
                         for medication in profile["medications"]
                     ],
+                    "medication_tasks": medication_tasks,
                     "suggestions": suggestions,
                     "reminders": reminders,
                 }

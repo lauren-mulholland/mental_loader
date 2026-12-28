@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care refill tasks</title>
+</head>
+<body>
+<div id="care-refill-flow" class="viz-dotted-background">
+  <main class="care-preview">
+    <h1>Care</h1>
+    <section aria-labelledby="refill-suggestions">
+      <h2 id="refill-suggestions">Suggested follow-ups</h2>
+      <div class="care-line" data-refill-suggestion>
+        <div><strong>Refill Valacyclovir</strong><p>Your medication record · 2 Feb 2027</p></div>
+        <button type="button" class="care-quiet" data-action="review">Review</button>
+      </div>
+      <p data-no-suggestions hidden>No suggestions to review.</p>
+    </section>
+
+    <section class="care-task-panel" aria-labelledby="refill-task-heading">
+      <div class="care-toolbar">
+        <h2 id="refill-task-heading">Care tasks and reminders</h2>
+        <button type="button" class="care-primary" data-action="add">Add task</button>
+      </div>
+      <div class="care-toolbar">
+        <div class="care-switch" role="group" aria-label="Care task view">
+          <button type="button" data-view="tasks" aria-pressed="true">Tasks</button>
+          <button type="button" data-view="reminders" aria-pressed="false">Reminders</button>
+        </div>
+        <details class="care-menu">
+          <summary class="cursor-interaction">Options</summary>
+          <div class="care-menu-items">
+            <button type="button" class="care-quiet" data-action="new-list">New list</button>
+            <button type="button" class="care-quiet" data-action="planner">Open Planner</button>
+          </div>
+        </details>
+      </div>
+      <div data-task-rows></div>
+      <details class="care-history" data-task-history hidden>
+        <summary class="cursor-interaction">Completed and cancelled tasks</summary>
+        <div data-history-rows></div>
+      </details>
+    </section>
+
+    <section aria-labelledby="refill-conditions">
+      <h2 id="refill-conditions">Conditions</h2>
+      <p>No details added.</p>
+    </section>
+    <section aria-labelledby="refill-medications">
+      <h2 id="refill-medications">Medications</h2>
+      <div class="care-line">
+        <div>
+          <strong>Valacyclovir</strong>
+          <p>Once daily · Supply runs out 2 Feb 2027</p>
+          <p data-medication-status role="status"></p>
+        </div>
+        <button type="button" class="care-quiet" data-action="refill">Add refill task</button>
+      </div>
+    </section>
+
+    <dialog aria-labelledby="care-refill-dialog-heading">
+      <header class="care-toolbar">
+        <h2 id="care-refill-dialog-heading"></h2>
+        <button type="button" class="care-quiet" data-action="close">Close</button>
+      </header>
+      <div data-dialog-body></div>
+    </dialog>
+  </main>
+</div>
+<style>
+  #care-refill-flow {
+    color-scheme: light dark;
+    --care-surface: light-dark(#f7f8f5, #18211c);
+    --care-panel: light-dark(#fff, #212c25);
+    --care-text: light-dark(#21352a, #e7f0ea);
+    --care-muted: light-dark(#4b6255, #b8c9be);
+    --care-line: light-dark(#cdd9d0, #45584c);
+    --care-green: light-dark(#236349, #a5d8c1);
+    --care-on-green: light-dark(#fff, #173628);
+    --care-selected: light-dark(#e0eee5, #31483b);
+    padding: 10px;
+    font: 15px/1.4 system-ui, sans-serif;
+    color: var(--care-text);
+  }
+  #care-refill-flow * { box-sizing: border-box; }
+  #care-refill-flow [hidden] { display: none !important; }
+  #care-refill-flow .care-preview {
+    max-width: 680px; margin-inline: auto; padding: clamp(12px, 3vw, 24px);
+    background: var(--care-surface); border: 1px solid var(--care-line);
+    border-radius: 16px; display: grid; gap: 18px;
+  }
+  #care-refill-flow h1, #care-refill-flow h2, #care-refill-flow p { margin: 0; }
+  #care-refill-flow h1 { font: 30px Georgia, serif; }
+  #care-refill-flow h2 { font-size: 16px; margin-bottom: 5px; }
+  #care-refill-flow p, #care-refill-flow .care-meta { color: var(--care-muted); font-size: 13px; }
+  #care-refill-flow .care-line, #care-refill-flow .care-toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  #care-refill-flow .care-line { border-top: 1px solid var(--care-line); padding-top: 6px; }
+  #care-refill-flow .care-line > div { flex: 1 1 155px; }
+  #care-refill-flow button, #care-refill-flow summary, #care-refill-flow :is(input, select) {
+    font: inherit; color: inherit; min-height: 36px; border-radius: 8px;
+  }
+  #care-refill-flow button {
+    background: transparent; border: 1px solid transparent; padding: 5px 9px;
+    font-weight: 600; text-align: start; max-width: 100%; overflow-wrap: anywhere;
+  }
+  #care-refill-flow .care-quiet { color: var(--care-green); }
+  #care-refill-flow .care-primary { background: var(--care-green); color: var(--care-on-green); padding-inline: 12px; }
+  #care-refill-flow .care-task-panel {
+    border: 1px solid var(--care-line); border-radius: 14px; background: var(--care-panel);
+    padding: clamp(10px, 2.5vw, 16px); display: grid; gap: 10px;
+  }
+  #care-refill-flow .care-task-panel h2, #care-refill-flow dialog h2 {
+    font: 22px Georgia, serif; margin: 0;
+  }
+  #care-refill-flow .care-switch { display: flex; padding: 2px; border-radius: 10px; background: var(--care-surface); }
+  #care-refill-flow .care-switch [aria-pressed="true"] { background: var(--care-selected); }
+  #care-refill-flow .care-menu { position: relative; }
+  #care-refill-flow summary { padding: 7px 5px; color: var(--care-green); }
+  #care-refill-flow .care-menu-items {
+    position: absolute; right: 0; z-index: 1; width: 185px;
+    background: var(--care-panel); border: 1px solid var(--care-line); border-radius: 10px;
+    display: grid; padding: 8px;
+  }
+  #care-refill-flow label { display: grid; gap: 3px; font-size: 13px; }
+  #care-refill-flow :is(select, input) {
+    width: 100%; min-width: 0; background: var(--care-surface);
+    border: 1px solid var(--care-line); padding: 5px 8px;
+  }
+  #care-refill-flow .care-task {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
+    width: 100%; padding: 8px 2px; border-top: 1px solid var(--care-line); border-radius: 0;
+  }
+  #care-refill-flow .care-task span { display: block; }
+  #care-refill-flow .care-task .care-meta { margin-top: 2px; font-weight: 400; }
+  #care-refill-flow .care-chevron { font-size: 22px; font-weight: 400; color: var(--care-green); }
+  #care-refill-flow [data-medication-status] { color: var(--care-green); }
+  #care-refill-flow dialog {
+    width: min(410px, calc(100% - 24px)); color: inherit; padding: 16px;
+    background: var(--care-panel); border: 1px solid var(--care-line); border-radius: 14px;
+  }
+  #care-refill-flow dialog::backdrop { background: rgb(12 24 18 / .55); }
+  #care-refill-flow [data-dialog-body], #care-refill-flow form { display: grid; gap: 10px; margin-top: 8px; }
+  #care-refill-flow .care-form-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+  @media (pointer: coarse) {
+    #care-refill-flow :is(button, summary, input, select) { min-height: 44px; }
+    #care-refill-flow :is(input, select) { font-size: 16px; }
+  }
+  @media (max-width: 360px) {
+    #care-refill-flow .care-task-panel h2 { font-size: 19px; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('care-refill-flow');
+  const get = selector => root.querySelector(selector);
+  const dialog = get('dialog');
+  const body = get('[data-dialog-body]');
+  const menu = get('.care-menu');
+  const lists = ['Health'];
+  const skinCheck = {title: 'Check your skin cancer risk', due: '2027-01-31',
+    reminder: '28 Jan at 9:00', status: 'open', list: 'Health'};
+  const tasks = [skinCheck];
+  let view = 'tasks';
+  let suggestion = 'available';
+  let opener;
+
+  function button(text, handler, className = 'care-quiet') {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = text;
+    control.className = className + ' cursor-interaction';
+    control.onclick = handler;
+    return control;
+  }
+
+  function paragraph(text) {
+    const element = document.createElement('p');
+    element.textContent = text;
+    return element;
+  }
+
+  function dateLabel(day) {
+    return new Date(day + 'T12:00:00').toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
+  }
+
+  function open(title, ...content) {
+    get('#care-refill-dialog-heading').textContent = title;
+    body.replaceChildren(...content);
+    if (!dialog.open) {
+      const active = document.activeElement;
+      opener = menu.contains(active) ? menu.querySelector('summary') : active;
+      dialog.showModal();
+      menu.open = false;
+    }
+  }
+
+  function taskRow(task, reminders = false) {
+    const row = button('', () => showTask(task), 'care-task');
+    const copy = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = task.title;
+    const meta = document.createElement('span');
+    meta.className = 'care-meta';
+    meta.textContent = [task.list, 'Only me', task.due && 'Due ' + dateLabel(task.due),
+      task.status === 'open' && task.reminder && (reminders ? 'Reminder ' : 'Next reminder ') + task.reminder,
+      task.status === 'done' && 'Completed', task.status === 'cancelled' && 'Cancelled'
+    ].filter(Boolean).join(' · ');
+    const chevron = document.createElement('span');
+    chevron.className = 'care-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = '›';
+    copy.append(title, meta);
+    row.append(copy, chevron);
+    return row;
+  }
+
+  function render() {
+    const rows = tasks.filter(task => task.status === 'open' && (view === 'tasks' || task.reminder));
+    const history = tasks.filter(task => task.status !== 'open');
+    get('[data-task-rows]').replaceChildren(...(rows.length
+      ? rows.map(task => taskRow(task, view === 'reminders'))
+      : [paragraph('No open ' + view + ' for this view.')]));
+    get('[data-history-rows]').replaceChildren(...history.map(task => taskRow(task)));
+    get('[data-task-history]').hidden = view !== 'tasks' || !history.length;
+    get('[data-action="add"]').textContent = view === 'tasks' ? 'Add task' : 'Add reminder';
+    get('[data-action="new-list"]').hidden = view !== 'tasks';
+    root.querySelectorAll('[data-view]').forEach(control =>
+      control.setAttribute('aria-pressed', String(control.dataset.view === view)));
+    get('[data-refill-suggestion]').hidden = suggestion !== 'available';
+    get('[data-no-suggestions]').hidden = suggestion === 'available';
+    const refill = tasks.find(task => task.refill && task.status === 'open');
+    const medication = get('[data-action="refill"]');
+    medication.textContent = refill ? 'View task' : 'Add refill task';
+    medication.onclick = () => refill ? showTask(refill) : editTask(true);
+    get('[data-medication-status]').textContent = refill ? 'Refill task added' : '';
+  }
+
+  function showTask(task) {
+    const actions = document.createElement('div');
+    actions.className = 'care-form-actions';
+    if (task.status === 'open') {
+      const finish = status => {
+        task.status = status;
+        if (task.refill) suggestion = status === 'cancelled' ? 'available' : 'handled';
+        dialog.close();
+        render();
+        if (task.refill) get('[data-action="refill"]').focus();
+      };
+      actions.append(button('Mark complete', () => finish('done'), 'care-primary'),
+        button('Cancel task', () => finish('cancelled')));
+    }
+    open(task.title, paragraph([task.list, 'Only me', task.due && 'Due ' + dateLabel(task.due),
+      task.status === 'open' && task.reminder && 'Next reminder ' + task.reminder,
+      task.status === 'done' && 'Completed', task.status === 'cancelled' && 'Cancelled'
+    ].filter(Boolean).join(' · ')), actions);
+  }
+
+  function editTask(refill = false) {
+    const form = document.createElement('form');
+    form.innerHTML = `
+      <label>Task <input name="title" required maxlength="240"></label>
+      <label>List <select name="list"></select></label>
+      <label>Task due date · optional <input name="due" type="date"></label>
+      <p>Only me</p>
+      <label>Reminder <select name="reminder">
+        <option value="default">Use list default</option>
+        <option value="none">No reminder</option>
+      </select></label>
+      <div class="care-form-actions">
+        <button type="button" class="care-primary cursor-interaction" data-save>Save task</button>
+        <button type="button" class="care-quiet cursor-interaction" data-cancel>Cancel</button>
+      </div>`;
+    const fields = form.elements;
+    fields.title.value = refill ? 'Arrange refill: Valacyclovir' : '';
+    fields.due.value = refill ? '2027-02-02' : '';
+    for (const name of lists) fields.list.add(new Option(name));
+    form.querySelector('[data-cancel]').onclick = () => dialog.close();
+    const save = () => {
+      if (!form.reportValidity()) return;
+      if (!fields.title.value.trim()) { fields.title.focus(); return; }
+      const due = fields.due.value;
+      let reminder = '';
+      if (due && fields.reminder.value === 'default') {
+        const first = new Date(due + 'T12:00:00');
+        first.setDate(first.getDate() - 7);
+        reminder = first.toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) + ' at 9:00';
+      }
+      tasks.push({refill, title: fields.title.value.trim(), due, reminder, list: fields.list.value, status: 'open'});
+      if (refill) suggestion = 'linked';
+      dialog.close();
+      render();
+    };
+    form.querySelector('[data-save]').onclick = save;
+    fields.title.onkeydown = event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      save();
+    };
+    open('Add task', form);
+    fields.title.focus();
+  }
+
+  get('[data-action="review"]').onclick = () => {
+    const actions = document.createElement('div');
+    actions.className = 'care-form-actions';
+    actions.append(button('Add private task', () => editTask(true), 'care-primary'),
+      button('Already handled', () => {
+        suggestion = 'handled';
+        dialog.close();
+        render();
+        get('[data-action="refill"]').focus();
+      }),
+      button('Dismiss', () => {
+        suggestion = 'handled';
+        dialog.close();
+        render();
+        get('[data-action="refill"]').focus();
+      }));
+    open('Refill Valacyclovir', paragraph('This date comes from the supply information you entered.'),
+      paragraph('Your medication record · 2 Feb 2027'), actions);
+  };
+  get('[data-action="add"]').onclick = () => {
+    if (view === 'tasks') { editTask(); return; }
+    const choices = tasks.filter(task => task.status === 'open');
+    if (!choices.length) { editTask(); return; }
+    open('Add reminder', ...choices.map(task => button(task.title, () => {
+      const label = document.createElement('label');
+      label.textContent = 'First reminder';
+      const date = document.createElement('input');
+      date.type = 'date';
+      date.value = task.due;
+      label.append(date);
+      open('Add reminder', label, button('Save reminder', () => {
+        if (!date.value) { date.focus(); return; }
+        task.reminder = dateLabel(date.value) + ' at 9:00';
+        dialog.close();
+        render();
+      }, 'care-primary'));
+    })));
+  };
+  get('[data-action="close"]').onclick = () => dialog.close();
+  get('[data-action="new-list"]').onclick = () => {
+    const label = document.createElement('label');
+    label.textContent = 'List name';
+    const name = document.createElement('input');
+    label.append(name);
+    open('New list', label, button('Save list', () => {
+      const value = name.value.trim();
+      if (!value) { name.focus(); return; }
+      if (!lists.includes(value)) lists.push(value);
+      dialog.close();
+    }, 'care-primary'));
+  };
+  get('[data-action="planner"]').onclick = () => {
+    open('Planner', ...tasks.map(task => taskRow(task)));
+  };
+  root.querySelectorAll('[data-view]').forEach(control => {
+    control.onclick = () => { view = control.dataset.view; menu.open = false; render(); };
+  });
+  root.onclick = event => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  };
+  dialog.addEventListener('close', () => {
+    (opener?.isConnected && !opener.closest('[hidden]') ? opener : get('[data-action="refill"]')).focus();
+  });
+  root.querySelectorAll('button').forEach(control => control.classList.add('cursor-interaction'));
+  render();
+})();
+</script>
+</body>
+</html>

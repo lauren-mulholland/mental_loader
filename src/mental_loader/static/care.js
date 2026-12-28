@@ -25,7 +25,7 @@ function clearCare() {
   $('#care-dialog-content').replaceChildren();
 }
 
-async function loadCare() {
+async function loadCare(focus = '') {
   const actor = me;
   if (!actor?.user_id) {
     $('#care-status').textContent = 'Sign in with a personal account to use Care.';
@@ -38,6 +38,7 @@ async function loadCare() {
     const board = await api('/api/care');
     if (actor !== me || currentView !== 'care') return;
     renderCare(board);
+    if (focus) $(focus)?.focus({preventScroll: true});
   } catch (error) {
     if (actor === me) $('#care-status').textContent = error.message;
   } finally {
@@ -92,6 +93,8 @@ function renderCare(board, message = '') {
   $('#care-workspace').hidden = false;
   $('#care-status').textContent = message;
   const host = $('#care-content');
+  const plannerView = $('#care-planner')?.dataset.careView;
+  const previousProfile = $('#care-planner')?.dataset.profile;
   host.replaceChildren();
   syncCareAddAction();
   $('.care-roster').hidden = !board.profiles.length;
@@ -153,15 +156,26 @@ function renderCare(board, message = '') {
   const conditions = profile.conditions.map(item => careRow(item.name, [
     item.instructions, item.review_day && 'Review ' + careDate(item.review_day),
   ].filter(Boolean).join(' · ')));
-  const medications = profile.medications.map(item => careRow(item.name, [
-    item.instructions,
-    item.plan.supply_end && 'Supply runs out ' + careDate(item.plan.supply_end),
-    item.plan.repeats_remaining !== null && item.plan.repeats_remaining + ' repeats left',
-  ].filter(Boolean).join(' · '),
-    actionButton(item.plan.repeats_remaining === 0 ? 'Add renewal task' : 'Add refill task', () =>
-      openPlannerTaskEditor({profile, section: 'care', title: item.plan.repeats_remaining === 0
-        ? 'Renew prescription: ' + item.name : 'Arrange refill: ' + item.name,
-        due: item.plan.supply_end || null}), 'quiet')));
+  const medications = profile.medications.map(item => {
+    const renewal = item.plan.repeats_remaining === 0;
+    const followUp = profile.medication_tasks[item.id];
+    const linked = followUp.task_id;
+    const action = actionButton(linked ? 'View task' : renewal ? 'Add renewal task' : 'Add refill task',
+      () => linked ? openPlannerTask(linked) : openCareFollowUpTask(profile, {
+        title: followUp.title, due: item.plan.supply_end, suggestionId: followUp.suggestion_id,
+        focus: '[data-care-medication="' + item.id + '"]',
+      }), 'quiet');
+    action.dataset.careMedication = item.id;
+    if (linked) action.dataset.refillTask = linked;
+    const row = careRow(item.name, [
+      item.instructions,
+      item.plan.supply_end && 'Supply runs out ' + careDate(item.plan.supply_end),
+      item.plan.repeats_remaining !== null && item.plan.repeats_remaining + ' repeats left',
+    ].filter(Boolean).join(' · '), action);
+    if (linked) row.firstElementChild.append(element('p', renewal ? 'Renewal task added' : 'Refill task added',
+      'fine care-medication-task-status'));
+    return row;
+  });
   const empty = status => ({none: 'None recorded.', unknown: 'Not sure yet.'}[status] || 'No details added.');
   const missingBasics = profile.kind !== 'pet' && !profile.birth_date && profile.age === null;
   const noCountry = profile.kind !== 'pet' && !profile.country;
@@ -170,6 +184,8 @@ function renderCare(board, message = '') {
     : 'No suggestions to review.';
   const plannerHost = element('div');
   plannerHost.id = 'care-planner';
+  plannerHost.dataset.profile = profile.id;
+  if (plannerView && previousProfile === profile.id) plannerHost.dataset.careView = plannerView;
   host.append(header, coverage,
     careSection('Suggested follow-ups', suggestions, emptySuggestions), plannerHost,
     careSection('Conditions', conditions, empty(profile.condition_status)),
@@ -185,7 +201,12 @@ function renderCare(board, message = '') {
 
 function renderCarePlanner() {
   const profile = careBoard?.profiles.find(item => item.id === careProfile);
-  if (profile) plannerWorkPanel($('#care-planner'), {section: 'care', profile, contextual: true});
+  if (profile) plannerWorkPanel($('#care-planner'), {section: 'care', profile});
+}
+
+function openCareFollowUpTask(profile, {title, due, suggestionId, focus}) {
+  openPlannerTaskEditor({profile, section: 'care', title, due, careSuggestion: suggestionId,
+    onSave: task => void loadCare(focus || '[data-planner-task="' + task.id + '"]')});
 }
 
 function careDialog(title, ...content) {
@@ -250,8 +271,9 @@ function reviewCareSuggestion(profile, suggestion, accepted = false) {
     actions.append(
       actionButton('Add private task', () => {
         $('#care-dialog').close();
-        openPlannerTaskEditor({profile, section: 'care', title: suggestion.title, due: suggestion.due_on,
-          careSuggestion: suggestion.id, onSave: () => void loadCare()});
+        const followUp = profile.medication_tasks[suggestion.medication_id];
+        openCareFollowUpTask(profile, {title: followUp?.title || suggestion.title,
+          due: suggestion.due_on, suggestionId: suggestion.id});
       }, ''),
       actionButton('Already handled', () => chooseDate('handled')),
     );

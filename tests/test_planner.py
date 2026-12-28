@@ -230,6 +230,72 @@ def test_care_tasks_are_encrypted_scoped_and_cancelled_on_profile_removal(secure
     assert updated["reminders"][0]["next_at"] is None
 
 
+def test_medication_tasks_match_current_supply_cycle(secured):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    chat = open_chat(client)
+    profile_id = str(uuid4())
+    endpoint = f"/api/care/profiles/{profile_id}"
+    due = now().astimezone(ZONE).date() + timedelta(days=20)
+    medication = {"id": str(uuid4()), "name": "Example", "supply_end_on": due.isoformat()}
+    profile = {"kind": "self", "name": "Owner", "medications": [medication]}
+    response = client.put(endpoint, json=profile)
+    assert response.is_success, response.text
+
+    def care():
+        return client.get("/api/care").json()["profiles"][0]
+
+    def task(title, **fields):
+        response = create_task(
+            client, chat, title=title, section="care", profile_id=profile_id, **fields
+        )
+        assert response.is_success, response.text
+        return response.json()
+
+    def finish(saved, status):
+        response = client.post(f"/api/planner/tasks/{saved['id']}/status", json={"status": status})
+        assert response.is_success, response.text
+
+    (suggestion,) = care()["suggestions"]
+    assert care()["medication_tasks"][medication["id"]]["suggestion_id"] == suggestion["id"]
+    title = care()["medication_tasks"][medication["id"]]["title"]
+    task(title, due_on=(due + timedelta(days=1)).isoformat())
+    assert care()["suggestions"] == [suggestion]
+    legacy = task(title, due_on=due.isoformat())
+    assert care()["suggestions"] == []
+    assert care()["medication_tasks"][medication["id"]]["task_id"] == legacy["id"]
+    another = task(title, due_on=due.isoformat())
+    assert care()["suggestions"] == [suggestion]
+    finish(legacy, "cancelled")
+    finish(another, "cancelled")
+
+    linked = task(
+        "Pick up prescription", due_on=due.isoformat(), care_suggestion_id=suggestion["id"]
+    )
+    assert care()["suggestions"] == []
+    assert care()["medication_tasks"][medication["id"]]["task_id"] == linked["id"]
+    conflict = create_task(
+        client, chat, section="care", profile_id=profile_id, care_suggestion_id=suggestion["id"]
+    )
+    assert conflict.status_code == 409
+    finish(linked, "cancelled")
+    assert care()["suggestions"] == [suggestion]
+
+    linked = task(title, care_suggestion_id=suggestion["id"])
+    finish(linked, "done")
+    assert care()["suggestions"] == []
+    assert "task_id" not in care()["medication_tasks"][medication["id"]]
+    medication["supply_end_on"] = (due + timedelta(days=30)).isoformat()
+    medication["repeats_remaining"] = 0
+    assert client.put(endpoint, json=profile).is_success
+    (renewal,) = care()["suggestions"]
+    assert renewal["id"] != suggestion["id"]
+    saved = task("Book prescription renewal", care_suggestion_id=renewal["id"])
+    assert care()["medication_tasks"][medication["id"]]["task_id"] == saved["id"]
+    assert care()["suggestions"] == []
+
+
 def test_appointment_followups_create_and_complete_private_tasks(secured):
     app, client, households, _ = secured
     user_id, code = account(app, households[0][0])

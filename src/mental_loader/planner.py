@@ -402,6 +402,34 @@ class Planner(HouseholdOperations):
         )
         return [(task.id, self.decode(scope, task.content, True)["title"]) for task in tasks]
 
+    def unlinked_medication_tasks(self, db, scope):
+        if not scope:
+            return {}
+        tasks = db.scalars(
+            select(PlannerTask)
+            .join(PlannerList)
+            .where(
+                PlannerList.conversation_id == scope,
+                PlannerList.section == "care",
+                PlannerTask.status.in_(("open", "done")),
+                PlannerTask.parent_id.is_(None),
+            )
+        )
+        matches = {}
+        for task in tasks:
+            detail = self.decode(scope, task.content, True)
+            title = detail["title"]
+            if (
+                detail.get("profile_id")
+                and not detail.get("care_suggestion_id")
+                and not detail.get("event_kind")
+                and title.startswith(("Arrange refill: ", "Renew prescription: "))
+            ):
+                due = task.due_on.isoformat() if task.due_on else None
+                key = (detail["profile_id"], title, due)
+                matches.setdefault(key, []).append((task.id, task.status))
+        return matches
+
     def get_list(self, db, tenant, list_id):
         row = db.get(PlannerList, str(list_id))
         if not row:
@@ -496,11 +524,11 @@ class Planner(HouseholdOperations):
         scope = str(body.conversation_id)
         self.require_conversation(db, tenant, scope)
         request_digest = digest(body.model_dump_json())
-        creating = db.get(PlannerTask, str(body.id)) is None
         if body.section == "care" or body.profile_id or body.appointment_suggestion_id:
             if not tenant.user_id:
                 raise ApplicationError(403, "Personal sign-in required")
             account_lock(db, tenant)
+        creating = db.get(PlannerTask, str(body.id)) is None
         parent = parent_list = None
         parent_detail = parent_step = None
         if creating and body.parent_id and body.step_id:
@@ -562,6 +590,7 @@ class Planner(HouseholdOperations):
         if body.care_suggestion_id and not body.profile_id:
             raise ApplicationError(422, "Choose a Care profile")
         care_context = None
+        care_suggestion = None
         if body.profile_id:
             if task_list.section != "care" or not private or chat.owner_id != tenant.user_id:
                 raise ApplicationError(422, "Care profiles require your private Care list")
@@ -573,9 +602,15 @@ class Planner(HouseholdOperations):
                     for item in self.care.board(db, tenant, care_context[1])["profiles"]
                     if item["id"] == str(body.profile_id)
                 )
-                if not any(
-                    item["id"] == body.care_suggestion_id for item in profile["suggestions"]
-                ):
+                care_suggestion = next(
+                    (
+                        item
+                        for item in profile["suggestions"]
+                        if item["id"] == body.care_suggestion_id
+                    ),
+                    None,
+                )
+                if care_suggestion is None:
                     raise ApplicationError(409, "This Care suggestion is no longer available")
                 detail["care_suggestion_id"] = body.care_suggestion_id
         appointment = None
@@ -641,13 +676,17 @@ class Planner(HouseholdOperations):
             raise ApplicationError(422, "Choose a reminder date in or before the recheck month")
         if creating and body.reminder_mode != "none" and schedule:
             self.write_reminder(db, tenant, row, schedule)
-        if creating and body.care_suggestion_id:
+        if care_suggestion:
             record, data, vault, vault_scope = care_context
             data["decisions"][body.care_suggestion_id] = {
                 "profile_id": str(body.profile_id),
                 "action": "planner",
                 "planner_task_id": row.id,
             }
+            if "medication_id" in care_suggestion:
+                data["decisions"][body.care_suggestion_id]["medication_id"] = care_suggestion[
+                    "medication_id"
+                ]
             self.care.save(db, tenant, record, data, vault, vault_scope)
         if appointment:
             resolutions = dict(appointment.data.get("resolutions", {}))
@@ -830,9 +869,13 @@ class Planner(HouseholdOperations):
                 row, data, vault, scope = self.care.load(db, tenant)
                 decision = data["decisions"].get(suggestion)
                 if decision and decision.get("planner_task_id") == task.id:
-                    decision["action"] = "handled" if status == "done" else "dismiss"
                     if status == "done":
+                        decision["action"] = "handled"
                         decision["completed_on"] = self.care.today(tenant).isoformat()
+                    elif "medication_id" in decision:
+                        del data["decisions"][suggestion]
+                    else:
+                        decision["action"] = "dismiss"
                     self.care.save(db, tenant, row, data, vault, scope)
 
     def status(self, tenant, task_id, body):

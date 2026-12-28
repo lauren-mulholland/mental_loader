@@ -68,6 +68,31 @@ review details remain in the saved record and in the
 Care MCP interface. Existing reminders the user set and condition reviews
 continue through their established flows.
 
+### Medication follow-up and Care tasks
+
+The user approved the [interactive refill flow](mockups/care-refill-flow.html)
+on 28 December 2026 with the list filter removed from Care. The panel shows
+the selected profile’s tasks and reminders. **Tasks** and **Reminders** share
+a compact switch. **Add task** or **Add reminder** sits by the panel heading.
+Tap a task or reminder row to open its task. **Snooze**, **Edit reminder**, and
+**Stop reminder** are in the task’s Reminders section.
+
+**New list** and **Open Planner** are under **Options**. Use Planner to filter
+by list or edit list reminder defaults. The task editor still lets you choose
+a private Health list.
+
+**Add refill task** and **Add renewal task** use the same draft as **Review →
+Add private task**. Saving links the task to that supply cycle and clears its
+suggestion. The medication row shows **View task** while the task is open.
+Cancelling the task brings the suggestion back for that cycle. Completing it
+clears the suggestion for the cycle. For older tasks created from the
+medication row, Care recognises a unique match on profile, original title and
+due date. Changes to an older task’s title or due date can prevent a match.
+
+The preview uses sample data and abbreviated dialogs. Automatic updates to
+scheduled reminders when medication supply or prescription details change
+remain a later increment.
+
 ### Adding the first profile
 
 The [approved Add profile mockup](mockups/care-add-profile.html) shows one

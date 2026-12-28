@@ -12,6 +12,8 @@ approved mockups below are the reference for the implementation and review.
 | [Add Care profile](mockups/care-add-profile.html) | Add a profile and create a task using the Health list’s reminder defaults. |
 | [Care profile details](mockups/care-profile-details.html) | Start a private refill task with the estimated supply end date as its draft deadline. |
 | [Care supply and Planner calendar](mockups/care-supply-and-planner.html) | Answer three supply questions, log multiple repeats, and open tasks from their due dates or next reminders in Month and Agenda. |
+| [Care refill tasks](mockups/care-refill-flow.html) | Create a refill task from Medications or Suggested follow-ups, then open it from the medication or task row. |
+| [Consistent task controls](mockups/consistent-task-controls.html) | Switch between category tabs and Planner, compare task defaults, and filter by list in Planner. |
 | [Mobile calendar and task list](mockups/planner-mobile.html) | Switch between Tasks and Calendar, expand Later and a month, filter a list, open a task, or move between months and Agenda. |
 
 The previews share sample records in browser storage when served from the
@@ -53,6 +55,25 @@ in any list.
 | Add a birthday, configure holidays, edit people, save gift ideas or manage calendar sync | **Events → People**, **Holidays**, and **Calendar sources**. Bulk gift budgets live in **People**. |
 | Review appointment follow-ups or confirm a booking match | **Planner → Calendar → Suggested follow-ups**. Accepting creates a private task. Confirming a match completes the existing booking task. |
 | Set a reminder from a Care suggestion or medication estimate | **Care → Add private task**, with the task and reminder also available to the owner in **Planner**. The estimate supplies a draft due date. |
+
+### Shared task controls
+
+The [approved task controls mockup](mockups/consistent-task-controls.html)
+uses the Care layout in Meals, Shopping, and Stock & supplies. Switch between
+**Tasks** and **Reminders** inside each category. **Add task** and **Add
+reminder** sit beside the heading. A task starts in that category’s default
+list, and its reminder follows the list settings selected in the editor.
+
+In category panels, **Options** holds **New list** and **Open Planner**.
+**Open Planner** opens the corresponding Tasks or Reminders view. In Planner,
+the list filter is visible in both views. On **Tasks**, **Options** holds
+**New list** and shows **List reminder defaults** when a list is selected.
+The shared view switch also covers **Calendar**. Tap a reminder row to open
+its task and use **Snooze**, **Edit reminder**, or **Stop reminder** there.
+
+The preview uses abbreviated editors and a sample Calendar view. Meal
+planning, shopping items, and stock records sit outside these task controls
+and are planned for later increments.
 
 ## Implementation and product review
 

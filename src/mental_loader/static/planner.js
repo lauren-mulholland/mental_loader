@@ -28,6 +28,9 @@ function invalidatePlanner() {
 function clearPlanner() {
   invalidatePlanner();
   plannerTab = 'calendar';
+  for (const section of ['meals', 'shopping', 'stock']) {
+    delete $('#category-planner').dataset[section + 'View'];
+  }
 }
 
 function readPlanner(data, legacy, privateChat = plannerPrivateChat) {
@@ -401,18 +404,15 @@ function plannerTaskLabel(task) {
   return {title: task.title.slice(0, suffix.index), occasion: 'Birthday ' + occasion};
 }
 
-function plannerReminderRow(task, reminder, title = true) {
+function plannerReminderTiming(task, reminder) {
+  return [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
+    plannerVisibility(task)];
+}
+
+function plannerReminderRow(task, reminder) {
   const row = element('div', '', 'planner-row');
-  const label = title && plannerTaskLabel(task);
-  if (label) row.append(element('strong', label.title));
-  row.append(element('p', [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
-    plannerVisibility(task), label?.occasion, title && plannerGiftBudget(task)].filter(Boolean).join(' · '), 'fine'));
+  row.append(element('p', plannerReminderTiming(task, reminder).filter(Boolean).join(' · '), 'fine'));
   const actions = element('div', '', 'planner-actions');
-  if (title) {
-    const open = actionButton('Open task', () => openPlannerTask(task.id));
-    open.dataset.plannerTask = task.id;
-    actions.append(open);
-  }
   const path = reminderPath(task, reminder) + (task.legacy ? '' : '/action');
   actions.append(
     actionButton('Snooze', () => openPlannerSnooze(task, reminder)),
@@ -443,7 +443,14 @@ function openPlannerChecklist(task) {
 
 function plannerTaskStatus(task, status) {
   const path = task.legacy ? '/api/planner/legacy/' : '/api/planner/tasks/';
-  return plannerMutation(path + task.id + '/status', 'POST', {status}, null, () => openPlannerTask(task.id));
+  return plannerMutation(path + task.id + '/status', 'POST', {status}, null, () => {
+    if (currentView === 'care' && task.profile_id) {
+      const medication = $('#care-content [data-care-medication][data-refill-task="' + task.id + '"]');
+      $('#planner-dialog').close();
+      void loadCare(medication ? '[data-care-medication="' + medication.dataset.careMedication + '"]'
+        : '#care-planner [aria-pressed="true"]');
+    } else openPlannerTask(task.id);
+  });
 }
 
 function openPlannerTask(id) {
@@ -505,7 +512,7 @@ function openPlannerTask(id) {
   const reminders = element('section', '', 'planner-row');
   reminders.append(element('h3', 'Reminders'));
   const alerts = plannerAlerts([task]);
-  for (const entry of alerts) reminders.append(plannerReminderRow(task, entry.reminder, false));
+  for (const entry of alerts) reminders.append(plannerReminderRow(task, entry.reminder));
   if (!alerts.length) reminders.append(element('p', 'No upcoming reminders.', 'fine'));
   if (open && !task.legacy) {
     for (const reminder of task.reminders.filter(item => !item.next_at)) {
@@ -540,28 +547,40 @@ function openPlannerTask(id) {
   plannerDialog(label.title, body, id);
 }
 
+function plannerTaskButton(task, title, ...details) {
+  const button = actionButton('', () => openPlannerTask(task.id), 'planner-task-button');
+  button.dataset.plannerTask = task.id;
+  const copy = element('span');
+  copy.append(element('strong', title), ...details);
+  const chevron = element('span', '›', 'planner-task-arrow');
+  chevron.setAttribute('aria-hidden', 'true');
+  button.append(copy, chevron);
+  return button;
+}
+
+function plannerReminderButton(task, reminder) {
+  const {title, occasion} = plannerTaskLabel(task);
+  const timing = [task.list_name, ...plannerReminderTiming(task, reminder),
+    occasion, plannerGiftBudget(task)].filter(Boolean).join(' · ');
+  return plannerTaskButton(task, title, element('span', timing, 'fine'));
+}
+
 function plannerTaskRow(task) {
-  const row = element('div', '', 'planner-row planner-task-row');
-  const copy = element('div');
   const {title, occasion} = plannerTaskLabel(task);
   const next = plannerAlerts([task])[0];
   const left = task.checklist.filter(item => !item.done).length;
   const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
-  copy.append(element('strong', title), element('p', [
+  const timing = [
     task.list_name, plannerVisibility(task), person?.name, occasion, plannerGiftBudget(task),
     task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short'}),
     task.checklist.length && left + ' checklist items left',
     next && 'Next reminder ' + plannerWhen(next.reminder.next_at),
-  ].filter(Boolean).join(' · '), 'fine'));
-  const open = actionButton('Open task', () => openPlannerTask(task.id));
-  open.dataset.plannerTask = task.id;
-  row.append(copy, open);
-  return row;
+  ].filter(Boolean).join(' · ');
+  return plannerTaskButton(task, title, element('span', timing, 'fine'));
 }
 
 function plannerTaskCard(task, today, next) {
   const {title, occasion} = plannerTaskLabel(task);
-  const copy = element('span');
   const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
   const overdue = task.status === 'open' && task.due_on && task.due_on < today;
   const otherYear = day => day.slice(0, 4) !== today.slice(0, 4);
@@ -571,17 +590,14 @@ function plannerTaskCard(task, today, next) {
     }),
     next && 'Reminder ' + plannerWhen(next.next_at, otherYear(inHouseholdDay(next.next_at))),
   ].filter(Boolean).join(' · ');
-  copy.append(element('strong', title));
-  if (timing) copy.append(element('span', timing, 'fine planner-task-timing' + (overdue ? ' overdue' : '')));
-  copy.append(element('span', [
+  const details = [];
+  if (timing) details.push(element('span', timing, 'fine planner-task-timing' + (overdue ? ' overdue' : '')));
+  details.push(element('span', [
     task.list_name, plannerVisibility(task), person?.name, occasion, plannerGiftBudget(task),
     task.checklist.length && task.checklist.filter(item => !item.done).length + ' checklist items left',
   ].filter(Boolean).join(' · '), 'fine'));
-  const button = actionButton('', () => openPlannerTask(task.id), 'planner-task-card');
-  button.dataset.plannerTask = task.id;
-  const arrow = element('span', '›', 'planner-task-arrow');
-  arrow.setAttribute('aria-hidden', 'true');
-  button.append(copy, arrow);
+  const button = plannerTaskButton(task, title, ...details);
+  button.classList.add('planner-task-card');
   return button;
 }
 
@@ -655,62 +671,83 @@ function plannerAddReminder(tasks, options) {
   plannerDialog('Add reminder', form);
 }
 
-function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, contextual = false} = {}) {
+function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null} = {}) {
   if (!host || !plannerData || !conversation) return;
-  const selectedList = contextual ? host.dataset.list || '' : plannerList;
-  const activeView = contextual ? host.dataset.view || view : view;
-  const choices = plannerListChoices(section);
-  const menu = contextual ? choices : [...choices, ...plannerData.lists.filter(list =>
-    !choices.some(choice => choice.id === list.id))];
+  const contextual = Boolean(section);
+  const viewKey = section + 'View';
+  const selectedList = contextual ? '' : plannerList;
+  const activeView = contextual ? host.dataset[viewKey] || view : view;
+  const menu = contextual ? [] : plannerListChoices();
+  if (!contextual) menu.push(...plannerData.lists.filter(list => !menu.some(choice => choice.id === list.id)));
   const list = menu.find(item => item.id === selectedList);
   const tasks = allPlannerTasks().filter(task => (!section || task.section === section) &&
     (!profile || task.profile_id === profile.id) &&
     (!contextual || task.section === 'care' || task.conversation_id === conversation) &&
     (!list || task.list_id === list.id || list.is_default && task.section === list.section && !task.list_id));
   const open = tasks.filter(task => task.status === 'open');
-  const pane = element('section', '', 'task-panel planner-panel');
+  const pane = element('section', '', 'task-panel planner-panel planner-work-panel');
   const grouped = !contextual && activeView === 'tasks';
   const heading = element('div', '', 'panel-heading');
-  const options = {section: list?.section || section, list: list?.id, profile};
+  const options = {section: list?.section || section, list: list?.id, conversation: list?.conversation_id, profile};
   const name = contextual ? (section === 'care' ? 'Care tasks and reminders' : 'Tasks and reminders') :
     (activeView === 'tasks' ? 'Tasks' : 'Reminders');
   heading.append(element('h2', name), actionButton(activeView === 'tasks' ? 'Add task' : 'Add reminder',
     () => activeView === 'tasks' ? openPlannerTaskEditor(options) : plannerAddReminder(open, options), ''));
   pane.append(heading);
   const actions = element('div', '', 'planner-actions planner-tools');
-  if (grouped) actions.classList.add('planner-task-tools');
-  if (contextual) for (const [key, label] of [['tasks', 'Tasks'], ['reminders', 'Reminders']]) {
-    const button = actionButton(label, () => {
-      host.dataset.view = key;
-      plannerWorkPanel(host, {section, profile, contextual});
-      host.querySelector('[aria-pressed="true"]').focus();
-    });
-    button.setAttribute('aria-pressed', String(key === activeView));
-    actions.append(button);
+  if (contextual) {
+    const tabs = element('div', '', 'planner-view-switch');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', section === 'care' ? 'Care task view' : plannerSections[section] + ' task view');
+    for (const [key, label] of [['tasks', 'Tasks'], ['reminders', 'Reminders']]) {
+      const button = actionButton(label, () => {
+        host.dataset[viewKey] = key;
+        plannerWorkPanel(host, {section, profile});
+        host.querySelector('[aria-pressed="true"]').focus();
+      });
+      button.setAttribute('aria-pressed', String(key === activeView));
+      tabs.append(button);
+    }
+    actions.append(tabs);
+  } else {
+    const filter = plannerField(actions, 'List', 'select', list?.id || '', [
+      ['', 'All lists'], ...menu.map(item => [item.id, item.name]),
+    ]);
+    filter.onchange = () => {
+      plannerList = filter.value;
+      plannerWorkPanel(host, {view});
+      host.querySelector('select').focus();
+    };
   }
-  const filter = plannerField(actions, 'List', 'select', list?.id || '', [
-    ['', 'All lists'], ...menu.map(item => [item.id, item.name]),
-  ]);
-  filter.onchange = () => {
-    if (contextual) host.dataset.list = filter.value;
-    else plannerList = filter.value;
-    plannerWorkPanel(host, {view, section, profile, contextual});
-    host.querySelector('select').focus();
-  };
-  if (activeView === 'tasks') {
-    actions.append(actionButton('New list', () => openPlannerList(null, section, result => {
-      if (contextual) host.dataset.list = result.id;
-      else plannerList = result.id;
-      plannerWorkPanel(host, {view, section, profile, contextual});
-    })));
-    if (list) actions.append(actionButton('List reminder defaults', () => openPlannerList(list, section),
-      grouped ? 'quiet planner-list-defaults' : 'quiet'));
+  if (contextual || grouped) {
+    const disclosure = element('details', '', 'planner-options');
+    const toggle = element('summary', 'Options');
+    const items = element('div', '', 'planner-options-items');
+    const openList = target => {
+      disclosure.open = false;
+      toggle.focus();
+      openPlannerList(target, section, result => {
+        if (contextual) plannerWorkPanel(host, {view, section, profile});
+        else {
+          plannerList = result.id;
+          renderPlanner();
+        }
+        host.querySelector('.planner-options summary')?.focus();
+      });
+    };
+    if (activeView === 'tasks') {
+      items.append(actionButton('New list', () => openList(null)));
+      if (list) items.append(actionButton('List reminder defaults', () => openList(list)));
+    }
+    if (contextual) items.append(actionButton('Open Planner', () => {
+      disclosure.open = false;
+      plannerTab = activeView;
+      plannerList = '';
+      setView('planner', true);
+    }));
+    disclosure.append(toggle, items);
+    actions.append(disclosure);
   }
-  if (contextual) actions.append(actionButton('Open Planner', () => {
-    plannerTab = activeView;
-    plannerList = '';
-    setView('planner', true);
-  }));
   pane.append(actions);
   const closed = tasks.filter(task => task.status !== 'open');
   if (grouped) {
@@ -723,10 +760,10 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null, c
     return;
   }
   const rows = activeView === 'tasks' ? open.map(plannerTaskRow) :
-    plannerAlerts(open).map(({task, reminder}) => plannerReminderRow(task, reminder));
+    plannerAlerts(open).map(({task, reminder}) => plannerReminderButton(task, reminder));
   pane.append(...(rows.length ? rows : [element('p', 'No open ' + activeView + ' for this view.', 'empty')]));
   if (activeView === 'tasks' && closed.length) {
-    const history = element('details');
+    const history = element('details', '', 'planner-task-disclosure');
     history.append(element('summary', 'Completed and cancelled tasks'), ...closed.map(plannerTaskRow));
     pane.append(history);
   }
@@ -747,7 +784,7 @@ function renderPlanner() {
     if (plannerTab === 'calendar') renderCalendar();
     else plannerWorkPanel($('#planner-lists'), {view: plannerTab});
   } else if (['meals', 'shopping', 'stock'].includes(currentView)) {
-    plannerWorkPanel($('#category-planner'), {section: currentView, contextual: true});
+    plannerWorkPanel($('#category-planner'), {section: currentView});
   } else if (currentView === 'care' && typeof renderCarePlanner === 'function') {
     renderCarePlanner();
   }
@@ -802,6 +839,19 @@ function openPlannerEvent(event) {
 }
 
 function bindPlanner() {
+  document.addEventListener('click', event => {
+    for (const options of document.querySelectorAll('.planner-options[open]')) {
+      if (!options.contains(event.target)) options.open = false;
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const options = document.activeElement?.closest('.planner-options[open]');
+    if (options) {
+      options.open = false;
+      options.querySelector('summary').focus();
+    }
+  });
   $('#planner-close').onclick = () => $('#planner-dialog').close();
   $('#planner-dialog').addEventListener('close', () => {
     if (!$('#planner-dialog').open) plannerDialogTask = null;
