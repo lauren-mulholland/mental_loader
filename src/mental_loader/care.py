@@ -97,7 +97,7 @@ class AddTest(CareCapture):
 
 class Profile(CareInput):
     name: Label
-    kind: Literal["self", "adult", "child", "pet"]
+    kind: Literal["self", "family", "adult", "child", "pet"]
     age: int | None = Field(default=None, ge=0, le=140)
     birth_date: date | None = None
     country: str = Field(default="", pattern=r"^(?:[A-Z]{2}|other)?$")
@@ -238,7 +238,7 @@ def preventive(profile, today):
         return
     if age is None or profile["country"] != "AU":
         return
-    if profile["kind"] == "child" and age <= 4:
+    if age <= 4:
         birth = profile["birth_date"]
         milestone = None
         if birth:
@@ -556,9 +556,11 @@ class Care:
                 for key, entry in data["decisions"].items()
                 if entry["profile_id"] == profile["id"] and entry["action"] == "remind"
             ]
+            age = age_in_years(profile, today)
             profiles.append(
                 {
                     **profile,
+                    "age_group": None if age is None else ("child" if age < 18 else "adult"),
                     "revision": profile.get("revision", 0),
                     "tests": profile.get("tests", []),
                     "country_name": country_name(profile["country"]),

@@ -97,7 +97,7 @@ function renderCare(board, message = '') {
   $('.care-roster').hidden = !board.profiles.length;
   const profile = board.profiles.find(item => item.id === careProfile) || board.profiles[0];
   careProfile = profile?.id || null;
-  const types = {self: 'You', adult: 'Adult', child: 'Child', pet: 'Pet'};
+  const ageGroups = {adult: 'Adult', child: 'Child'};
   $('#care-profiles').replaceChildren(...board.profiles.map(item => {
     const button = actionButton(item.name, () => {
       careProfile = item.id;
@@ -105,7 +105,10 @@ function renderCare(board, message = '') {
       $('#care-profiles [aria-pressed="true"]').focus();
     }, 'care-person');
     button.setAttribute('aria-pressed', String(item.id === careProfile));
-    button.append(element('small', item.species || types[item.kind], 'fine'));
+    const label = item.kind === 'self' ? 'You'
+      : item.kind === 'pet' ? (item.species || 'Pet')
+      : (ageGroups[item.age_group] || 'Family member');
+    button.append(element('small', label, 'fine'));
     return button;
   }));
   if (!profile) {
@@ -448,15 +451,36 @@ function editCareProfile(previous) {
   for (const key of [...textFields, 'birth_date']) {
     form.elements[key].value = previous?.[key] ?? '';
   }
-  form.elements.kind.value = previous?.kind ||
-    (careBoard.profiles.some(profile => profile.kind === 'self') ? 'adult' : 'self');
-  form.elements.birth_date.max = inHouseholdDay();
+  const previousKind = previous?.kind;
+  form.elements.kind.value = previousKind === 'adult' || previousKind === 'child' ? 'family'
+    : previousKind || (careBoard.profiles.some(profile => profile.kind === 'self') ? 'family' : 'self');
+  const birthDate = form.elements.birth_date;
+  const today = inHouseholdDay();
+  birthDate.max = today;
+  const [year, month, day] = today.split('-').map(Number);
+  const ageFeedback = form.querySelector('#care-age-feedback');
+  const updateAge = () => {
+    const kind = form.elements.kind.value;
+    ageFeedback.hidden = kind === 'pet';
+    if (ageFeedback.hidden) return;
+    if (!birthDate.value || !birthDate.validity.valid) {
+      ageFeedback.textContent = 'Add a birth date for age-based suggestions.';
+      return;
+    }
+    const [birthYear, birthMonth, birthDay] = birthDate.value.split('-').map(Number);
+    const months = (year - birthYear) * 12 + month - birthMonth - Number(day < birthDay);
+    const years = Math.floor(months / 12);
+    const age = months < 24 ? `${months} ${months === 1 ? 'month' : 'months'} old` : `${years} years old`;
+    ageFeedback.textContent = kind === 'family' ? `${years < 18 ? 'Child' : 'Adult'} · ${age}` : age;
+  };
   const pets = form.querySelector('[data-pet-fields]');
   const updateType = () => {
     pets.hidden = form.elements.kind.value !== 'pet';
     form.elements.species.required = !pets.hidden;
+    updateAge();
   };
   form.elements.kind.onchange = updateType;
+  birthDate.oninput = updateAge;
   updateType();
 
   const recordGroups = [['condition', 'conditions'], ['medication', 'medications']];

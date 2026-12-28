@@ -9,7 +9,7 @@ The user approved the [interactive Care mockup](mockups/family-care.html) on
 ongoing care. **Events** remains the calendar for booked appointments and the
 list of accepted reminders.
 
-Add yourself, other adults, children and pets. Start with a name, date of
+Add yourself, family members and pets. Start with a name, date of
 birth and guidance location. Pets also have species and optional breed or lifestyle
 details. A calendar name or alias helps relate bookings to the right profile.
 Record known conditions, prescribed medication instructions, refills and the
@@ -72,8 +72,8 @@ continue through their established flows.
 
 The [approved Add profile mockup](mockups/care-add-profile.html) shows one
 **Add profile** action in the empty state. The old **Add me** action opened the
-same editor. Choose **Me**, **Adult family member**, **Child**, or **Pet** using
-the existing profile type field. After the first save, Family profiles appears
+same editor. Choose **Me**, **Family member**, or **Pet** using the profile type
+field. After the first save, Family profiles appears
 and **Add profile** moves to the page header. Cancel returns focus to the action
 that opened the editor. Deleting the last profile restores the empty state.
 
@@ -82,6 +82,23 @@ The mockup abbreviates the optional details and saved profile to illustrate
 the add flow. The review checked the live flow at desktop and mobile widths,
 including button size and styling, keyboard focus, save and reload, and the
 return to the empty state after deleting the last profile.
+
+### Age-based family profiles
+
+The user approved the [age-based profile mockup](mockups/care-age-based-profiles.html)
+on 28 December 2026. In the editor, **Family member** replaces **Adult family
+member** and **Child**. The date of birth field shows the calculated age as
+soon as a valid date is entered. The roster shows **Child** before 18 and
+**Adult** from 18, using a previously recorded age when available. A profile
+without either age input shows **Family member**.
+
+Childhood vaccination suggestions use age even when a saved profile still
+has the old **Adult** type. The change applies when Care is opened. **Add
+profile**, **Edit profile**, **Save profile**, **Cancel**, and **Delete profile**
+stay in their existing locations. The mockup focuses on the type and age
+fields. The live editor also includes the guidance location, calendar alias,
+conditions, and medications. NSW Blue Book health checks and annual influenza
+reminders are separate catalogue work for a later increment.
 
 ### Privacy and reminders
 

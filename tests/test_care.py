@@ -1,6 +1,6 @@
 """Care's encrypted records, guideline scope and reminder privacy."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -8,6 +8,7 @@ from test_accounts import account
 from test_conversations import sign_in
 from test_phase2_security import secured as secured  # noqa: F401
 
+from mental_loader.care import Care
 from mental_loader.storage import AppointmentAccount, CareAccount, IntegrationConnection, now
 
 
@@ -116,9 +117,52 @@ def test_care_profiles_suggestions_and_reminders_are_private(secured):
     assert {task["status"] for task in client.get("/api/tasks").json()} == {"cancelled", "done"}
 
 
+def test_family_profiles_use_age_for_childhood_immunisation(secured, monkeypatch):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 28)))
+    assert client.put("/api/care/settings", json={"enabled": True}).is_success
+
+    profile_id = str(uuid4())
+    path = f"/api/care/profiles/{profile_id}"
+    profile = {
+        "name": "Test family member",
+        "kind": "adult",
+        "birth_date": "2025-08-01",
+        "country": "AU",
+        "region": "AU-NSW",
+    }
+    assert client.put(path, json=profile).is_success
+    (saved,) = client.get("/api/care").json()["profiles"]
+    assert saved["kind"] == "adult"
+    assert saved["age_group"] == "child"
+    (suggestion,) = saved["suggestions"]
+    assert suggestion["title"] == "Check the childhood immunisation record"
+
+    profile["kind"] = "family"
+    (saved,) = client.put(path, json=profile).json()["profiles"]
+    assert saved["kind"] == "family"
+    assert saved["suggestions"] == [suggestion]
+
+    profile["birth_date"] = "2021-12-28"
+    (saved,) = client.put(path, json=profile).json()["profiles"]
+    assert saved["age_group"] == "child"
+    assert saved["suggestions"] == []
+
+    profile["birth_date"] = "2008-12-28"
+    (saved,) = client.put(path, json=profile).json()["profiles"]
+    assert saved["age_group"] == "adult"
+    assert all(item["id"] != suggestion["id"] for item in saved["suggestions"])
+
+    profile["birth_date"] = None
+    (saved,) = client.put(path, json=profile).json()["profiles"]
+    assert saved["age_group"] is None
+    assert saved["suggestions"] == []
+
+
 def test_care_guidance_location_and_prescription_supply(secured):
     import calendar
-    from datetime import date
 
     app, client, households, _ = secured
     _, code = account(app, households[0][0])

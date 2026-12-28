@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Care profile age preview</title>
+</head>
+<body>
+<div id="care-age-preview" class="viz-dotted-background">
+  <section class="care-panel" aria-labelledby="care-age-title">
+    <form>
+      <h2 id="care-age-title">Edit Sam</h2>
+      <div class="care-fields">
+        <label>Profile type
+          <select name="kind">
+            <option value="self">Me</option>
+            <option value="family" selected>Family member</option>
+            <option value="pet">Pet</option>
+          </select>
+        </label>
+        <label>Name or nickname <input name="profile_name" value="Sam" required maxlength="80"></label>
+        <label>Date of birth
+          <input name="birth" type="date" value="2025-08-01" max="2026-12-28" aria-describedby="care-age-feedback">
+          <span id="care-age-feedback" role="status"></span>
+        </label>
+        <label data-species hidden>Species <input name="species" placeholder="e.g. Dog"></label>
+      </div>
+      <p class="care-detail">New South Wales · Australia</p>
+      <div class="care-actions">
+        <button type="submit">Save profile</button>
+        <button type="button" data-cancel>Cancel</button>
+      </div>
+    </form>
+    <div data-saved hidden>
+      <h2 data-name></h2>
+      <p class="care-detail" data-demographics></p>
+      <button type="button" data-edit>Edit profile</button>
+      <h3>Suggested follow-ups</h3>
+      <p data-suggestions></p>
+    </div>
+  </section>
+</div>
+
+<style>
+#care-age-preview { padding: clamp(8px, 4vw, 28px); color-scheme: light dark; }
+#care-age-preview .care-panel {
+  max-width: 610px; margin-inline: auto; padding: clamp(16px, 4vw, 26px); border-radius: 24px;
+  border: 1px solid light-dark(#c3d0c9, #3d5047); background: light-dark(#f8fbf9, #202b25);
+  color: light-dark(#1d3028, #e8f0ea); font: 400 15px/1.45 system-ui, sans-serif;
+}
+#care-age-preview [hidden] { display: none; }
+#care-age-preview h2 { font: 400 32px/1.15 Georgia, serif; margin: 0 0 16px; }
+#care-age-preview h3 { font-size: 17px; margin: 20px 0 4px; }
+#care-age-preview p { margin: 0; }
+#care-age-preview .care-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+#care-age-preview label { display: grid; align-content: start; min-width: 0; gap: 4px; font-weight: 550; }
+#care-age-preview input, #care-age-preview select, #care-age-preview button {
+  box-sizing: border-box; font: inherit; min-height: 44px; max-width: 100%; padding: 8px 12px; color: inherit;
+  background: light-dark(#ffffff, #17211b); border: 1px solid light-dark(#9bab9f, #506258); border-radius: 10px;
+}
+#care-age-preview input, #care-age-preview select { min-width: 0; width: 100%; }
+#care-age-preview button { cursor: var(--cursor-interaction, auto); font-weight: 650; }
+#care-age-preview button[type=submit] { background: light-dark(#255841, #a8dbc4); color: light-dark(#ffffff, #173627); border-color: transparent; }
+#care-age-preview .care-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+#care-age-preview .care-detail, #care-age-feedback { color: light-dark(#415b4c, #bacbc1); font-size: 14px; }
+#care-age-preview .care-detail { margin: 12px 0; }
+#care-age-feedback { font-weight: 400; }
+@media(max-width: 440px) { #care-age-preview .care-fields { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('care-age-preview');
+  const form = root.querySelector('form');
+  const kind = form.elements.kind;
+  const name = form.elements.profile_name;
+  const birth = form.elements.birth;
+  const species = form.elements.species;
+  const feedback = root.querySelector('[role=status]');
+  const saved = root.querySelector('[data-saved]');
+  const edit = root.querySelector('[data-edit]');
+  const today = new Date('2026-12-28T00:00:00Z');
+  let record = {kind: kind.value, name: name.value, birth: birth.value, species: ''};
+
+  function ageInMonths(value) {
+    const [year, month, day] = value.split('-').map(Number);
+    return (2026 - year) * 12 + 12 - month - Number(28 < day);
+  }
+
+  function profileLabel(profileKind, date, petSpecies) {
+    if (profileKind === 'self') return 'You';
+    if (profileKind === 'pet') return petSpecies || 'Pet';
+    if (!date) return 'Family member';
+    return ageInMonths(date) < 216 ? 'Child' : 'Adult';
+  }
+
+  function vaccinePrompt(date) {
+    if (!date || ageInMonths(date) >= 60) return false;
+    const [year, month, day] = date.split('-').map(Number);
+    return [0, 2, 4, 6, 12, 18, 48].some(offset => {
+      const lastDay = new Date(Date.UTC(year, month + offset, 0)).getUTCDate();
+      const milestone = new Date(Date.UTC(year, month - 1 + offset, Math.min(day, lastDay)));
+      return Math.abs(today - milestone) <= 45 * 86_400_000;
+    });
+  }
+
+  function updateForm() {
+    const pet = kind.value === 'pet';
+    root.querySelector('[data-species]').hidden = !pet;
+    species.required = pet;
+    if (pet) {
+      feedback.textContent = '';
+    } else if (birth.value && birth.validity.valid) {
+      const months = ageInMonths(birth.value);
+      const age = months < 24 ? months + ' months old' : Math.floor(months / 12) + ' years old';
+      feedback.textContent = kind.value === 'family' ? profileLabel(kind.value, birth.value) + ' · ' + age : age;
+    } else {
+      feedback.textContent = 'Add a birth date for age-based suggestions.';
+    }
+  }
+
+  function showSaved() {
+    const label = profileLabel(record.kind, record.birth, record.species);
+    root.querySelector('[data-name]').textContent = record.name;
+    root.querySelector('[data-demographics]').textContent = label + ' · New South Wales · Australia';
+    let suggestions = 'No suggestions to review.';
+    if (record.kind !== 'pet') {
+      if (!record.birth) suggestions = 'Add a date of birth to check the relevant guidance.';
+      else if (vaccinePrompt(record.birth)) suggestions = 'Check the childhood immunisation record';
+    }
+    root.querySelector('[data-suggestions]').textContent = suggestions;
+    form.hidden = true;
+    saved.hidden = false;
+    edit.focus();
+  }
+
+  function showForm() {
+    kind.value = record.kind;
+    name.value = record.name;
+    birth.value = record.birth;
+    species.value = record.species;
+    root.querySelector('#care-age-title').textContent = 'Edit ' + record.name;
+    updateForm();
+    saved.hidden = true;
+    form.hidden = false;
+    kind.focus();
+  }
+
+  form.addEventListener('input', updateForm);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    record = {kind: kind.value, name: name.value.trim() || record.name, birth: birth.value, species: species.value.trim()};
+    showSaved();
+  });
+  root.querySelector('[data-cancel]').addEventListener('click', showSaved);
+  edit.addEventListener('click', showForm);
+  updateForm();
+})();
+</script>
+</body>
+</html>

@@ -222,15 +222,16 @@
           <form class="record-form care-fields">
             <div class="care-pair">
               <label>Profile type<select name="kind">
-                <option value="self">Me</option><option value="adult">Adult family member</option>
-                <option value="child">Child</option><option value="pet">Pet</option>
+                <option value="self">Me</option><option value="family">Family member</option>
+                <option value="pet">Pet</option>
               </select></label>
               <label>Name or nickname<input name="name" maxlength="80" required></label>
             </div>
             <div class="care-pair care-demographics">
               <section class="care-preview-section" aria-label="Age for recommendations">
                 <h3>Age for recommendations</h3>
-                <label>Date of birth<input name="birth_date" type="date"></label>
+                <label>Date of birth<input name="birth_date" type="date" aria-describedby="care-age-feedback"></label>
+                <p id="care-age-feedback" class="fine" role="status"></p>
               </section>
               <section class="care-preview-section" aria-label="Guidance location">
                 <h3>Which health guidance should Care use?</h3>
