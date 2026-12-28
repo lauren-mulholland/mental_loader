@@ -86,6 +86,8 @@ def holiday_for_action(run_input, request_id, conversation_id):
 
 
 def holiday_task_fields(run_input, request_id, conversation_id):
+    from mental_loader.holidays import holiday_task_metadata
+
     event = holiday_for_action(run_input, request_id, conversation_id)
     _, _, guest_data = run_input.partition("\n")
     guests = []
@@ -96,7 +98,7 @@ def holiday_task_fields(run_input, request_id, conversation_id):
                 guests = names
         except ValueError:
             pass
-    return {"holiday_occurrence": event, "holiday_guests": guests}
+    return {"holiday_occurrence": event, "holiday_guests": guests, **holiday_task_metadata(event)}
 
 
 class HouseholdOperations:

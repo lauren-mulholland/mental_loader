@@ -69,6 +69,14 @@ These screens and records are planned, not implemented in the current spike.
 An occasion and its preparation are different records. For example, a birthday may lead to
 choosing, ordering and wrapping a gift, each with its own deadline and completion state.
 
+### Celebrations for a wider release
+
+Before offering the app to other households, expand Events beyond the personal pilot's
+holiday list. Let households choose which occasions they observe, including Hanukkah and
+Eid, and add their own celebrations. Support regional or tradition-specific dates and
+let households confirm or override dates when local observance varies. A household should
+be able to plan for more than one regional version of an occasion when family lives abroad.
+
 ## Interaction and constraints
 
 - One responsive web application must work on laptops and phones. A PWA provides optional

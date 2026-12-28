@@ -18,6 +18,7 @@ from mental_loader.migrations import (
     v013_planner,
     v015_household_onboarding,
     v016_birthday_heads_ups,
+    v017_google_birthday_names,
 )
 from mental_loader.security import Vault
 from mental_loader.storage import Base, database
@@ -192,6 +193,8 @@ def restore_backup(settings, source, target_url, homes_output):
                     db.execute(table.insert(), rows)
             if "016" not in archive_revisions:
                 v016_birthday_heads_ups.retire_automatic_heads_ups(db)
+            if "017" not in archive_revisions:
+                v017_google_birthday_names.repair_names(db)
             # Use private staging files; a DB failure leaves no partially restored home.
             homes_output.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(

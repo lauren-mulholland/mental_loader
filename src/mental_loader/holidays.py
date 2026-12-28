@@ -21,6 +21,7 @@ class Holiday(StrEnum):
     CHRISTMAS = "christmas"
     MOTHERS_DAY = "mothers-day"
     FATHERS_DAY = "fathers-day"
+    CANADIAN_FATHERS_DAY = "canadian-fathers-day"
     EASTER = "easter"
     NEW_YEAR = "new-year"
     BOXING_DAY = "boxing-day"
@@ -36,7 +37,8 @@ class Activity(StrEnum):
 TITLES = {
     Holiday.CHRISTMAS: "Christmas",
     Holiday.MOTHERS_DAY: "Mother’s Day",
-    Holiday.FATHERS_DAY: "Father’s Day",
+    Holiday.FATHERS_DAY: "Australian Father’s Day",
+    Holiday.CANADIAN_FATHERS_DAY: "Canadian Father’s Day",
     Holiday.EASTER: "Easter Sunday",
     Holiday.NEW_YEAR: "New Year’s Day",
     Holiday.BOXING_DAY: "Boxing Day",
@@ -110,7 +112,21 @@ def holiday_date(holiday, year):
         return sunday(year, 5, 2)
     if holiday == Holiday.FATHERS_DAY:
         return sunday(year, 9, 1)
+    if holiday == Holiday.CANADIAN_FATHERS_DAY:
+        return sunday(year, 6, 3)
     return easter_sunday(year)
+
+
+def holiday_task_metadata(occurrence_id):
+    if not occurrence_id:
+        return {}
+    holiday, _, day = occurrence_id.partition(":")
+    try:
+        holiday = Holiday(holiday)
+        event_day = date.fromisoformat(day)
+    except ValueError:
+        return {}
+    return {"holiday_title": TITLES[holiday], "holiday_date": event_day}
 
 
 def task_identity(conversation_id, occurrence_id, activity):

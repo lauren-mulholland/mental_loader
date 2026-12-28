@@ -88,6 +88,35 @@ until the holiday is configured with contact-based preparation.
 The app uses the existing Planner workspace for the mockup's task view. All
 holiday editor controls shown in the approved mockup are in this increment.
 
+### Celebration dates and regional Father’s Day plans
+
+The [approved celebration dates mockup](mockups/celebration-dates.html) shows
+the occasion date below the task deadline and reminder in Planner. The occasion
+date also appears in task details and reminder lists. A manually linked task,
+such as a call, shows the same occasion date as the generated preparation tasks.
+
+The existing `fathers-day` plan appears as **Australian Father’s Day** and keeps
+its saved selections, dates, and task links. **Canadian Father’s Day** is a
+separate opt-in plan with its own activities, contacts and timing. When setting
+it up, move any Canadian recipients out of the Australian gift plan.
+
+| Action | Location |
+| --- | --- |
+| Choose a celebration or edit preparation | **Events → Holidays** has a separate entry for each Father’s Day. |
+| Check the celebration date and open the plan | **Planner → Tasks → Open the task row → Holiday plan**. In the live app the task row opens the existing detail dialog. |
+| Schedule a call to Canada | Open the Canadian occurrence and choose **Add linked task → Custom schedule**. Enter the equivalent time in the household time zone. |
+
+The mockup’s Toronto example illustrates a manually scheduled call. Automatic
+conversion using the recipient’s city and annual call scheduling are later
+increments. Household reminders continue to display in the household time zone.
+
+Canada and Australia share the catalog’s celebration dates for New Year’s Day,
+Western Easter Sunday, Mother’s Day, Christmas Day and Boxing Day. Father’s Day
+is the third Sunday in June in Canada and the first Sunday in September in
+Australia. The catalog uses the celebration dates, so substitute days off can
+follow different local rules. See the [Canadian observance calendar](https://www.timeanddate.com/holidays/canada/2027)
+and [Australian observance calendar](https://www.timeanddate.com/holidays/australia/2027).
+
 ## Dedicated appointments calendar and follow-ups
 
 The user approved the [interactive appointment follow-ups mockup](mockups/appointment-follow-ups.html)

@@ -387,6 +387,10 @@ function plannerGiftBudget(task) {
 }
 
 function plannerTaskLabel(task) {
+  if (task.holiday_title && task.holiday_date) {
+    const day = dateLabel(task.holiday_date, {day: 'numeric', month: 'short', year: 'numeric'});
+    return {title: task.title, occasion: `${task.holiday_title} ${day}`};
+  }
   // Legacy birthday actions stored the occasion date as a generated title suffix.
   const suffix = task.birthday_id && task.title.match(/ \((\d{4}-\d{2}-\d{2}|\d{1,2} [A-Za-z]{3})\)$/);
   if (!suffix) return {title: task.title};
@@ -521,10 +525,11 @@ function openPlannerTask(id) {
         currentView === 'planner');
     }));
   }
-  if (task.legacy && task.holiday_occurrence && task.conversation_id === conversation) {
+  const holiday = task.legacy ? task.holiday_occurrence : task.event_kind === 'holiday' ? task.event_id : null;
+  if (holiday && plannerCalendarHolidays().some(item => item.id === holiday && item.conversation_id === task.conversation_id)) {
     reminders.append(actionButton('Holiday plan', () => {
       $('#planner-dialog').close();
-      focusHoliday(task.holiday_occurrence);
+      return openCalendarOccasion({holiday, scope: task.conversation_id, task: id}, currentView === 'planner');
     }));
   }
   if (task.legacy && task.title === 'Check your private care plan') reminders.append(actionButton('Open Care', () => {
@@ -538,11 +543,12 @@ function openPlannerTask(id) {
 function plannerTaskRow(task) {
   const row = element('div', '', 'planner-row planner-task-row');
   const copy = element('div');
+  const {title, occasion} = plannerTaskLabel(task);
   const next = plannerAlerts([task])[0];
   const left = task.checklist.filter(item => !item.done).length;
   const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
-  copy.append(element('strong', task.title), element('p', [
-    task.list_name, plannerVisibility(task), person?.name, plannerGiftBudget(task),
+  copy.append(element('strong', title), element('p', [
+    task.list_name, plannerVisibility(task), person?.name, occasion, plannerGiftBudget(task),
     task.due_on && 'Due ' + dateLabel(task.due_on, {day: 'numeric', month: 'short'}),
     task.checklist.length && left + ' checklist items left',
     next && 'Next reminder ' + plannerWhen(next.reminder.next_at),

@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 
 from mental_loader.application import ApplicationError, HouseholdOperations, as_utc
 from mental_loader.appointments import account_lock, personal_reminder_conversation
+from mental_loader.holidays import holiday_task_metadata
 from mental_loader.permissions import visible_conversations
 from mental_loader.security import Vault
 from mental_loader.storage import (
@@ -282,6 +283,12 @@ class Planner(HouseholdOperations):
         }
 
     def task_data(self, row, task_list, chat, reminders):
+        detail = self.decode(chat.id, row.content, chat.visibility == "private")
+        holiday = (
+            holiday_task_metadata(detail.get("event_id"))
+            if detail.get("event_kind") == "holiday"
+            else {}
+        )
         return {
             "id": row.id,
             "list_id": task_list.id,
@@ -294,13 +301,8 @@ class Planner(HouseholdOperations):
             "parent_id": row.parent_id,
             "revision": row.revision,
             "reminders": [schedule_payload(reminder) for reminder in reminders],
-            **{
-                key: value
-                for key, value in self.decode(
-                    chat.id, row.content, chat.visibility == "private"
-                ).items()
-                if key != "creation"
-            },
+            **{key: value for key, value in detail.items() if key != "creation"},
+            **holiday,
         }
 
     def read(self, tenant):

@@ -157,6 +157,7 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     payload["revisions"].remove("014")
     payload["revisions"].remove("015")
     payload["revisions"].remove("016")
+    payload["revisions"].remove("017")
     for row in payload["tables"]["users"]:
         del row["email"], row["password_hash"]
     for table in (

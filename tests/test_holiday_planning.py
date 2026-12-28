@@ -12,6 +12,56 @@ def test_australian_occasion_dates():
     assert holiday_date(Holiday.EASTER, 2027) == date(2027, 3, 28)
 
 
+def test_regional_fathers_day_plans_keep_occasion_and_reminder_dates_separate(context, monkeypatch):
+    _, client, households, _ = context
+    stamp = datetime(2026, 12, 28, 1, tzinfo=UTC)
+    monkeypatch.setattr("mental_loader.holidays.now", lambda: stamp)
+    monkeypatch.setattr("mental_loader.planner.now", lambda: stamp)
+    login(client, households[0][1])
+    chat = client.post("/api/conversations").json()["id"]
+    au, ca = "fathers-day:2027-09-05", "canadian-fathers-day:2027-06-20"
+    preferences = {"conversation_id": chat, "revision": 0, "plans": {"fathers-day": ["book"]}}
+    assert client.put("/api/events/holidays", json=preferences).is_success
+    original = next(
+        task for task in client.get("/api/tasks").json() if task["holiday_occurrence"] == au
+    )
+
+    preferences["revision"] = 1
+    preferences["plans"]["canadian-fathers-day"] = ["gift"]
+    assert client.put("/api/events/holidays", json=preferences).is_success
+    steps = {task["holiday_occurrence"]: task for task in client.get("/api/tasks").json()}
+    assert steps[au]["id"] == original["id"]
+    assert steps[au]["due_at"] == original["due_at"]
+    assert steps[au]["holiday_title"] == "Australian Father’s Day"
+    assert steps[au]["holiday_date"] == "2027-09-05"
+    assert steps[ca]["holiday_title"] == "Canadian Father’s Day"
+    assert steps[ca]["holiday_date"] == "2027-06-20"
+    assert steps[ca]["due_at"].startswith("2027-06-05T23:00")
+
+    call_id = str(uuid4())
+    response = client.put(
+        "/api/planner/tasks",
+        json={
+            "id": call_id,
+            "conversation_id": chat,
+            "section": "events",
+            "title": "Call Dad",
+            "event_kind": "holiday",
+            "event_id": ca,
+            "event_day": "2027-06-20",
+            "reminder_mode": "custom",
+            "schedule": {"first_at": "2027-06-21T08:00:00", "repeat": "once"},
+        },
+    )
+    assert response.is_success, response.text
+    planner = client.get("/api/planner").json()
+    assert {event["id"] for event in planner["holidays"]} >= {au, ca}
+    call = next(task for task in planner["tasks"] if task["id"] == call_id)
+    assert call["holiday_date"] == "2027-06-20"
+    assert call["holiday_title"] == "Canadian Father’s Day"
+    assert call["reminders"][0]["first_at"] == "2027-06-21T08:00:00"
+
+
 def test_holiday_steps_are_scoped_and_reconciled(context, monkeypatch):
     _, client, households, _ = context
     stamp = [datetime(2026, 11, 30, 10, tzinfo=UTC)]

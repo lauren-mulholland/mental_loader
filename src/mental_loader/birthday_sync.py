@@ -13,6 +13,7 @@ from mental_loader.application import ApplicationError
 from mental_loader.birthdays import (
     calendar_birthday_series,
     cancel_birthday_suggestion,
+    google_birthday_name,
     import_calendar_event,
     reconcile_task,
 )
@@ -61,7 +62,7 @@ def candidate(event, today):
     return {
         "event_id": event["id"],
         "key": digest(identity(event)),
-        "name": (event.get("summary") or "").strip()[:100] or "Birthday",
+        "name": google_birthday_name(event.get("summary")),
         "date": day,
     }
 

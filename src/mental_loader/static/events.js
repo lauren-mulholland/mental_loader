@@ -99,7 +99,7 @@ function calendarEntries() {
   }));
   const holidays = plannerCalendarHolidays().map(row => ({
     day: row.date, title: row.title, holiday: row.id, scope: row.conversation_id,
-    source: 'Australian observance',
+    source: 'Holiday',
   }));
   const appointments = upcomingAppointments().map(appointment => ({
     day: appointment.day,

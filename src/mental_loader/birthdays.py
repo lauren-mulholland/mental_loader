@@ -1,6 +1,7 @@
 """Dated birthday preparation, independent of the agent runtime."""
 
 import json
+import re
 from calendar import isleap
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -24,6 +25,12 @@ BIRTHDAY_TASKS = {
     "delivery": ("Post or deliver the birthday gift for", 7),
     "cake": ("Arrange a birthday cake for", 3),
 }
+GOOGLE_BIRTHDAY_SUFFIX = re.compile(r"(?:['’]s|(?<=s)['’])\s+birthday$", re.IGNORECASE)
+
+
+def google_birthday_name(summary):
+    summary = (summary or "").strip()
+    return GOOGLE_BIRTHDAY_SUFFIX.sub("", summary).rstrip()[:100].rstrip() or "Birthday"
 
 
 class BirthdayInput(BaseModel):

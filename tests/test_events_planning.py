@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -5,7 +6,8 @@ from zoneinfo import ZoneInfo
 from conftest import login
 from test_accounts import account
 
-from mental_loader.storage import Birthday, IntegrationConnection, now
+from mental_loader.migrations.v017_google_birthday_names import repair_names
+from mental_loader.storage import Birthday, IntegrationConnection, OccasionSettings, now
 
 
 def rpc(client, headers, method, params=None):
@@ -242,7 +244,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
             "id": "instance-1",
             "recurringEventId": "stable",
             "eventType": "birthday",
-            "summary": "Sam",
+            "summary": "Sam’s birthday",
             "start": {"date": day},
         },
         {
@@ -322,6 +324,7 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
     assert imported["imported_person_ids"] == [person["id"]]
     assert person["birthday_timezone"] is None
     assert synced["recipient"] == "Sam" and synced["age_at_occasion"] is None
+    assert person["name"] == "Sam"
     assert synced["birth_date"] is None
     assert synced["budget"] == "35" and synced["lead_days"] == 5
     assert synced["plan"]["reminder_days"]["call"] == 2
@@ -338,6 +341,28 @@ def test_calendar_sync_is_opt_in_scoped_and_idempotent(context, monkeypatch):
         "days_before": None
     }
     assert all(day not in task["title"] for task in client.get("/api/tasks").json())
+
+    # Simulate an existing import from before Calendar summaries were cleaned.
+    manual_id = str(uuid4())
+    assert client.post(
+        "/api/events/people",
+        json={**scope, "person_id": manual_id, "name": "O'Neil's birthday"},
+    ).is_success
+    with app.state.sessions.begin() as db:
+        db.get(Birthday, synced["id"]).recipient = "Sam's birthday"
+        row = db.get(OccasionSettings, chat)
+        doc = json.loads(row.document)
+        doc["people"][person["id"]]["name"] = "Sam's birthday"
+        row.document = json.dumps(doc)
+    with app.state.sessions.begin() as db:
+        repair_names(db)
+    repaired = client.get("/api/events/" + chat).json()
+    assert {entry["id"]: entry["name"] for entry in repaired["people"]} == {
+        person["id"]: "Sam",
+        manual_id: "O'Neil's birthday",
+    }
+    assert repaired["birthdays"][0]["id"] == synced["id"]
+    assert repaired["birthdays"][0]["recipient"] == "Sam"
 
     zone_update = {**scope, "person_ids": [person["id"]], "birthday_timezone": "Europe/London"}
     invalid = client.post("/api/events/preview", json={**zone_update, "birthday_timezone": "Mars"})
