@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from mental_loader.application import ApplicationError
 from mental_loader.appointments import account_lock, appointment_entries, personal_reminder, words
@@ -96,6 +96,38 @@ class AddTest(CareCapture):
     test: TestDetails
 
 
+RoutineCategory = Literal[
+    "vaccination", "dental", "vet", "parasite", "gp", "vision", "hearing", "screening", "other"
+]
+ROUTINE_LABELS = {
+    "vaccination": "Vaccinations",
+    "dental": "Dental",
+    "vet": "Vet checks",
+    "parasite": "Parasite prevention",
+    "gp": "Health checks",
+    "vision": "Eye care",
+    "hearing": "Hearing",
+    "screening": "Screening",
+    "other": "Other",
+}
+
+
+class RoutineTiming(CareInput):
+    next_on: date | None = None
+    next_kind: Literal["provider", "interval", "check"] | None = None
+    follow_up_months: int | None = Field(default=None, ge=1, le=120)
+    remind: bool = False
+
+
+class RoutineCare(RoutineTiming):
+    id: UUID
+    category: RoutineCategory
+    service: str = Field(default="", max_length=100)
+    completed_on: date | None = None
+    completed_month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
 class Profile(CareInput):
     name: Label
     kind: Literal["self", "family", "adult", "child", "pet"]
@@ -110,6 +142,7 @@ class Profile(CareInput):
     medication_status: Literal["", "none", "unknown"] = ""
     conditions: list[Condition] = Field(default_factory=list, max_length=10)
     medications: list[Medication] = Field(default_factory=list, max_length=10)
+    routine_care: list[RoutineCare] = Field(default_factory=list, max_length=10)
     expected_revision: int | None = Field(default=None, ge=0)
 
 
@@ -210,7 +243,19 @@ def serialize_medication(medication, previous=None):
     return value
 
 
-def proposal(key, title, reason, source, url=None, *, terms=(), due_on=None, interval=0):
+def proposal(
+    key,
+    title,
+    reason,
+    source,
+    url=None,
+    *,
+    terms=(),
+    due_on=None,
+    interval=0,
+    category=None,
+    services=(),
+):
     return {
         "key": key,
         "title": title,
@@ -220,6 +265,8 @@ def proposal(key, title, reason, source, url=None, *, terms=(), due_on=None, int
         "terms": terms,
         "due_on": due_on,
         "interval": interval,
+        "category": category,
+        "services": services,
     }
 
 
@@ -234,7 +281,18 @@ def preventive(profile, today):
                 "lifestyle and the last visit. Use the dates the vet recommends.",
                 "WSAVA vaccination guidelines",
                 VET,
-                terms=("vet", "vaccine", "vaccination"),
+                terms=("vet",),
+                category="vet",
+                services=("routine vet visit", "vet checkup", "wellness exam"),
+            )
+            yield proposal(
+                "pet-vaccination",
+                "Check routine vaccinations with your vet",
+                "Review the vaccine record with your vet and confirm the next date.",
+                "WSAVA vaccination guidelines",
+                VET,
+                terms=("vaccine", "vaccination"),
+                category="vaccination",
             )
         return
     if age is None or profile["country"] != "AU":
@@ -259,6 +317,7 @@ def preventive(profile, today):
                 "National Immunisation Program",
                 NIP,
                 terms=("vaccine", "vaccination", "immunisation"),
+                category="vaccination",
             )
     if age < 18:
         if 12 <= age <= 13:
@@ -269,6 +328,7 @@ def preventive(profile, today):
                 "National Immunisation Program",
                 IMMUNISATION,
                 terms=("vaccine", "vaccination"),
+                category="vaccination",
             )
         return
     if 45 <= age <= 74:
@@ -281,6 +341,8 @@ def preventive(profile, today):
             BOWEL,
             interval=24,
             terms=("bowel",),
+            category="screening",
+            services=("bowel screening", "bowel cancer screening"),
         )
     if 50 <= age <= 74:
         yield proposal(
@@ -292,6 +354,8 @@ def preventive(profile, today):
             BREAST,
             interval=24,
             terms=("breastscreen", "mammogram"),
+            category="screening",
+            services=("breastscreen", "mammogram", "breast screening"),
         )
     if 45 <= age <= 79:
         yield proposal(
@@ -302,6 +366,8 @@ def preventive(profile, today):
             "Australian cardiovascular disease risk guideline",
             CVD,
             terms=("heart health",),
+            category="gp",
+            services=("heart health check",),
         )
     if age >= 65:
         yield proposal(
@@ -312,6 +378,7 @@ def preventive(profile, today):
             "National Immunisation Program",
             IMMUNISATION,
             terms=("vaccine", "vaccination"),
+            category="vaccination",
         )
     yield proposal(
         "skin",
@@ -321,6 +388,16 @@ def preventive(profile, today):
         "RACGP preventive care guidelines",
         SKIN,
         terms=("skin check",),
+        category="screening",
+    )
+    yield proposal(
+        "vision",
+        "Check when to book your next eye exam",
+        "Use your last eye exam or ask your optometrist when to check again.",
+        "Confirm with your optometrist",
+        terms=("eye exam", "optometrist"),
+        category="vision",
+        services=("eye exam", "eye examination", "eye test"),
     )
 
 
@@ -377,6 +454,67 @@ def tracked(profile, medication_options):
             "Your test record",
             due_on=day,
         )
+
+
+def routine_history(profile):
+    return sorted(
+        reversed(profile.get("routine_care", [])),
+        key=lambda item: item["completed_on"] or item["completed_month"] or "",
+        reverse=True,
+    )
+
+
+def routine_target(record):
+    """Return a date or a month while preserving the precision of the visit."""
+    if record["next_kind"] != "interval":
+        return record["next_on"], None
+    months = record["follow_up_months"]
+    if day := record["completed_on"]:
+        return add_months(date.fromisoformat(day), months).isoformat(), None
+    if month := record["completed_month"]:
+        return None, add_months(date.fromisoformat(month + "-01"), months).isoformat()[:7]
+    return None, None
+
+
+def routine_follow_ups(profile_id, records, reminders, enabled, guidance):
+    by_id = {digest(f"{profile_id}:{item['key']}"): item for item in guidance if item["source_url"]}
+    by_service = {
+        (item["category"], service): item for item in by_id.values() for service in item["services"]
+    }
+    seen = set()
+    for record in records:
+        category = record["category"]
+        service = record["service"]
+        key = (category, words(service))
+        if key in seen:
+            continue
+        seen.add(key)
+        if reminders.get(record.get("reminder_task_id")) in {"open", "done"}:
+            continue
+        day, month = routine_target(record)
+        kind = record["next_kind"]
+        if not kind and not enabled:
+            continue
+        label = service or ROUTINE_LABELS[category].lower()
+        provider = kind in {"provider", "interval"}
+        guide = (by_id.get(record["suggestion_id"]) or by_service.get(key)) if not kind else None
+        reason = {
+            "provider": "This is the date you recorded from your provider.",
+            "interval": "The follow-up uses the interval your provider gave you."
+            if day or month
+            else "Check the visit date to work out when your provider's follow-up is due.",
+        }.get(kind, "Use your care history to check timing with your provider.")
+        yield proposal(
+            f"routine:{record['id']}:{kind}:{day or month}",
+            f"Follow up on {label}"
+            if provider and (day or month)
+            else f"Confirm next date for {label}",
+            guide["reason"] if guide else reason,
+            guide["source"] if guide else "Your routine care record",
+            guide["source_url"] if guide else None,
+            due_on=day,
+            category=category,
+        ) | {"routine_record_id": record["id"], "due_month": month}
 
 
 class Care:
@@ -445,6 +583,14 @@ class Care:
                     for medication in profile["medications"]
                 ],
                 "tests": profile.get("tests", []),
+                "routine_care": [
+                    {
+                        key: value
+                        for key, value in record.items()
+                        if key not in {"reminder_task_id", "suggestion_id"}
+                    }
+                    for record in routine_history(profile)
+                ],
             }
 
     def add_mcp_medication(self, tenant, body):
@@ -522,6 +668,23 @@ class Care:
                 db, appointment.reminder_conversation_id
             )
         profiles = []
+        reminder_ids = [
+            record["reminder_task_id"]
+            for profile in data["profiles"].values()
+            for record in profile.get("routine_care", [])
+            if record.get("reminder_task_id")
+        ]
+        routine_reminders = (
+            dict(
+                db.execute(
+                    select(Task.id, Task.status).where(
+                        Task.household_id == tenant.id, Task.id.in_(reminder_ids)
+                    )
+                ).all()
+            )
+            if reminder_ids
+            else {}
+        )
         for profile in data["profiles"].values():
             suggestions = []
             medication_options = {}
@@ -551,9 +714,24 @@ class Care:
                     task_data["suggestion_id"] = key
                     medication_options[item["key"]] = {**item, "medication_id": medication["id"]}
             options = list(tracked(profile, medication_options.values()))
-            if data["enabled"]:
-                options.extend(preventive(profile, today))
+            records = routine_history(profile)
+            guidance = list(preventive(profile, today)) if data["enabled"] else []
+            options.extend(guidance)
+            options.extend(
+                routine_follow_ups(
+                    profile["id"], records, routine_reminders, data["enabled"], guidance
+                )
+            )
+            linked = {entry["suggestion_id"] for entry in records}
+            services = {
+                (entry["category"], words(entry["service"]))
+                for entry in records
+                if entry["service"]
+            }
             names = {words(profile["name"]), words(profile["alias"])}
+            recent_by_category = {}
+            for entry in records:
+                recent_by_category.setdefault(entry["category"], entry)
             for item in options:
                 key = digest(f"{profile['id']}:{item['key']}")
                 decision = data["decisions"].get(key)
@@ -566,7 +744,11 @@ class Care:
                     due = next_day.isoformat()
                     key = digest(f"{key}:{due}")
                     decision = data["decisions"].get(key)
-                if decision:
+                if (
+                    decision
+                    or key in linked
+                    or any((item["category"], service) in services for service in item["services"])
+                ):
                     continue
                 match = next(
                     (
@@ -579,6 +761,11 @@ class Care:
                         and any(term in words(event["title"]) for term in item["terms"])
                     ),
                     None,
+                )
+                recent = (
+                    recent_by_category.get(item["category"])
+                    if "routine_record_id" not in item and item["category"] == "vaccination"
+                    else None
                 )
                 suggestions.append(
                     {
@@ -594,9 +781,22 @@ class Care:
                             if "medication_id" in item
                             else {}
                         ),
+                        **({"category": item["category"]} if item["category"] else {}),
+                        **({"recent_care": recent["id"]} if recent else {}),
+                        **({"due_month": item["due_month"]} if item.get("due_month") else {}),
+                        **(
+                            {"routine_record_id": item["routine_record_id"]}
+                            if "routine_record_id" in item
+                            else {}
+                        ),
                     }
                 )
-            suggestions.sort(key=lambda item: (item["due_on"] is None, item["due_on"] or ""))
+            suggestions.sort(
+                key=lambda item: (
+                    item["due_on"] is None and not item.get("due_month"),
+                    item["due_on"] or item.get("due_month", ""),
+                )
+            )
             reminders = [
                 {"id": key, "title": entry["title"], "day": entry["day"]}
                 for key, entry in data["decisions"].items()
@@ -609,6 +809,15 @@ class Care:
                     "age_group": None if age is None else ("child" if age < 18 else "adult"),
                     "revision": profile.get("revision", 0),
                     "tests": profile.get("tests", []),
+                    "routine_care": [
+                        {
+                            **record,
+                            "reminder_status": routine_reminders.get(
+                                record.get("reminder_task_id")
+                            ),
+                        }
+                        for record in records
+                    ],
                     "country_name": country_name(profile["country"]),
                     "region_name": region_name(profile["country"], profile["region"]),
                     "medications": [
@@ -669,13 +878,16 @@ class Care:
                 raise ApplicationError(409, "A Me profile already exists.")
             if not previous and len(data["profiles"]) >= 24:
                 raise ApplicationError(422, "You can save up to 24 profiles.")
-            value = body.model_dump(mode="json", exclude={"expected_revision", "medications"})
+            value = body.model_dump(
+                mode="json", exclude={"expected_revision", "medications", "routine_care"}
+            )
             medications_by_id = {item["id"]: item for item in previous.get("medications", [])}
             value["medications"] = [
                 serialize_medication(medication, medications_by_id.get(str(medication.id)))
                 for medication in body.medications
             ]
             value["tests"] = previous.get("tests", [])
+            value["routine_care"] = previous.get("routine_care", [])
             value["revision"] = revision + 1
             if body.kind != "pet":
                 value.update(species="", lifestyle="")
@@ -690,7 +902,117 @@ class Care:
                 else today.isoformat(),
             )
             data["profiles"][profile_id] = value
+            for entry in body.routine_care:
+                if entry.suggestion_id:
+                    raise ApplicationError(422, "Log care for a suggestion from the saved profile.")
+                self.record_routine(db, tenant, value, entry)
             self.save(db, tenant, row, data, vault, scope)
+            return self.board(db, tenant, data)
+
+    def record_routine(self, db, tenant, profile, body, suggestions=()):
+        records = profile.setdefault("routine_care", [])
+        entry = body.model_dump(mode="json")
+        for existing in records:
+            if existing["id"] == entry["id"]:
+                if any(existing.get(key) != value for key, value in entry.items()):
+                    raise ApplicationError(
+                        409, "This care entry was already saved with different details."
+                    )
+                return False
+        today = self.today(tenant)
+        pet_only = {"vet", "parasite"}
+        human_only = {"gp", "vision", "hearing", "screening"}
+        if body.category in (human_only if profile["kind"] == "pet" else pet_only):
+            raise ApplicationError(422, "Choose a category for this profile.")
+        if body.category == "other" and not body.service:
+            raise ApplicationError(422, "Enter what care was completed.")
+        if body.completed_on and body.completed_month:
+            raise ApplicationError(422, "Enter an exact date or an approximate month.")
+        if (body.completed_on and body.completed_on > today) or (
+            body.completed_month and not "0001-01" <= body.completed_month <= today.isoformat()[:7]
+        ):
+            raise ApplicationError(422, "Enter a completion date on or before today.")
+        if body.suggestion_id:
+            suggestion = next(
+                (item for item in suggestions if item["id"] == body.suggestion_id), None
+            )
+            if not suggestion or suggestion.get("category") != body.category:
+                raise ApplicationError(
+                    409, "This care suggestion has changed. Reopen it to log care."
+                )
+        self.apply_routine_timing(db, tenant, profile, entry, body)
+        records.append(entry)
+        return True
+
+    @staticmethod
+    def apply_routine_timing(db, tenant, profile, entry, timing):
+        day = timing.next_on.isoformat() if timing.next_on else None
+        if timing.next_kind == "interval":
+            if day or timing.follow_up_months is None:
+                raise ApplicationError(422, "Enter the number of months your provider recommended.")
+        elif timing.follow_up_months is not None or bool(day) != bool(timing.next_kind):
+            raise ApplicationError(422, "Choose the next date and what it is for.")
+        if day and (
+            (entry["completed_on"] and day < entry["completed_on"])
+            or (entry["completed_month"] and day[:7] < entry["completed_month"])
+        ):
+            raise ApplicationError(422, "The next date must be on or after the completed care.")
+        entry.update(
+            next_on=day,
+            next_kind=timing.next_kind,
+            follow_up_months=timing.follow_up_months,
+            remind=timing.remind,
+        )
+        if timing.remind:
+            reminder_day, _ = routine_target(entry)
+            if not reminder_day:
+                raise ApplicationError(422, "A private reminder needs a specific date.")
+            task = personal_reminder(
+                db,
+                tenant,
+                date.fromisoformat(reminder_day),
+                "Check your private care plan",
+                f"routine:{profile['id']}:{entry['id']}",
+            )
+            entry["reminder_task_id"] = task.id
+
+    def add_routine(self, tenant, profile_id, body):
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, profile_id)
+            suggestions = ()
+            if body.suggestion_id:
+                suggestions = next(
+                    item["suggestions"]
+                    for item in self.board(db, tenant, data)["profiles"]
+                    if item["id"] == profile["id"]
+                )
+            if self.record_routine(db, tenant, profile, body, suggestions):
+                self.save(db, tenant, row, data, vault, scope)
+            return self.board(db, tenant, data)
+
+    def set_routine_timing(self, tenant, profile_id, record_id, body):
+        if not body.next_kind:
+            raise ApplicationError(422, "Choose when to follow up.")
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, profile_id)
+            entry = next(
+                (item for item in profile.get("routine_care", []) if item["id"] == str(record_id)),
+                None,
+            )
+            if entry is None:
+                raise ApplicationError(404, "Routine care entry not found.")
+            if entry["next_kind"]:
+                if any(
+                    entry.get(key) != value for key, value in body.model_dump(mode="json").items()
+                ):
+                    raise ApplicationError(409, "This care entry already has a follow-up plan.")
+            else:
+                self.apply_routine_timing(db, tenant, profile, entry, body)
+                self.save(db, tenant, row, data, vault, scope)
             return self.board(db, tenant, data)
 
     def delete_profile(self, tenant, profile_id):
@@ -698,7 +1020,8 @@ class Care:
         with self.sessions.begin() as db:
             account_lock(db, tenant)
             row, data, vault, scope = self.load(db, tenant)
-            if not data["profiles"].pop(profile_id, None):
+            profile = data["profiles"].pop(profile_id, None)
+            if not profile:
                 raise ApplicationError(404, "Profile not found.")
             if self.planner:
                 self.planner.cancel_profile(db, tenant, profile_id)
@@ -707,6 +1030,11 @@ class Care:
                 for value in data["decisions"].values()
                 if value["profile_id"] == profile_id and value.get("task_id")
             ]
+            task_ids.extend(
+                record["reminder_task_id"]
+                for record in profile.get("routine_care", [])
+                if record.get("reminder_task_id")
+            )
             if task_ids:
                 db.execute(
                     update(Task)

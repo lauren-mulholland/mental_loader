@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Known routine care follow-up</title>
+  <style>
+    html { color-scheme: light dark; }
+    body { margin: 0; background: Canvas; }
+  </style>
+</head>
+<body>
+<div id="ml-known-follow-up" class="viz-dotted-background">
+  <div class="routine-app">
+    <header class="routine-header"><span>♡ &nbsp;Care</span><span>Only you</span></header>
+    <nav class="routine-views" aria-label="Preview entry point">
+      <button type="button" data-view="profile" aria-pressed="true">Care profile</button>
+      <button type="button" data-view="setup" aria-pressed="false">New profile</button>
+    </nav>
+    <main class="routine-content">
+      <section data-page="setup" hidden>
+        <h2>Add a pet</h2>
+        <p class="routine-muted">Milo · Dog · New Zealand</p>
+        <div class="routine-panel routine-stack">
+          <h3>Recent routine care <small>Optional</small></h3>
+          <p class="routine-muted">Add care that’s already happened.</p>
+          <div class="routine-actions">
+            <button type="button" data-log="vaccination">Log vaccination</button>
+            <button type="button" data-log="dental">Log dental care</button>
+          </div>
+          <ul class="routine-draft" aria-live="polite"></ul>
+        </div>
+        <div class="routine-actions">
+          <button type="button" class="routine-primary" data-save-profile>Save profile</button>
+        </div>
+      </section>
+      <section data-page="profile">
+        <div class="routine-heading">
+          <div><h2>Milo</h2><p class="routine-muted">Dog · New Zealand</p></div>
+          <button type="button" data-pet aria-pressed="true">Milo</button>
+          <button type="button" data-human aria-pressed="false">Me</button>
+        </div>
+        <div class="routine-columns">
+          <section class="routine-panel routine-stack">
+            <h3>Suggested follow-ups</h3>
+            <div class="routine-suggestion routine-stack"></div>
+          </section>
+          <section class="routine-panel routine-stack">
+            <div class="routine-heading">
+              <h3>Routine care</h3>
+              <button type="button" data-log="" class="routine-primary">Log care</button>
+            </div>
+            <label class="routine-filter">Category <select data-category-filter></select></label>
+            <ul class="routine-records" aria-live="polite"></ul>
+          </section>
+        </div>
+      </section>
+      <form class="routine-panel routine-form routine-stack" hidden>
+        <h3>Log completed care</h3>
+        <label>Category <select name="category" required></select></label>
+        <label data-service>What was done? (optional) <input name="service" maxlength="100" placeholder="e.g. Dental cleaning"></label>
+        <label>When did it happen?
+          <select name="precision">
+            <option value="month">I know the month</option>
+            <option value="date">I know the date</option>
+            <option value="unknown">I’m not sure</option>
+          </select>
+        </label>
+        <label data-field="month">Month <input type="month" name="month"></label>
+        <label data-field="date" hidden>Date <input type="date" name="date"></label>
+        <details class="routine-follow-up">
+          <summary>Follow-up <small>Optional</small></summary>
+          <div class="routine-stack">
+            <label>Next step
+              <select name="timing">
+                <option value="">Leave open</option>
+                <option value="provider">Provider gave me a date</option>
+                <option value="interval">Provider said to return after a set time</option>
+                <option value="check">Pick a date to check with the provider</option>
+              </select>
+            </label>
+            <label data-next hidden>Next date <input type="date" name="next"></label>
+            <label data-interval hidden>Months after the visit <input type="number" name="months" min="1" max="120" step="1" placeholder="e.g. 9"></label>
+            <p data-estimate class="routine-muted" aria-live="polite" hidden></p>
+            <label data-reminder hidden><input type="checkbox" name="reminder"> Add a private reminder</label>
+          </div>
+        </details>
+        <div class="routine-actions">
+          <button type="button" class="routine-primary" data-save-care>Save care</button>
+          <button type="button" data-cancel>Cancel</button>
+        </div>
+      </form>
+      <p class="routine-muted" role="status"></p>
+    </main>
+  </div>
+</div>
+<style>
+  #ml-known-follow-up { padding: clamp(8px, 3vw, 26px); font: 15px/1.45 system-ui, sans-serif; }
+  #ml-known-follow-up .routine-app {
+    color-scheme: light dark;
+    --page: light-dark(#f5f9f5, #171f1b);
+    --panel: light-dark(#fff, #212d26);
+    --text: light-dark(#1c2e26, #e6eee8);
+    --muted: light-dark(#4d6357, #b3c4b9);
+    --line: light-dark(#c7d6cd, #41564a);
+    --accent: light-dark(#1f6449, #a8d9bf);
+    --on-accent: light-dark(#fff, #12271d);
+    max-width: 780px; margin: auto; color: var(--text); background: var(--page);
+    border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+  }
+  #ml-known-follow-up [hidden] { display: none !important; }
+  #ml-known-follow-up :is(h2,h3,p,ul) { margin: 0; }
+  #ml-known-follow-up h2 { font-size: 26px; }
+  #ml-known-follow-up h3 { font-size: 17px; }
+  #ml-known-follow-up small { color: var(--muted); font-weight: 400; }
+  #ml-known-follow-up .routine-header {
+    display: flex; justify-content: space-between; padding: 13px 18px;
+    background: var(--panel); border-bottom: 1px solid var(--line); font-weight: 650;
+  }
+  #ml-known-follow-up .routine-header span + span { color: var(--muted); font-size: 13px; }
+  #ml-known-follow-up :is(.routine-views,.routine-actions,.routine-heading) {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  #ml-known-follow-up .routine-views { padding: 12px 18px 0; }
+  #ml-known-follow-up .routine-content { padding: 14px 18px 18px; }
+  #ml-known-follow-up .routine-content > section { display: grid; gap: 13px; }
+  #ml-known-follow-up .routine-heading > :first-child { margin-right: auto; }
+  #ml-known-follow-up .routine-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+  #ml-known-follow-up .routine-panel { padding: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #ml-known-follow-up .routine-stack { display: grid; gap: 9px; }
+  #ml-known-follow-up .routine-muted { color: var(--muted); font-size: 14px; }
+  #ml-known-follow-up :is(button,select,input:not([type="checkbox"])) {
+    color: var(--text); background: var(--page); border: 1px solid var(--line);
+    font: inherit; padding: 7px 10px; border-radius: 8px; min-height: 36px;
+  }
+  #ml-known-follow-up :is(button[aria-pressed="true"],.routine-primary) {
+    color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 650;
+  }
+  #ml-known-follow-up .routine-form { margin-top: 13px; }
+  #ml-known-follow-up .routine-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  #ml-known-follow-up .routine-tag { display: inline-block; color: var(--accent); font-size: 13px; }
+  #ml-known-follow-up .routine-form label { display: grid; gap: 4px; }
+  #ml-known-follow-up .routine-form label[data-reminder] { display: flex; align-items: center; min-height: 44px; }
+  #ml-known-follow-up .routine-follow-up { border-block: 1px solid var(--line); }
+  #ml-known-follow-up .routine-follow-up summary { padding: 9px 0; font-weight: 650; }
+  #ml-known-follow-up .routine-follow-up > div { padding: 0 0 10px; }
+  #ml-known-follow-up .routine-follow-up small { margin-left: 5px; }
+  #ml-known-follow-up .routine-form :is(select,input:not([type="checkbox"])) { width: 100%; box-sizing: border-box; min-width: 0; }
+  #ml-known-follow-up :is(.routine-records,.routine-draft) { list-style: none; padding: 0; }
+  #ml-known-follow-up :is(.routine-records,.routine-draft) li + li { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  #ml-known-follow-up li { overflow-wrap: anywhere; }
+  #ml-known-follow-up [role="status"]:not(:empty) { margin-top: 10px; }
+  @media (max-width: 560px) { #ml-known-follow-up .routine-columns { grid-template-columns: 1fr; } }
+  @media (pointer: coarse) { #ml-known-follow-up :is(button,select,input:not([type="checkbox"])) { min-height: 44px; font-size: 16px; } }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('ml-known-follow-up');
+  const get = (selector) => root.querySelector(selector);
+  const form = get('form');
+  const fields = form.elements;
+  const status = get('[role="status"]');
+  const filter = get('[data-category-filter]');
+  const profiles = {
+    pet: {
+      name: 'Milo', context: 'Dog · New Zealand', suggestion: 'vaccination', provider: 'vet',
+      records: [
+        { category: 'dental', service: 'Dental cleaning', completed: 'Oct 2026 (approx.)', date: '2026-10' },
+        { category: 'vet', service: 'Wellness exam', completed: '17 Sep 2026', date: '2026-09-17' },
+      ],
+    },
+    human: {
+      name: 'Me', context: 'Adult · Australia', suggestion: 'vision', provider: 'optometrist',
+      records: [
+        { category: 'dental', service: 'Dental checkup', completed: '11 Nov 2026', date: '2026-11-11' },
+        { category: 'gp', service: 'GP checkup', completed: '5 Aug 2026', date: '2026-08-05' },
+      ],
+    },
+  };
+  const labels = {
+    vaccination: 'Vaccinations', dental: 'Dental', vet: 'Vet checks',
+    parasite: 'Parasite prevention', gp: 'Health checks', vision: 'Eye care',
+    hearing: 'Hearing', screening: 'Screening', other: 'Other',
+  };
+  const categories = {
+    pet: ['vaccination', 'dental', 'vet', 'parasite', 'other'],
+    human: ['gp', 'vaccination', 'dental', 'vision', 'hearing', 'screening', 'other'],
+  };
+  const draft = [];
+  const selectedCategories = { pet: '', human: '' };
+  let page = 'profile';
+  let profile = 'human';
+  let opener;
+  const formatDate = (value, options) =>
+    new Intl.DateTimeFormat('en-NZ', { ...options, timeZone: 'UTC' }).format(new Date(value));
+  const shortDate = { day: 'numeric', month: 'short', year: 'numeric' };
+  function intervalResult() {
+    const months = fields.months.valueAsNumber;
+    if (!Number.isInteger(months) || !fields.months.validity.valid) return {text: '', exact: false};
+    const exact = fields.precision.value === 'date';
+    const day = exact ? fields.date.value : fields.precision.value === 'month' && fields.month.value
+      ? fields.month.value + '-01' : '';
+    if (!day) return {text: '', exact: false};
+    const target = new Date(day + 'T00:00:00Z');
+    const calendarDay = target.getUTCDate();
+    target.setUTCDate(1);
+    target.setUTCMonth(target.getUTCMonth() + months + 1);
+    target.setUTCDate(0);
+    target.setUTCDate(Math.min(target.getUTCDate(), calendarDay));
+    return {
+      text: formatDate(target, exact ? shortDate : { month: 'short', year: 'numeric' }),
+      exact,
+    };
+  }
+  function recordRows(container, records, empty) {
+    container.replaceChildren();
+    if (!records.length && empty) {
+      const row = document.createElement('li');
+      row.className = 'routine-muted';
+      row.textContent = empty;
+      container.append(row);
+    }
+    const datedFirst = [...records].sort((left, right) => right.date.localeCompare(left.date));
+    for (const record of datedFirst) {
+      const row = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = record.service || labels[record.category];
+      const time = document.createElement('p');
+      time.className = 'routine-muted';
+      if (record.service) {
+        const tag = document.createElement('span');
+        tag.className = 'routine-tag';
+        tag.textContent = labels[record.category];
+        time.append(tag, ' · ');
+      }
+      time.append(record.completed);
+      row.append(title, time);
+      if (record.next) {
+        const next = document.createElement('p');
+        next.className = 'routine-muted';
+        next.textContent = [record.next, record.reminder && 'Private reminder added'].filter(Boolean).join(' · ');
+        row.append(next);
+      }
+      container.append(row);
+    }
+  }
+  function render() {
+    for (const button of root.querySelectorAll('[data-view]')) {
+      button.setAttribute('aria-pressed', button.dataset.view === page);
+    }
+    for (const section of root.querySelectorAll('[data-page]')) {
+      section.hidden = section.dataset.page !== page;
+    }
+    const current = profiles[profile];
+    get('[data-pet]').setAttribute('aria-pressed', profile === 'pet');
+    get('[data-human]').setAttribute('aria-pressed', profile === 'human');
+    get('[data-page="profile"] h2').textContent = current.name;
+    get('[data-page="profile"] .routine-muted').textContent = current.context;
+    filter.replaceChildren(new Option('All categories', ''), ...categories[profile]
+      .map((id) => new Option(labels[id], id)));
+    const category = selectedCategories[profile];
+    filter.value = category;
+    recordRows(get('.routine-records'), current.records.filter(record => !category || record.category === category),
+      category ? 'No recorded care in this category.' : 'No completed care recorded yet.');
+    recordRows(get('.routine-draft'), draft);
+    const panel = get('.routine-suggestion');
+    const title = document.createElement('strong');
+    const copy = document.createElement('p');
+    copy.className = 'routine-muted';
+    panel.replaceChildren(title, copy);
+    if (current.records.some(record => record.linkedSuggestion === current.suggestion)) {
+      title.textContent = 'Care recorded';
+      copy.textContent = 'Add the next date when you have it.';
+      return;
+    }
+    title.textContent = profile === 'pet' ? 'Check routine vaccinations' : 'Check when to book your next eye exam';
+    copy.textContent = 'Confirm timing with your ' + current.provider + '.';
+    const actions = document.createElement('div');
+    actions.className = 'routine-actions';
+    const log = document.createElement('button');
+    log.type = 'button';
+    log.dataset.log = current.suggestion;
+    log.dataset.suggestion = current.suggestion;
+    log.textContent = 'Already done';
+    actions.append(log);
+    panel.append(actions);
+  }
+  function updateFields() {
+    const ownService = fields.category.value === 'other';
+    get('[data-service]').firstChild.nodeValue = ownService ? 'What was done? ' : 'What was done? (optional) ';
+    fields.service.required = ownService;
+    for (const precision of ['month', 'date']) {
+      const active = fields.precision.value === precision;
+      get('[data-field="' + precision + '"]').hidden = !active;
+      fields[precision].required = active;
+    }
+    const hasInterval = fields.timing.value === 'interval';
+    const hasDate = Boolean(fields.timing.value) && !hasInterval;
+    const estimate = intervalResult();
+    get('[data-next]').hidden = !hasDate;
+    get('[data-interval]').hidden = !hasInterval;
+    get('[data-reminder]').hidden = !(hasDate || hasInterval && estimate.exact);
+    fields.next.required = hasDate;
+    fields.months.required = hasInterval;
+    const hint = get('[data-estimate]');
+    hint.hidden = !hasInterval || !fields.months.value;
+    hint.textContent = estimate.text ? (estimate.exact ? 'Next date · ' : 'Around ') + estimate.text
+      : 'Add a visit date or month to estimate when the follow-up is due.';
+  }
+  filter.addEventListener('change', () => {
+    selectedCategories[profile] = filter.value;
+    render();
+  });
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || button.hasAttribute('data-save-care')) return;
+    if (button.hasAttribute('data-log')) {
+      opener = button;
+      form.reset();
+      get('.routine-follow-up').open = false;
+      fields.category.replaceChildren(...categories[page === 'setup' ? 'pet' : profile]
+        .map((id) => new Option(labels[id], id)));
+      if (button.dataset.log) fields.category.value = button.dataset.log;
+      updateFields();
+      form.hidden = false;
+      fields.category.focus();
+      status.textContent = '';
+      return;
+    }
+    if (button.hasAttribute('data-cancel')) {
+      form.hidden = true;
+      opener?.focus();
+      return;
+    }
+    if (button.dataset.view) page = button.dataset.view;
+    if (button.hasAttribute('data-pet')) profile = 'pet';
+    if (button.hasAttribute('data-human')) profile = 'human';
+    form.hidden = true;
+    status.textContent = '';
+    if (button.hasAttribute('data-save-profile')) {
+      profiles.pet.records.push(...draft.splice(0));
+      profile = 'pet';
+      page = 'profile';
+      status.textContent = 'Sample profile saved.';
+    }
+    render();
+  });
+  form.addEventListener('input', updateFields);
+  form.addEventListener('change', updateFields);
+  get('[data-save-care]').addEventListener('click', () => {
+    if (!form.reportValidity()) return;
+    const completed = {
+      month: () => formatDate(fields.month.value + '-01', { month: 'short', year: 'numeric' }) + ' (approx.)',
+      date: () => formatDate(fields.date.value, { day: 'numeric', month: 'short', year: 'numeric' }),
+      unknown: () => 'Date unknown',
+    }[fields.precision.value]();
+    const hasInterval = fields.timing.value === 'interval';
+    const estimate = intervalResult();
+    const nextLabel = fields.timing.value === 'provider' ? 'Provider’s next date' : 'Check with provider';
+    const intervalLabel = 'Provider advised ' + fields.months.value + (fields.months.value === '1' ? ' month' : ' months');
+    const next = hasInterval ? [intervalLabel, estimate.text &&
+      (estimate.exact ? estimate.text : 'around ' + estimate.text)].filter(Boolean).join(' · ')
+      : fields.timing.value ? nextLabel + ' · ' + formatDate(fields.next.value, shortDate) : '';
+    const records = page === 'setup' ? draft : profiles[profile].records;
+    records.push({
+      category: fields.category.value, completed, service: fields.service.value.trim(),
+      date: fields.precision.value === 'unknown' ? '' : fields[fields.precision.value].value,
+      linkedSuggestion: opener.dataset.suggestion === fields.category.value ? fields.category.value : null,
+      next, reminder: !get('[data-reminder]').hidden && fields.reminder.checked,
+    });
+    if (page === 'profile' && selectedCategories[profile]) selectedCategories[profile] = fields.category.value;
+    form.hidden = true;
+    render();
+    status.textContent = page === 'setup' ? 'Added to profile draft.' : 'Care recorded.';
+    if (opener?.isConnected) opener.focus();
+    else get('[data-page="profile"] [data-log]').focus();
+  });
+  form.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.target.matches('button, select')) return;
+    event.preventDefault();
+    get('[data-save-care]').click();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

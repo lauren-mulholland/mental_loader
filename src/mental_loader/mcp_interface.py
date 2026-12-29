@@ -48,7 +48,7 @@ def care_tools(care):
         "list_care_records": (
             ProfileRef,
             care.list_mcp_records,
-            "Read medications and tests for one Care profile.",
+            "Read medications, tests, and routine care history for one private Care profile.",
         ),
         "add_care_medication": (
             AddMedication,

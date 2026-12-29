@@ -134,6 +134,77 @@ appears for review before a reminder is created. Notification and Events
 reminder titles can stay generic while the private Care record holds details.
 Email-to-calendar and Google Calendar writes are separate future work.
 
+### Routine care history
+
+The user approved the [interactive routine care mockup](mockups/routine-care.html).
+
+Let people record completed care from **Already done** on a suggested follow-up
+or **Log care** in the profile's routine care history. Both open the same form.
+After entering the basic details for a new profile, people can also add recent
+care before saving. Profile creation works with every care field blank.
+
+Record the service, an exact date or approximate month when known, and optional
+details such as the vaccine name or dental procedure. Keep the next date
+optional and distinguish a provider's date from a reminder to check with them.
+Logging one vaccine or dental visit resolves only the matching suggestion.
+Related care remains available to review, and a calendar booking can prompt a
+check-in without counting as a completed visit.
+
+The first increment supports veterinary wellness visits, vaccinations,
+dental care and parasite prevention. For people, support routine health checks,
+vaccinations, dental care, eye exams, hearing checks and preventive screenings.
+Both can use a custom entry. **Review** stays on Suggested follow-ups, and
+**Add private task** and **Dismiss** stay inside Review. For routine suggestions,
+**Already done** replaces **Already handled** in Review and is also available
+from the suggestion row. Other follow-ups keep their existing actions. **Log
+care** sits in the new Routine care section and in **Recent routine care** when
+adding a profile. **Set follow-up** is available for a saved record with no follow-up
+plan. History is private to the profile owner and reminders require an explicit
+choice.
+
+Give each record one category and an optional service name. Use **Dental**,
+**Eye care**, **Health checks** (or **Vet checks** for pets), **Vaccinations**,
+**Screening**, **Hearing**, **Parasite prevention** for pets, and **Other** where
+applicable. Under **Other**, ask for the service name. In **Routine care**, show
+the category with the service and filter the history by category. Show all
+entries by default, newest completion first, with unknown dates after dated
+entries. The filter applies to history so pending follow-ups stay visible.
+**Already done** preselects the category and links that specific suggestion.
+For independently logged entries, match the actual service or vaccine when
+known. Treat a category alone as context and ask for confirmation if it is
+unclear which suggestion the entry addresses.
+
+The existing guidance catalogue uses the profile's country for Australian
+human checks and the saved species for dog and cat prompts. Routine history
+and provider-confirmed dates work in any location. User-entered dates take
+priority, and history can prompt a provider timing check when preventive
+suggestions are enabled. Changing the guidance location preserves history and
+confirmed dates.
+
+### Known follow-up timing
+
+The user approved the [optional follow-up mockup](mockups/known-care-follow-up.html).
+The date, provider check and private reminder controls now sit inside
+**Follow-up · Optional**, collapsed when logging care and open when choosing
+**Set follow-up** from a saved record. Add a provider's date or an interval in
+months from the visit. An exact visit date gives an exact follow-up date. When
+the destination month is shorter, use its last day. An approximate visit month
+gives an approximate follow-up month. If the visit date is unknown, keep the
+provider's interval on record. To opt into a private reminder, use a specific
+future date.
+
+The suggested follow-up uses the provider's plan when supplied. When no plan is
+recorded and preventive suggestions are enabled, reuse applicable guidance for
+a known service or an explicitly linked suggestion. Ask the provider about
+timing when the catalogue does not cover the service. The guidance prompt does
+not schedule a reminder.
+
+Later increments can expand regional and subdivision guidance with source
+versions, add confirmation after a booked visit, and support editing a saved
+care entry, adding a missing visit date to a saved interval, and rescheduling a
+reminder. Complex care needs its own workflow for ongoing conditions,
+multi-visit plans, tests and results, referrals, and provider-directed follow-ups.
+
 ### Assistant access and future appointment check-ins
 
 The personal Assistant can use [Care MCP](mcp-application-interface.md#care-mcp)

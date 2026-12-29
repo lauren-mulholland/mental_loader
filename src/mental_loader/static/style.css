@@ -317,6 +317,15 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .care-rows { margin: 4px 0 0; padding: 0; list-style: none; }
 .care-row { border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; font-size: 13px; }
 .care-row > button { flex-shrink: 0; white-space: nowrap; }
+.care-row > .care-actions { flex-shrink: 0; }
+.routine-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 5px 0; }
+.routine-filter select { width: auto; max-width: 100%; }
+.routine-completion:not([hidden]) { display: grid; gap: inherit; }
+.routine-follow-up { border-block: 1px solid var(--line); }
+.routine-follow-up summary { padding: 10px 0; }
+.routine-follow-up-fields { display: grid; gap: 12px; padding: 0 0 12px; }
+.record-form .routine-reminder:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+.routine-reminder input { width: auto; }
 .care-medication-task-status { color: var(--green); }
 .care-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: start; }
 .care-fields { padding-top: 0; }
@@ -348,6 +357,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 }
 @media (max-width: 420px) {
   .care-pair { grid-template-columns: minmax(0,1fr); }
+  .care-row:has(> .care-actions) { flex-wrap: wrap; }
 }
 
 /* Planner */

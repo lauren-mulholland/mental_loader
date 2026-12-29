@@ -247,6 +247,13 @@
               <label>Species<input name="species" maxlength="40" placeholder="e.g. Dog"></label>
               <label>Breed or lifestyle details<input name="lifestyle" maxlength="120"></label>
             </div>
+            <section class="care-entry-editor" aria-label="Recent routine care" data-routine-draft hidden>
+              <div class="care-entry-head">
+                <h3>Recent routine care <small class="fine">Optional</small></h3>
+                <button type="button" class="quiet" data-log-recent>Log care</button>
+              </div>
+              <ul class="care-rows" data-draft-records aria-live="polite"></ul>
+            </section>
             <section class="care-entry-editor" aria-label="Existing conditions">
               <div class="care-entry-head"><h3>Any existing conditions?</h3>
                 <label>Conditions recorded<select name="condition_status">
@@ -273,6 +280,47 @@
               <button type="button" class="quiet" data-delete hidden>Delete profile</button>
             </div>
             <p data-feedback class="fine" role="status"></p>
+          </form>
+        </template>
+        <template id="routine-care-template">
+          <form class="record-form care-fields">
+            <div data-routine-completion class="routine-completion">
+              <label>Category<select name="category"></select></label>
+              <label><span data-service-label>What was done? (optional)</span>
+                <input name="service" maxlength="100" placeholder="e.g. Dental cleaning">
+              </label>
+              <label>When did it happen?<select name="precision">
+                <option value="month">I know the month</option>
+                <option value="date">I know the date</option>
+                <option value="unknown">I’m not sure</option>
+              </select></label>
+              <label data-month>Month<input name="completed_month" type="month" placeholder="YYYY-MM" pattern="[0-9]{4}-(0[1-9]|1[0-2])"></label>
+              <label data-date hidden>Date<input name="completed_on" type="date"></label>
+            </div>
+            <details class="routine-follow-up">
+              <summary>Follow-up <small class="fine">Optional</small></summary>
+              <div class="routine-follow-up-fields">
+                <label>Next step<select name="next_kind">
+                  <option value="">Leave open</option>
+                  <option value="provider">Provider gave me a date</option>
+                  <option value="interval">Provider said to return after a set time</option>
+                  <option value="check">Pick a date to check with the provider</option>
+                </select></label>
+                <label data-next-date hidden>Next date<input name="next_on" type="date"></label>
+                <label data-follow-up-months hidden>Months after the visit
+                  <input name="follow_up_months" type="number" min="1" max="120" step="1" placeholder="e.g. 9">
+                </label>
+                <p class="fine" role="status" data-follow-up-estimate hidden></p>
+                <label class="routine-reminder" data-routine-reminder hidden>
+                  <input type="checkbox" name="remind"> Add a private reminder at 9 am
+                </label>
+              </div>
+            </details>
+            <div class="care-actions">
+              <button type="submit">Save care</button>
+              <button type="button" class="quiet" data-cancel>Cancel</button>
+            </div>
+            <p class="fine" role="status" data-feedback></p>
           </form>
         </template>
         <template id="care-entry-template">

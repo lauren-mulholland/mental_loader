@@ -42,7 +42,7 @@ from mental_loader.appointments import (
 from mental_loader.birthday_notifications import BirthdayNotifications, HeadsUpInput
 from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
-from mental_loader.care import Care, CareDecision, CareSetting, Profile
+from mental_loader.care import Care, CareDecision, CareSetting, Profile, RoutineCare, RoutineTiming
 from mental_loader.care_locations import countries, country_name, regions
 from mental_loader.care_mcp_access import authenticate as authenticate_care_mcp
 from mental_loader.care_mcp_access import is_care_conversation, lock_conversation, runtime_allowed
@@ -912,6 +912,16 @@ def create_app(settings=None, start_worker=True):
     @app.delete("/api/care/profiles/{profile_id}")
     def delete_care_profile(profile_id: UUID, tenant=Depends(personal)):
         return care.delete_profile(tenant, profile_id)
+
+    @app.post("/api/care/profiles/{profile_id}/routine")
+    def record_routine_care(profile_id: UUID, body: RoutineCare, tenant=Depends(personal)):
+        return care.add_routine(tenant, profile_id, body)
+
+    @app.put("/api/care/profiles/{profile_id}/routine/{record_id}/next")
+    def set_routine_timing(
+        profile_id: UUID, record_id: UUID, body: RoutineTiming, tenant=Depends(personal)
+    ):
+        return care.set_routine_timing(tenant, profile_id, record_id, body)
 
     @app.post("/api/care/profiles/{profile_id}/suggestions/{suggestion_id}")
     def resolve_care_suggestion(
