@@ -14,8 +14,11 @@ from mental_loader.storage import (
     CareMcpAccess,
     Household,
     LoginSession,
+    McpAuthorizationCode,
+    McpConnection,
     Membership,
     OAuthAttempt,
+    PlannerMcpAccess,
     PushSubscription,
     User,
     digest,
@@ -175,15 +178,16 @@ def revoke_account_access(db, user):
     for model, column in (
         (AccountSession, AccountSession.user_id),
         (LoginSession, LoginSession.user_id),
+        (McpAuthorizationCode, McpAuthorizationCode.user_id),
+        (McpConnection, McpConnection.user_id),
         (PushSubscription, PushSubscription.user_id),
         (OAuthAttempt, OAuthAttempt.user_id),
     ):
         db.execute(delete(model).where(column == user.id))
-    db.execute(
-        update(CareMcpAccess)
-        .where(CareMcpAccess.user_id == user.id)
-        .values(token_hash=None, expires_at=None)
-    )
+    for model in (CareMcpAccess, PlannerMcpAccess):
+        db.execute(
+            update(model).where(model.user_id == user.id).values(token_hash=None, expires_at=None)
+        )
 
 
 def rotate_credentials(db, user):

@@ -20,6 +20,7 @@ from mental_loader.migrations import (
     v013_planner,
     v015_household_onboarding,
     v016_birthday_heads_ups,
+    v019_codex_connection,
 )
 from mental_loader.security import Vault
 from mental_loader.storage import (
@@ -158,12 +159,16 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     payload["revisions"].remove("015")
     payload["revisions"].remove("016")
     payload["revisions"].remove("017")
+    payload["revisions"].remove("018")
+    payload["revisions"].remove("019")
+    del payload["tables"]["planner_mcp_access"]
     for row in payload["tables"]["users"]:
         del row["email"], row["password_hash"]
     for table in (
         *v013_planner.TABLES,
         *v015_household_onboarding.TABLES,
         *v016_birthday_heads_ups.TABLES,
+        *v019_codex_connection.TABLES,
     ):
         del payload["tables"][table.name]
     archive.write_text(vault.seal(payload, scope_name))

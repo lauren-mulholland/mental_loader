@@ -350,6 +350,62 @@ class CareMcpAccess(Base):
     )
 
 
+class PlannerMcpAccess(Base):
+    __tablename__ = "planner_mcp_access"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class McpAuthorizationCode(Base):
+    __tablename__ = "mcp_authorization_codes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    request_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    household_id: Mapped[str] = mapped_column(String(36))
+    user_id: Mapped[str] = mapped_column(String(36))
+    client_hash: Mapped[str] = mapped_column(String(64))
+    redirect_uri: Mapped[str] = mapped_column(String(256))
+    challenge: Mapped[str] = mapped_column(String(43))
+    care: Mapped[bool]
+    code_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class McpConnection(Base):
+    __tablename__ = "mcp_connections"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["memberships.household_id", "memberships.user_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    connection_id: Mapped[str] = mapped_column(String(36))
+    client_hash: Mapped[str] = mapped_column(String(64))
+    care: Mapped[bool]
+    access_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    refresh_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class OAuthAttempt(Base):
     __tablename__ = "oauth_attempts"
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

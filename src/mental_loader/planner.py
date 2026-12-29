@@ -10,10 +10,14 @@ from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from mental_loader.application import ApplicationError, HouseholdOperations, as_utc
-from mental_loader.appointments import account_lock, personal_reminder_conversation
+from mental_loader.appointments import (
+    account_lock,
+    appointment_entries,
+    personal_reminder_conversation,
+)
 from mental_loader.holidays import holiday_task_metadata
 from mental_loader.permissions import visible_conversations
 from mental_loader.security import Vault
@@ -140,16 +144,55 @@ class TaskAction(Input):
     status: Literal["done", "cancelled"]
 
 
-class EventInput(Scope):
-    id: UUID
+class EventDetails(Input):
     title: Title
     kind: Literal["appointment", "family", "other"]
     day: date
     time: Time | None = None
     location: str = Field(default="", max_length=240)
     for_whom: str = Field(default="", max_length=100)
+
+
+class EventInput(Scope, EventDetails):
+    id: UUID
     person_id: UUID | None = None
     private: bool = True
+
+
+class EventWindow(Input):
+    start_on: date
+    end_on: date
+    offset: int = Field(default=0, ge=0, le=2_000_000_000)
+
+    @model_validator(mode="after")
+    def validate_window(self):
+        if not 0 <= (self.end_on - self.start_on).days < 366:
+            raise ValueError("Choose a date range of up to 366 days")
+        return self
+
+
+class CreateEvent(EventDetails):
+    request_id: UUID
+    shared_conversation_id: UUID | None = None
+
+
+class ImportedAppointment(EventDetails):
+    kind: Literal["appointment"] = "appointment"
+    source_event_id: str = Field(min_length=1, max_length=1024)
+
+
+class AppointmentImport(Input):
+    source: Literal["google", "icloud", "outlook", "other"]
+    calendar_id: str = Field(min_length=1, max_length=1024)
+    appointments: list[ImportedAppointment] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def validate_times(self):
+        if any(
+            item.time is not None and item.time.tzinfo is not None for item in self.appointments
+        ):
+            raise ValueError("Enter appointment times in household local time without an offset")
+        return self
 
 
 def shift_day(day, amount, unit):
@@ -339,6 +382,16 @@ class Planner(HouseholdOperations):
             ):
                 schedules.setdefault(row.task_id, []).append(row)
             events = db.execute(select(PlannerEvent, Conversation).join(Conversation).where(access))
+            synced = (
+                {event["link_id"] for event in appointment_entries(account.data)}
+                if account and self.appointments.connection(db, tenant)
+                else set()
+            )
+            saved_events = []
+            for event, chat in events:
+                summary = self.event_summary(event, chat)
+                if chat.id != personal_scope or summary.pop("calendar_link_id", None) not in synced:
+                    saved_events.append({**summary, "personal": chat.id == personal_scope})
             today = now().astimezone(ZoneInfo(tenant.timezone)).date()
             settings = db.execute(
                 select(OccasionSettings, Conversation).join(Conversation).where(access)
@@ -359,17 +412,7 @@ class Planner(HouseholdOperations):
                     }
                     for task in tasks
                 ],
-                "events": [
-                    {
-                        "id": event.id,
-                        "day": event.day,
-                        "conversation_id": chat.id,
-                        "private": chat.visibility == "private",
-                        "personal": chat.id == personal_scope,
-                        **self.decode(chat.id, event.content, chat.visibility == "private"),
-                    }
-                    for event, chat in events
-                ],
+                "events": saved_events,
                 "holidays": holidays,
                 "defaults": {key: default_for(key).model_dump(mode="json") for key in SECTIONS},
             }
@@ -945,24 +988,137 @@ class Planner(HouseholdOperations):
             if body.private:
                 scope = self.private_scope(db, tenant)
             chat = db.get(Conversation, scope)
-            if existing := db.get(PlannerEvent, str(body.id)):
-                self.require_conversation(db, tenant, existing.conversation_id)
-                if scope != existing.conversation_id:
-                    raise ApplicationError(409, "This event belongs to a different conversation")
-                return {"id": existing.id}
             detail = body.model_dump(
                 mode="json", exclude={"id", "conversation_id", "day", "private"}
             )
-            detail["person_id"] = self.person(db, scope, body.person_id)
-            db.add(
-                PlannerEvent(
-                    id=str(body.id),
-                    conversation_id=scope,
-                    day=body.day,
-                    content=self.encode(scope, detail, chat.visibility == "private"),
+            row, _ = self.store_event(db, tenant, chat, str(body.id), body.day, detail)
+            return {"id": row.id}
+
+    def store_event(self, db, tenant, chat, event_id, day, detail):
+        existing = db.get(PlannerEvent, event_id)
+        if existing:
+            if chat.id != existing.conversation_id:
+                self.require_conversation(db, tenant, existing.conversation_id)
+                raise ApplicationError(409, "This event belongs to a different conversation")
+            return existing, False
+        detail["person_id"] = self.person(db, chat.id, detail.get("person_id"))
+        row = PlannerEvent(
+            id=event_id,
+            conversation_id=chat.id,
+            day=day,
+            content=self.encode(chat.id, detail, chat.visibility == "private"),
+        )
+        db.add(row)
+        return row, True
+
+    def event_summary(self, row, chat):
+        private = chat.visibility == "private"
+        return {
+            "id": row.id,
+            "day": row.day,
+            "conversation_id": chat.id,
+            "private": private,
+            **self.decode(chat.id, row.content, private),
+        }
+
+    def mcp_event_scopes(self, tenant, _):
+        with self.sessions() as db:
+            self.require_actor(db, tenant)
+            ids = db.scalars(
+                select(Conversation.id)
+                .where(
+                    Conversation.household_id == tenant.id, Conversation.visibility == "household"
                 )
+                .order_by(Conversation.created_at.desc(), Conversation.id)
             )
-            return {"id": str(body.id)}
+            return {"timezone": tenant.timezone, "shared_conversation_ids": list(ids)}
+
+    def mcp_events(self, tenant, body):
+        with self.sessions() as db:
+            self.require_actor(db, tenant)
+            account = db.get(AppointmentAccount, (tenant.id, tenant.user_id))
+            private_scope = account.reminder_conversation_id if account else None
+            rows = db.execute(
+                select(PlannerEvent, Conversation)
+                .join(Conversation)
+                .where(
+                    Conversation.household_id == tenant.id,
+                    or_(Conversation.visibility == "household", Conversation.id == private_scope),
+                    PlannerEvent.day.between(body.start_on, body.end_on),
+                )
+                .order_by(PlannerEvent.day, PlannerEvent.id)
+                .offset(body.offset)
+                .limit(101)
+            ).all()
+            return {
+                "events": [self.event_summary(row, chat) for row, chat in rows[:100]],
+                "next_offset": body.offset + 100 if len(rows) > 100 else None,
+                "timezone": tenant.timezone,
+            }
+
+    def mcp_create_event(self, tenant, body):
+        if body.kind == "appointment" and body.shared_conversation_id:
+            raise ApplicationError(422, "Save appointments privately.")
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            scope = str(body.shared_conversation_id) if body.shared_conversation_id else None
+            if scope is None:
+                scope = personal_reminder_conversation(db, tenant)
+            self.require_conversation(db, tenant, scope)
+            chat = db.get(Conversation, scope)
+            if body.shared_conversation_id and chat.visibility != "household":
+                raise ApplicationError(404, "Shared Planner conversation not found.")
+            detail = body.model_dump(
+                mode="json", exclude={"request_id", "day", "shared_conversation_id"}
+            )
+            detail["person_id"] = None
+            row, created = self.store_event(
+                db, tenant, chat, str(body.request_id), body.day, detail
+            )
+            event = self.event_summary(row, chat)
+            if not created and (
+                row.day != body.day or any(event[key] != value for key, value in detail.items())
+            ):
+                raise ApplicationError(409, "This event request ID has already been used.")
+            return {
+                "event": event,
+                "planner_url": self.settings.public_origin.rstrip("/") + "/?view=planner",
+            }
+
+    def import_appointments(self, tenant, body):
+        clock = now().astimezone(ZoneInfo(tenant.timezone))
+        if any(
+            item.day > clock.date()
+            or (item.day == clock.date() and (item.time is None or item.time >= clock.time()))
+            for item in body.appointments
+        ):
+            raise ApplicationError(422, "Import appointments that have already elapsed.")
+        if len({item.source_event_id for item in body.appointments}) != len(body.appointments):
+            raise ApplicationError(422, "Supply each calendar event only once per batch.")
+        with self.sessions.begin() as db:
+            scope = self.private_scope(db, tenant)
+            chat = db.get(Conversation, scope)
+            receipts = []
+            for item in body.appointments:
+                identity = json.dumps([scope, body.source, body.calendar_id, item.source_event_id])
+                event_id = str(uuid5(NAMESPACE_URL, "mental-loader:appointment:" + identity))
+                detail = item.model_dump(mode="json", exclude={"source_event_id", "day"})
+                if body.source == "google":
+                    detail["calendar_link_id"] = digest(
+                        f"{body.calendar_id}:{item.source_event_id}"
+                    )
+                row, created = self.store_event(db, tenant, chat, event_id, item.day, detail)
+                receipts.append(
+                    {
+                        "source_event_id": item.source_event_id,
+                        "status": "created" if created else "already_saved",
+                        "event": self.event_summary(row, chat),
+                    }
+                )
+            return {
+                "appointments": receipts,
+                "planner_url": self.settings.public_origin.rstrip("/") + "/?view=planner",
+            }
 
 
 def enqueue_planner_occurrences(db, clock, household_id=None):

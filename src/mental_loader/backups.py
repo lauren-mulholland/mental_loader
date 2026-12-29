@@ -19,6 +19,7 @@ from mental_loader.migrations import (
     v015_household_onboarding,
     v016_birthday_heads_ups,
     v017_google_birthday_names,
+    v019_codex_connection,
 )
 from mental_loader.security import Vault
 from mental_loader.storage import Base, database
@@ -138,6 +139,10 @@ def restore_backup(settings, source, target_url, homes_output):
         added.update(table.name for table in v015_household_onboarding.TABLES)
     if "016" not in archive_revisions:
         added.update(table.name for table in v016_birthday_heads_ups.TABLES)
+    if "018" not in archive_revisions:
+        added.add("planner_mcp_access")
+    if "019" not in archive_revisions:
+        added.update(table.name for table in v019_codex_connection.TABLES)
     if set(tables) != expected - added:
         raise ValueError("Backup table manifest does not match the schema")
     tables.update({name: [] for name in added})
@@ -173,6 +178,8 @@ def restore_backup(settings, source, target_url, homes_output):
                     "account_sessions",
                     "household_invitations",
                     "login_sessions",
+                    "mcp_authorization_codes",
+                    "mcp_connections",
                     "oauth_attempts",
                     "runtime_bindings",
                     "push_subscriptions",
@@ -181,8 +188,8 @@ def restore_backup(settings, source, target_url, homes_output):
                     continue
                 rows = payload["tables"][table.name]
                 for row in rows:
-                    if table.name == "care_mcp_access":
-                        # Keep the private chat seal, but never revive bearer credentials.
+                    if table.name in ("care_mcp_access", "planner_mcp_access"):
+                        # Preserve access metadata without reviving bearer credentials.
                         row.update(token_hash=None, expires_at=None)
                     for column in table.columns:
                         if isinstance(column.type, DateTime) and row.get(column.name) is not None:

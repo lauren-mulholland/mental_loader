@@ -16,7 +16,9 @@ If model spend is a concern, the release can set `AI_ENABLED=false` on Web. This
 
 ## 2. Pilot one external agent with Planner
 
-Choose the agent the owner already reaches for on the phone. First verify it can discover and call remote MCP tools using an authentication flow the app can support. Check compatibility before building a connector or changing authentication. Today `/mcp` uses runtime credentials for birthday and gift workflows, `/mcp/care` supports account-scoped external access to Care, and Planner tasks and schedules have no equivalent MCP tools. A Hermes credential or a Care token is unsuitable for a Planner pilot.
+The app now has personal Planner event and Care MCP endpoints. See
+[Connect Codex](connect-codex.md) for the credentials and calendar-history
+workflow. The task and schedule pilot below is a separate increment.
 
 For the first slice, let one account create one Planner task with an optional one-time reminder and read back its saved details. Reuse the Planner operations and app rules. Start with the account's authorized non-Care scope, use a revocable credential limited to the pilot operations, and bind scope on the server. Save the task and reminder together, protect against duplicate writes on retry, and return a receipt with the saved task and local reminder time. Include a link to the signed-in task view if the app already supports a suitable route. Any new navigation or interaction design needs its own review.
 

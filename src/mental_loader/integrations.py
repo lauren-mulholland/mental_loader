@@ -235,14 +235,16 @@ def appointment_calendars(sessions, settings, household_id, user_id):
         ]
 
 
-def appointment_events(sessions, settings, household_id, user_id, calendar_id):
+def appointment_events(
+    sessions, settings, household_id, user_id, calendar_id, *, start_at=None, end_at=None
+):
     clock = now()
     with calendar_service(sessions, settings, household_id, user_id) as api:
         return read_calendar_pages(
             api.events(),
             calendarId=calendar_id,
-            timeMin=(clock - timedelta(days=90)).isoformat(),
-            timeMax=(clock + timedelta(days=366)).isoformat(),
+            timeMin=(start_at or clock - timedelta(days=90)).isoformat(),
+            timeMax=(end_at or clock + timedelta(days=366)).isoformat(),
             singleEvents=True,
             orderBy="startTime",
             maxResults=250,

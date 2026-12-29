@@ -50,6 +50,9 @@ def test_personal_care_mcp_capture_is_idempotent_and_isolated(secured):
         "list_care_records",
         "add_care_medication",
         "add_care_test",
+        "log_completed_care_visit",
+        "list_appointment_calendars",
+        "list_past_calendar_bookings",
     }
 
     sign_in(client, owner_code)
@@ -157,6 +160,20 @@ def test_personal_care_mcp_capture_is_idempotent_and_isolated(secured):
         },
     ).json()["profiles"][0]
     assert len(latest["tests"]) == 2
+    dental = {
+        "profile_id": profile_id,
+        "request_id": str(uuid4()),
+        "category": "dental",
+        "service": "Synthetic checkup",
+        "completed_on": today.isoformat(),
+    }
+    saved = call(client, url, token, "log_completed_care_visit", **dental)
+    assert not saved["isError"]
+    assert call(client, url, token, "log_completed_care_visit", **dental) == saved
+    updated = client.get("/api/care").json()["profiles"][0]
+    assert updated["revision"] == latest["revision"] + 1
+    assert len(updated["routine_care"]) == 1
+    assert updated["routine_care"][0]["service"] == dental["service"]
     with app.state.sessions.begin() as db:
         sealed = db.get(CareAccount, (household_id, owner_id))
         assert "Synthetic medication" not in sealed.encrypted_data

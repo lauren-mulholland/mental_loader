@@ -41,6 +41,11 @@ class CalendarSelection(BaseModel):
     calendar_id: CalendarId
 
 
+class AppointmentHistory(CalendarSelection):
+    start_on: date
+    end_on: date
+
+
 class CalendarsSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     calendar_ids: list[CalendarId] = Field(min_length=1, max_length=250)
@@ -201,6 +206,63 @@ class Appointments:
 
     def connection(self, db, tenant):
         return db.get(IntegrationConnection, (tenant.id, tenant.user_id, "google-calendar"))
+
+    def history_sources(self, tenant, _):
+        with self.sessions() as db:
+            if not self.connection(db, tenant):
+                raise ApplicationError(404, "Connect Google Calendar in Settings first.")
+            account = self.account(db, tenant)
+            sources = calendar_sources(account.data) if account else {}
+            return {
+                "calendars": [
+                    {"id": key, "name": source["calendar"]["name"]}
+                    for key, source in sources.items()
+                ],
+                "timezone": tenant.timezone,
+            }
+
+    def history(self, tenant, body):
+        zone = ZoneInfo(tenant.timezone)
+        clock = now().astimezone(zone)
+        if (
+            not body.start_on <= body.end_on <= clock.date()
+            or (body.end_on - body.start_on).days >= 92
+        ):
+            raise ApplicationError(422, "Choose up to 92 calendar days ending today or earlier.")
+        sources = self.history_sources(tenant, None)["calendars"]
+        if not any(source["id"] == body.calendar_id for source in sources):
+            raise ApplicationError(404, "Select this appointment calendar in the app first.")
+        try:
+            rows = integrations.appointment_events(
+                self.sessions,
+                self.settings,
+                tenant.id,
+                tenant.user_id,
+                body.calendar_id,
+                start_at=datetime.combine(body.start_on, time.min, zone),
+                end_at=min(
+                    clock, datetime.combine(body.end_on + timedelta(days=1), time.min, zone)
+                ),
+            )
+        except integrations.CalendarConsentRequired as error:
+            raise ApplicationError(409, str(error)) from error
+        except LookupError as error:
+            raise ApplicationError(404, "Connect Google Calendar in Settings first.") from error
+        except ValueError as error:
+            raise ApplicationError(
+                422, "Couldn’t read this range. Try fewer calendar days."
+            ) from error
+        except Exception as error:
+            raise ApplicationError(502, "Couldn’t read your Google calendar. Try again.") from error
+        events = [
+            event
+            for event in appointment_snapshot(rows, tenant.timezone)
+            if body.start_on <= date.fromisoformat(event["day"]) <= body.end_on
+            and datetime.fromisoformat(event["ends_at"]) <= clock
+        ]
+        if len(events) > 100:
+            raise ApplicationError(422, "More than 100 bookings match. Try fewer calendar days.")
+        return {"calendar_id": body.calendar_id, "events": events, "timezone": tenant.timezone}
 
     def calendars(self, tenant):
         try:

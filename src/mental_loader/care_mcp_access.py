@@ -1,4 +1,4 @@
-"""Care-only bearer credentials and sealed personal Assistant chats."""
+"""Personal MCP credentials and sealed Care Assistant chats."""
 
 import secrets
 from datetime import timedelta
@@ -14,13 +14,19 @@ from mental_loader.storage import (
     ConversationParticipant,
     Household,
     Membership,
+    PlannerMcpAccess,
     RuntimeBinding,
     digest,
     now,
 )
 
+TOKEN_SCOPES = {
+    "care": (CareMcpAccess, "mlcare_"),
+    "planner": (PlannerMcpAccess, "mlplanner_"),
+}
 
-def account_access(db, household_id, user_id):
+
+def account_access(db, household_id, user_id, model=CareMcpAccess):
     result = db.execute(
         update(Membership)
         .where(Membership.household_id == household_id, Membership.user_id == user_id)
@@ -28,37 +34,42 @@ def account_access(db, household_id, user_id):
     )
     if result.rowcount != 1:
         raise ValueError("An active personal household membership is required.")
-    access = db.get(CareMcpAccess, (household_id, user_id))
+    access = db.get(model, (household_id, user_id))
     if not access:
-        access = CareMcpAccess(household_id=household_id, user_id=user_id)
+        access = model(household_id=household_id, user_id=user_id)
         db.add(access)
     return access
 
 
-def issue_token(db, household_id, user_id):
-    access = account_access(db, household_id, user_id)
-    token = "mlcare_" + secrets.token_urlsafe(32)
+def issue_token(db, household_id, user_id, *, scope="care"):
+    model, prefix = TOKEN_SCOPES[scope]
+    access = account_access(db, household_id, user_id, model)
+    token = prefix + secrets.token_urlsafe(32)
     access.token_hash = digest(token)
     access.expires_at = now() + timedelta(days=30)
     return token, access.expires_at
 
 
-def revoke_token(db, household_id, user_id):
-    access = db.get(CareMcpAccess, (household_id, user_id))
-    if access:
-        access.token_hash = access.expires_at = None
+def revoke_token(db, household_id, user_id, *, scope="care"):
+    model, _ = TOKEN_SCOPES[scope]
+    db.execute(
+        update(model)
+        .where(model.household_id == household_id, model.user_id == user_id)
+        .values(token_hash=None, expires_at=None)
+    )
 
 
-def authenticate(db, token):
-    if not token.startswith("mlcare_") or len(token) > 96:
+def authenticate(db, token, *, scope="care"):
+    model, prefix = TOKEN_SCOPES[scope]
+    if not token.startswith(prefix) or len(token) > 96:
         return None
-    access = db.scalar(select(CareMcpAccess).where(CareMcpAccess.token_hash == digest(token)))
+    access = db.scalar(select(model).where(model.token_hash == digest(token)))
     if not access or not access.expires_at or as_utc(access.expires_at) <= now():
         return None
     if not db.get(Membership, (access.household_id, access.user_id)):
         return None
     household = db.get(Household, access.household_id)
-    return Principal(household, access.user_id, "care-mcp")
+    return Principal(household, access.user_id, f"{scope}-mcp")
 
 
 def lock_conversation(db, conversation_id):

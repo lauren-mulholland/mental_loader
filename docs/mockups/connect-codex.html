@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect Codex to Mental Loader</title>
+</head>
+<body>
+<div id="connect-codex-preview" class="viz-dotted-background">
+  <section class="ml-window" aria-label="Mental Loader connection preview">
+    <header class="ml-brand"><span aria-hidden="true">◇</span> Mental Loader</header>
+    <div class="ml-body">
+      <section data-screen="settings" aria-labelledby="ml-settings-title">
+        <p class="ml-context">Settings / Your account</p>
+        <h2 id="ml-settings-title" data-focus tabindex="-1">Connect Codex</h2>
+        <div data-disconnected>
+          <p>Copy this URL into Codex. Then sign in to Mental Loader to choose what Codex can access.</p>
+          <div class="ml-url">
+            <label for="ml-url-value">Server URL</label>
+            <div class="ml-actions">
+              <input id="ml-url-value" value="https://mental-loader.example/mcp/personal" readonly>
+              <button type="button" data-action="copy">Copy URL</button>
+            </div>
+          </div>
+          <p class="ml-muted">In your other Codex account, open <strong>Settings → MCP servers → Add server</strong>. Choose <strong>Streamable HTTP</strong> and paste the URL.</p>
+          <div class="ml-actions"><button type="button" class="ml-primary" data-action="codex">Preview Codex sign-in</button></div>
+        </div>
+        <div data-connected hidden>
+          <p class="ml-connected"><span aria-hidden="true">●</span> Connected</p>
+          <p data-access></p>
+          <div class="ml-actions"><button type="button" data-action="disconnect">Disconnect Codex</button></div>
+        </div>
+      </section>
+      <section data-screen="codex" aria-labelledby="ml-codex-title" hidden>
+        <p class="ml-context">Codex / MCP servers</p>
+        <h2 id="ml-codex-title" data-focus tabindex="-1">Mental Loader</h2>
+        <p class="ml-muted">Sign in to authorize this server.</p>
+        <div class="ml-actions">
+          <button type="button" class="ml-primary" data-action="consent">Authenticate</button>
+          <button type="button" data-action="settings">Back</button>
+        </div>
+      </section>
+      <section data-screen="consent" aria-labelledby="ml-consent-title" hidden>
+        <p class="ml-context">Mental Loader / Authorize connection</p>
+        <h2 id="ml-consent-title" data-focus tabindex="-1">Allow Codex access?</h2>
+        <p>Signed in as <strong>Lauren</strong> in <strong>Your household</strong>.</p>
+        <div class="ml-permissions">
+          <div>
+            <strong>Planner events</strong>
+            <p class="ml-muted">Read and add Planner events, including your private appointments.</p>
+          </div>
+          <label class="ml-choice">
+            <input type="checkbox" data-care>
+            <span><strong>Also allow Care</strong><span class="ml-muted">Read selected calendar bookings and read or add records in your private Care profiles. Turn this on for calendar review and Care history.</span></span>
+          </label>
+        </div>
+        <div class="ml-actions">
+          <button type="button" class="ml-primary" data-action="allow">Allow access</button>
+          <button type="button" data-action="cancel">Cancel</button>
+        </div>
+      </section>
+      <section data-screen="done" aria-labelledby="ml-done-title" hidden>
+        <p class="ml-context">Codex / MCP servers</p>
+        <h2 id="ml-done-title" data-focus tabindex="-1">Mental Loader connected</h2>
+        <p data-access></p>
+        <div class="ml-actions"><button type="button" data-action="settings">View connection in Settings</button></div>
+      </section>
+      <section data-screen="disconnect" aria-labelledby="ml-disconnect-title" hidden>
+        <p class="ml-context">Settings / Your account</p>
+        <h2 id="ml-disconnect-title" data-focus tabindex="-1">Disconnect Codex?</h2>
+        <p>Codex will lose access to Mental Loader. Your saved appointments and Care history stay in the app.</p>
+        <div class="ml-actions">
+          <button type="button" class="ml-danger" data-action="revoke">Disconnect</button>
+          <button type="button" data-action="settings">Keep connected</button>
+        </div>
+      </section>
+      <p class="ml-status" role="status" hidden></p>
+    </div>
+  </section>
+</div>
+<style>
+  #connect-codex-preview {
+    color-scheme: light dark;
+    --ml-bg: light-dark(#fffdf8, #23221e);
+    --ml-text: light-dark(#292720, #f6efe3);
+    --ml-muted: light-dark(#605b50, #cac2b2);
+    --ml-edge: light-dark(#e3dccf, #575144);
+    --ml-soft: light-dark(#f4efe4, #302e27);
+    --ml-green: light-dark(#286044, #92c8a6);
+    --ml-button: light-dark(#2e5140, #b5d6bc);
+    --ml-button-text: light-dark(#fffdf8, #15281e);
+    --ml-alert: light-dark(#9f3534, #f2a5a0);
+    padding: clamp(8px, 3vw, 28px);
+    font: 15px / 1.5 system-ui, sans-serif;
+  }
+  #connect-codex-preview * { box-sizing: border-box; }
+  #connect-codex-preview [hidden] { display: none !important; }
+  #connect-codex-preview .ml-window {
+    max-width: 640px;
+    margin-inline: auto;
+    background: var(--ml-bg);
+    color: var(--ml-text);
+    border: 1px solid var(--ml-edge);
+    border-radius: 16px;
+  }
+  #connect-codex-preview .ml-brand {
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--ml-edge);
+    font-weight: 700;
+  }
+  #connect-codex-preview .ml-brand span { color: var(--ml-green); margin-right: 5px; }
+  #connect-codex-preview .ml-body { padding: clamp(16px, 4vw, 28px); }
+  #connect-codex-preview h2 {
+    margin: 4px 0 12px;
+    font: 700 clamp(23px, 4vw, 30px) / 1.15 system-ui, sans-serif;
+    letter-spacing: -.035em;
+  }
+  #connect-codex-preview p { margin: 0 0 14px; }
+  #connect-codex-preview .ml-context,
+  #connect-codex-preview .ml-muted { color: var(--ml-muted); font-size: 14px; }
+  #connect-codex-preview .ml-context { margin-bottom: 5px; }
+  #connect-codex-preview .ml-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #connect-codex-preview .ml-url { margin-bottom: 14px; }
+  #connect-codex-preview .ml-url label { display: block; margin-bottom: 5px; font-weight: 650; }
+  #connect-codex-preview input[readonly] {
+    flex: 1 1 260px;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+    background: var(--ml-soft);
+    color: var(--ml-text);
+    font: inherit;
+  }
+  #connect-codex-preview button {
+    min-height: 44px;
+    padding: 8px 13px;
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+    background: var(--ml-bg);
+    color: var(--ml-text);
+    font: inherit;
+    font-weight: 650;
+  }
+  #connect-codex-preview .ml-primary {
+    border-color: var(--ml-button);
+    background: var(--ml-button);
+    color: var(--ml-button-text);
+  }
+  #connect-codex-preview .ml-danger { color: var(--ml-alert); }
+  #connect-codex-preview .ml-permissions { margin: 16px 0; }
+  #connect-codex-preview .ml-permissions p { margin: 4px 0 0; }
+  #connect-codex-preview .ml-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+    background: var(--ml-soft);
+  }
+  #connect-codex-preview .ml-choice input { margin: 4px 0 0; accent-color: var(--ml-green); }
+  #connect-codex-preview .ml-choice .ml-muted { display: block; margin-top: 3px; }
+  #connect-codex-preview .ml-status { margin: 12px 0 0; color: var(--ml-green); }
+  #connect-codex-preview .ml-connected { color: var(--ml-green); font-weight: 650; }
+</style>
+<script>
+(() => {
+  const preview = document.getElementById("connect-codex-preview");
+  const screens = [...preview.querySelectorAll("[data-screen]")];
+  const care = preview.querySelector("[data-care]");
+  const status = preview.querySelector(".ml-status");
+  const url = preview.querySelector("#ml-url-value");
+
+  function announce(message) {
+    status.hidden = !message;
+    status.textContent = message;
+  }
+
+  function show(name, message = "") {
+    const screen = screens.find(panel => panel.dataset.screen === name);
+    for (const panel of screens) panel.hidden = panel !== screen;
+    announce(message);
+    screen.querySelector("[data-focus]").focus({ preventScroll: true });
+  }
+
+  function updateConnection(connected) {
+    preview.querySelector("[data-connected]").hidden = !connected;
+    preview.querySelector("[data-disconnected]").hidden = connected;
+    for (const label of preview.querySelectorAll("[data-access]")) {
+      label.textContent = care.checked
+        ? "Access to Planner events and private Care."
+        : "Access to Planner events.";
+    }
+  }
+
+  preview.addEventListener("click", async event => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    if (!action) return;
+    if (action === "copy") {
+      try {
+        await navigator.clipboard.writeText(url.value);
+        announce("Example URL copied.");
+      } catch {
+        url.focus();
+        url.select();
+        announce("Example URL selected. Copy it from the field.");
+      }
+    } else if (action === "allow") {
+      updateConnection(true);
+      show("done");
+    } else if (action === "revoke") {
+      updateConnection(false);
+      care.checked = false;
+      show("settings", "Codex disconnected.");
+    } else if (action === "cancel") {
+      care.checked = false;
+      show("settings", "Connection cancelled.");
+    } else {
+      show(action);
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -59,6 +59,10 @@ For the existing application boundary and memory ownership context, see [archite
 
 ## Care MCP
 
+See [Connect Codex](connect-codex.md) for the recommended personal sign-in setup
+and past-appointment workflow. The [connection design](codex-connection-design.md)
+describes the approved Settings and consent screens.
+
 The Care tools list profile names, read medications and tests for a selected
 profile, and add a medication or test to the same encrypted account record
 used by Care. Writes require a stable request UUID and return a saved record
@@ -81,6 +85,11 @@ Use the URL from the private file, which is the app origin followed by
 30 days. Issuing a new one replaces the previous token. Use
 `revoke-care-mcp-token` with the same IDs to revoke it. Account recovery
 also revokes active Care tokens.
+
+Operator-managed Planner credentials use the same 30-day lifecycle. Run
+`issue-planner-mcp-token` with the same arguments and a different output
+file, use the returned `/mcp/planner` URL, and revoke it with
+`revoke-planner-mcp-token`.
 
 For the built-in Assistant, first register a separate isolated runtime for a
 private chat where the account holder is the sole participant. Then run:

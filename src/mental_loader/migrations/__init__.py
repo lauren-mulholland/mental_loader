@@ -20,6 +20,8 @@ from mental_loader.migrations import (
     v015_household_onboarding,
     v016_birthday_heads_ups,
     v017_google_birthday_names,
+    v018_planner_mcp,
+    v019_codex_connection,
 )
 
 REVISIONS = (
@@ -40,6 +42,8 @@ REVISIONS = (
     ("015", v015_household_onboarding.upgrade),
     ("016", v016_birthday_heads_ups.upgrade),
     ("017", v017_google_birthday_names.upgrade),
+    ("018", v018_planner_mcp.upgrade),
+    ("019", v019_codex_connection.upgrade),
 )
 
 

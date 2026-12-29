@@ -52,7 +52,7 @@ function showHouseholdPicker() {
         await api('/api/account/household', {
           method: 'POST', body: JSON.stringify({ household_id: household.id }),
         });
-        location.replace('/');
+        location.replace(codexSignIn ? '/connect-codex' : '/');
       } catch (error) {
         authFeedback('#household-picker-feedback', error.message);
         for (const choice of list.children) choice.disabled = false;

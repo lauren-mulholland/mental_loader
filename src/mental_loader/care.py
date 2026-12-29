@@ -128,6 +128,12 @@ class RoutineCare(RoutineTiming):
     suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
+class AddRoutineVisit(CareCapture):
+    category: RoutineCategory
+    service: str = Field(default="", max_length=100)
+    completed_on: date
+
+
 class Profile(CareInput):
     name: Label
     kind: Literal["self", "family", "adult", "child", "pet"]
@@ -607,6 +613,15 @@ class Care:
             raise ApplicationError(422, "A follow-up date cannot be before the test date.")
         return self.capture_mcp_record(tenant, body, "tests", test.model_dump(mode="json"), 50)
 
+    def add_mcp_routine_visit(self, tenant, body):
+        visit = RoutineCare(
+            id=body.request_id,
+            category=body.category,
+            service=body.service,
+            completed_on=body.completed_on,
+        )
+        return self.save_routine(tenant, body.profile_id, visit, receipt=True)
+
     def capture_mcp_record(self, tenant, body, collection, value, capacity):
         request = str(body.request_id)
         signature = digest(json.dumps([str(body.profile_id), collection, value], sort_keys=True))
@@ -977,6 +992,9 @@ class Care:
             entry["reminder_task_id"] = task.id
 
     def add_routine(self, tenant, profile_id, body):
+        return self.save_routine(tenant, profile_id, body)
+
+    def save_routine(self, tenant, profile_id, body, *, receipt=False):
         with self.sessions.begin() as db:
             account_lock(db, tenant)
             row, data, vault, scope = self.load(db, tenant)
@@ -989,7 +1007,14 @@ class Care:
                     if item["id"] == profile["id"]
                 )
             if self.record_routine(db, tenant, profile, body, suggestions):
+                profile["revision"] = profile.get("revision", 0) + 1
                 self.save(db, tenant, row, data, vault, scope)
+            if receipt:
+                return {
+                    "profile": {"id": profile["id"], "name": profile["name"]},
+                    "record": body.model_dump(mode="json"),
+                    "care_url": self.settings.public_origin.rstrip("/") + "/?view=care",
+                }
             return self.board(db, tenant, data)
 
     def set_routine_timing(self, tenant, profile_id, record_id, body):

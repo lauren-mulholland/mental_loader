@@ -223,15 +223,22 @@ def main():
         "issue-care-mcp-token", help="Issue a personal Care-only credential"
     )
     care_revoke = sub.add_parser("revoke-care-mcp-token", help="Revoke a personal Care credential")
+    planner_token = sub.add_parser(
+        "issue-planner-mcp-token", help="Issue a personal Planner events credential"
+    )
+    planner_revoke = sub.add_parser(
+        "revoke-planner-mcp-token", help="Revoke a personal Planner credential"
+    )
     care_runtime = sub.add_parser(
         "enable-care-mcp-runtime", help="Enable Care in one owner-only private Assistant chat"
     )
-    for command in (care_token, care_revoke, care_runtime):
+    for command in (care_token, care_revoke, care_runtime, planner_token, planner_revoke):
         command.add_argument("--household-id", required=True)
         command.add_argument("--user-id", required=True)
-    care_token.add_argument(
-        "--output", type=Path, required=True, help="New private credentials file"
-    )
+    for command in (care_token, planner_token):
+        command.add_argument(
+            "--output", type=Path, required=True, help="New private credentials file"
+        )
     care_runtime.add_argument("--conversation-id", required=True)
     backup = sub.add_parser("backup", help="Create an encrypted snapshot; quiesce Hermes first")
     backup.add_argument("--output", type=Path, required=True)
@@ -326,22 +333,26 @@ def main():
         "issue-care-mcp-token",
         "revoke-care-mcp-token",
         "enable-care-mcp-runtime",
+        "issue-planner-mcp-token",
+        "revoke-planner-mcp-token",
     }:
         from mental_loader.care_mcp_access import enable_private_runtime, issue_token, revoke_token
 
         settings = Settings()
-        if args.command == "issue-care-mcp-token" and args.output.exists():
+        scope = "planner" if "-planner-" in args.command else "care"
+        issuing = args.command.startswith("issue-")
+        if issuing and args.output.exists():
             raise SystemExit("Choose a new private credentials file.")
         engine, sessions = database(settings.database_url)
         try:
             with sessions.begin() as db:
-                if args.command == "issue-care-mcp-token":
-                    token, expiry = issue_token(db, args.household_id, args.user_id)
+                if issuing:
+                    token, expiry = issue_token(db, args.household_id, args.user_id, scope=scope)
                     write_private(
                         args.output,
                         json.dumps(
                             {
-                                "url": settings.public_origin.rstrip("/") + "/mcp/care",
+                                "url": settings.public_origin.rstrip("/") + f"/mcp/{scope}",
                                 "token": token,
                                 "expires_at": expiry.isoformat(),
                             },
@@ -349,8 +360,8 @@ def main():
                         )
                         + "\n",
                     )
-                elif args.command == "revoke-care-mcp-token":
-                    revoke_token(db, args.household_id, args.user_id)
+                elif args.command.startswith("revoke-"):
+                    revoke_token(db, args.household_id, args.user_id, scope=scope)
                 else:
                     enable_private_runtime(
                         db, args.household_id, args.user_id, args.conversation_id
@@ -359,7 +370,7 @@ def main():
             raise SystemExit(str(error)) from error
         finally:
             engine.dispose()
-        print("Care MCP access updated.")
+        print(f"{scope.capitalize()} MCP access updated.")
     elif args.command in {"backup", "restore"}:
         from mental_loader.backups import create_backup, export_runtime_home, restore_backup
 

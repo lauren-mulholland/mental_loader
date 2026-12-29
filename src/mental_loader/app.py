@@ -6,6 +6,7 @@ from datetime import UTC, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import parse_qsl
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -44,11 +45,23 @@ from mental_loader.birthday_sync import BirthdaySync, SyncInput
 from mental_loader.birthdays import BirthdayInput
 from mental_loader.care import Care, CareDecision, CareSetting, Profile, RoutineCare, RoutineTiming
 from mental_loader.care_locations import countries, country_name, regions
-from mental_loader.care_mcp_access import authenticate as authenticate_care_mcp
+from mental_loader.care_mcp_access import authenticate as authenticate_personal_mcp
 from mental_loader.care_mcp_access import is_care_conversation, lock_conversation, runtime_allowed
+from mental_loader.codex_oauth import (
+    AUTHORIZATION_LIFETIME,
+    CONSENT_COOKIE,
+    CONSENT_PATH,
+    MCP_PATH,
+    OAUTH_PATH,
+    RESOURCE_METADATA,
+    CodexOAuth,
+    Consent,
+    OAuthError,
+    Registration,
+)
 from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
-from mental_loader.mcp_interface import care_tools, tools_for
+from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
 from mental_loader.permissions import visible_conversations
 from mental_loader.planner import (
@@ -105,6 +118,9 @@ from mental_loader.worker import (
 )
 
 STATIC = Path(__file__).parent / "static"
+MCP_PATHS = {"/mcp", "/mcp/care", "/mcp/planner", MCP_PATH}
+OAUTH_CLIENT_POSTS = {OAUTH_PATH + "/register", OAUTH_PATH + "/token"}
+CONSENT_COOKIE_PATH = "/api/codex"
 
 
 class LoginInput(BaseModel):
@@ -271,6 +287,7 @@ def create_app(settings=None, start_worker=True):
     appointments = Appointments(sessions, settings)
     care = Care(sessions, settings)
     planner = Planner(sessions, settings, care, appointments)
+    codex = CodexOAuth(sessions, settings)
     care.planner = planner
     appointments.planner = planner
 
@@ -286,9 +303,9 @@ def create_app(settings=None, start_worker=True):
     async def headers(request, call_next):
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             # Required on every browser mutation, including login/logout.
-            tool_request = request.url.path.startswith("/api/tool/") or request.url.path in (
-                "/mcp",
-                "/mcp/care",
+            tool_request = (
+                request.url.path.startswith("/api/tool/")
+                or request.url.path in MCP_PATHS | OAUTH_CLIENT_POSTS
             )
             if not tool_request and request.headers.get("origin") != settings.public_origin.rstrip(
                 "/"
@@ -310,13 +327,30 @@ def create_app(settings=None, start_worker=True):
             "connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
             "form-action 'self'"
         )
-        if request.url.path.startswith("/api/") or request.url.path in ("/mcp", "/mcp/care"):
+        if request.url.path.startswith(
+            ("/api/", OAUTH_PATH + "/")
+        ) or request.url.path in MCP_PATHS | {CONSENT_PATH}:
             response.headers["Cache-Control"] = "no-store"
+        if request.url.path.startswith(("/api/codex/", OAUTH_PATH + "/")):
+            response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.exception_handler(ApplicationError)
     async def application_error(request, error):
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
+
+    @app.exception_handler(OAuthError)
+    async def oauth_error(request, error):
+        if request.url.path == OAUTH_PATH + "/authorize":
+            return HTMLResponse(
+                "<h1>Couldn’t connect Codex</h1>"
+                "<p>Return to Codex and select Authenticate again.</p>",
+                status_code=400,
+            )
+        return JSONResponse(
+            status_code=400,
+            content={"error": error.code, "error_description": error.description},
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
@@ -555,25 +589,145 @@ def create_app(settings=None, start_worker=True):
                 tools.update(care_tools(care))
         return dispatch_mcp(payload, tenant, tools)
 
-    @app.api_route("/mcp/care", methods=["POST", "GET", "DELETE"])
-    def personal_care_mcp(request: Request, payload: object = Body(default=None)):
+    def personal_mcp(request, payload, scope, tools):
         if not mcp_request(request):
             return Response(status_code=405, headers={"Allow": "POST"})
         authorization = request.headers.get("authorization", "")
-        quota(f"care-mcp-auth:{request.client.host}", 120)
+        quota(f"{scope}-mcp-auth:{request.client.host}", 120)
         with sessions() as db:
             tenant = (
-                authenticate_care_mcp(db, authorization.removeprefix("Bearer "))
+                authenticate_personal_mcp(db, authorization.removeprefix("Bearer "), scope=scope)
                 if (authorization.startswith("Bearer "))
                 else None
             )
         if tenant is None:
             raise HTTPException(
                 401,
-                "A personal Care credential is required.",
+                f"A personal {scope.capitalize()} credential is required.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return dispatch_mcp(payload, tenant, care_tools(care))
+        return dispatch_mcp(payload, tenant, tools)
+
+    @app.api_route("/mcp/care", methods=["POST", "GET", "DELETE"])
+    def personal_care_mcp(request: Request, payload: object = Body(default=None)):
+        return personal_mcp(request, payload, "care", care_tools(care, appointments))
+
+    @app.api_route("/mcp/planner", methods=["POST", "GET", "DELETE"])
+    def personal_planner_mcp(request: Request, payload: object = Body(default=None)):
+        return personal_mcp(request, payload, "planner", planner_tools(planner))
+
+    @app.get(RESOURCE_METADATA)
+    def codex_resource_metadata():
+        return codex.resource_metadata()
+
+    @app.get("/.well-known/oauth-authorization-server")
+    def codex_authorization_metadata():
+        return codex.server_metadata()
+
+    @app.post(OAUTH_PATH + "/register", status_code=201)
+    def codex_register(body: Registration, request: Request):
+        quota(f"codex-register:{request.client.host}", 30)
+        return codex.register(body)
+
+    def single_oauth_params(pairs):
+        params = dict(pairs)
+        if len(params) != len(pairs):
+            raise OAuthError("invalid_request", "Supply each parameter once.")
+        return params
+
+    @app.get(OAUTH_PATH + "/authorize")
+    def codex_authorize(request: Request):
+        quota(f"codex-authorize:{request.client.host}", 60)
+        cookie = codex.begin(single_oauth_params(request.query_params.multi_items()))
+        response = RedirectResponse(CONSENT_PATH, status_code=303)
+        response.set_cookie(
+            CONSENT_COOKIE,
+            cookie,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path=CONSENT_COOKIE_PATH,
+            max_age=AUTHORIZATION_LIFETIME,
+        )
+        return response
+
+    @app.post(OAUTH_PATH + "/token")
+    async def codex_exchange(request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0] != (
+            "application/x-www-form-urlencoded"
+        ):
+            raise OAuthError("invalid_request", "Send form-encoded token parameters.")
+        try:
+            pairs = parse_qsl(
+                (await request.body()).decode("utf-8"),
+                keep_blank_values=True,
+                strict_parsing=True,
+                errors="strict",
+                max_num_fields=20,
+            )
+        except ValueError as error:
+            raise OAuthError("invalid_request", "Check the token parameters.") from error
+        return await asyncio.to_thread(codex_token_response, request, single_oauth_params(pairs))
+
+    def codex_token_response(request, params):
+        quota(f"codex-token:{request.client.host}", 120)
+        return JSONResponse(codex.exchange(params), headers={"Pragma": "no-cache"})
+
+    @app.get("/api/codex/authorization")
+    def codex_consent_details(request: Request, tenant=Depends(personal)):
+        return codex.consent_details(tenant, request.cookies.get(CONSENT_COOKIE))
+
+    @app.post("/api/codex/authorization")
+    def codex_consent(
+        body: Consent, request: Request, response: Response, tenant=Depends(personal)
+    ):
+        location = codex.decide(tenant, request.cookies.get(CONSENT_COOKIE), body)
+        response.delete_cookie(
+            CONSENT_COOKIE,
+            path=CONSENT_COOKIE_PATH,
+            secure=settings.cookie_secure,
+            httponly=True,
+            samesite="lax",
+        )
+        return {"return_to": location}
+
+    @app.get("/api/codex/connection")
+    def codex_status(tenant=Depends(personal)):
+        return codex.status(tenant)
+
+    @app.delete("/api/codex/connection")
+    def codex_disconnect(tenant=Depends(personal)):
+        codex.disconnect(tenant)
+        return {"ok": True}
+
+    @app.api_route(MCP_PATH, methods=["POST", "GET", "DELETE"])
+    def codex_mcp(request: Request, payload: object = Body(default=None)):
+        request_is_post = mcp_request(request)
+        authorization = request.headers.get("authorization", "")
+        quota(f"codex-mcp:{request.client.host}", 120)
+        identity = (
+            codex.authenticate(authorization.removeprefix("Bearer "))
+            if authorization.startswith("Bearer ")
+            else None
+        )
+        if identity is None:
+            raise HTTPException(
+                401,
+                "Authenticate with Mental Loader.",
+                headers={
+                    "WWW-Authenticate": (
+                        f'Bearer resource_metadata="{codex.origin + RESOURCE_METADATA}", '
+                        'scope="planner care"'
+                    ),
+                },
+            )
+        if not request_is_post:
+            return Response(status_code=405, headers={"Allow": "POST"})
+        tenant, allow_care = identity
+        tools = planner_tools(planner)
+        if allow_care:
+            tools.update(care_tools(care, appointments))
+        return dispatch_mcp(payload, tenant, tools)
 
     @app.get("/api/events/{conversation_id}")
     def event_board(conversation_id: UUID, tenant=Depends(household)):
@@ -1595,6 +1749,7 @@ def create_app(settings=None, start_worker=True):
         version = sha256((STATIC / asset).read_bytes()).hexdigest()[:16]
         index_html = index_html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={version}"')
 
+    @app.get(CONSENT_PATH, response_class=HTMLResponse)
     @app.get("/", response_class=HTMLResponse)
     def index():
         return HTMLResponse(index_html, headers={"Cache-Control": "no-store"})

@@ -13,6 +13,9 @@ const IDLE_POLL_MS = 30000;
 let lastMessageSignature = '';
 let noticeTimer;
 const drafts = new Map();
+const codexSignIn = location.pathname === '/connect-codex';
+$('#codex-sign-in-note').hidden = !codexSignIn;
+let codexConsent = null;
 
 function notice(message) {
   $('#notice').textContent = message;
@@ -249,6 +252,10 @@ async function enter() {
     return;
   }
   me = await api('/api/me');
+  if (codexSignIn) {
+    await showCodexConsent();
+    return;
+  }
   $('#switch-household').hidden = accountState.households.length < 2;
   $('#household-settings-name').textContent = me.household;
   $('#household-owner-controls').hidden = me.role !== 'owner';
@@ -304,7 +311,10 @@ async function enter() {
 document.addEventListener('visibilitychange', () => {
   clearTimeout(poll);
   poll = null;
-  if (!document.hidden) refresh().catch((error) => notice(error.message));
+  if (!document.hidden) {
+    if (currentView === 'settings' && me?.user_id) void loadCodexConnection();
+    refresh().catch((error) => notice(error.message));
+  }
 });
 
 function authFeedback(id, message = '') {
@@ -322,6 +332,99 @@ function showAuthPanel(id, focus = false) {
   authFeedback('#recovery-feedback');
   if (focus) $(`#${id} h1`).focus();
 }
+
+async function showCodexConsent() {
+  showHouseholdPanel('codex-consent-panel');
+  $('#codex-consent-form').hidden = true;
+  $('#codex-consent-account').hidden = true;
+  $('#codex-consent-exit').hidden = true;
+  authFeedback('#codex-consent-feedback');
+  try {
+    codexConsent = await api('/api/codex/authorization');
+    $('#codex-consent-user').textContent = codexConsent.user;
+    $('#codex-consent-household').textContent = codexConsent.household;
+    $('#codex-consent-account').hidden = false;
+    $('#codex-consent-care').checked = false;
+    $('#codex-consent-care-option').hidden = !codexConsent.care_available;
+    $('#codex-consent-form').hidden = false;
+  } catch (error) {
+    authFeedback('#codex-consent-feedback', error.message);
+    $('#codex-consent-exit').hidden = false;
+  }
+}
+
+$('#codex-consent-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const allow = event.submitter?.value === 'allow';
+  for (const button of form.querySelectorAll('button')) button.disabled = true;
+  authFeedback('#codex-consent-feedback');
+  try {
+    const result = await api('/api/codex/authorization', {
+      method: 'POST',
+      body: JSON.stringify({
+        request_id: codexConsent.request_id, allow, care: allow && $('#codex-consent-care').checked,
+      }),
+    });
+    location.replace(result.return_to);
+  } catch (error) {
+    if (error.status === 409) await showCodexConsent();
+    authFeedback('#codex-consent-feedback', error.message);
+  } finally {
+    for (const button of form.querySelectorAll('button')) button.disabled = false;
+  }
+};
+
+async function loadCodexConnection() {
+  const account = me;
+  try {
+    const data = await api('/api/codex/connection');
+    if (account !== me) return;
+    $('#codex-server-url').value = data.url;
+    $('#codex-settings-setup').hidden = data.connected;
+    $('#codex-settings-connected').hidden = !data.connected;
+    $('#codex-connection-access').textContent = data.care
+      ? 'Access to Planner events and private Care.'
+      : 'Access to Planner events.';
+  } catch (error) {
+    if (account === me) $('#codex-settings-feedback').textContent = error.message;
+  }
+}
+
+$('#copy-codex-url').onclick = async () => {
+  const input = $('#codex-server-url');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    $('#codex-settings-feedback').textContent = 'URL copied.';
+  } catch {
+    input.focus();
+    input.select();
+    $('#codex-settings-feedback').textContent = 'URL selected. Copy it from the field.';
+  }
+};
+
+$('#codex-disconnect').onclick = () => {
+  authFeedback('#codex-disconnect-feedback');
+  $('#codex-disconnect-dialog').showModal();
+};
+
+$('#codex-disconnect-form').onsubmit = async (event) => {
+  if (event.submitter?.value !== 'disconnect') return;
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await api('/api/codex/connection', {method: 'DELETE'});
+    $('#codex-disconnect-dialog').close();
+    await loadCodexConnection();
+    $('#codex-settings-feedback').textContent = 'Codex disconnected.';
+    $('#copy-codex-url').focus();
+  } catch (error) {
+    authFeedback('#codex-disconnect-feedback', error.message);
+  } finally {
+    button.disabled = false;
+  }
+};
 
 function clearHouseholdChoices() {
   $('#household-select').replaceChildren();
@@ -888,6 +991,7 @@ function setView(view, focus = false) {
   $('#account-panel').hidden = view !== 'settings' || !me?.user_id;
   $('#setup-panel').hidden = view !== 'settings';
   $('#household-settings').hidden = view !== 'settings' || !me?.user_id;
+  if (view === 'settings' && me?.user_id) void loadCodexConnection();
   if (view === 'settings' && me?.role === 'owner') void loadHouseholdSettings();
   const future = ['meals', 'shopping', 'stock'].includes(view);
   $('#future-panel').hidden = !future;

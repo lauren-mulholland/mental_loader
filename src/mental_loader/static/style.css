@@ -755,3 +755,40 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   .mobile-chat-label { display: inline; }
   #workspace:not([hidden]) + #notice { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+
+.codex-url { margin-top: 7px; }
+#account-panel .codex-url input {
+  flex: 1 1 14rem;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+}
+.codex-url button, .codex-disconnect-dialog button { min-height: 44px; }
+.login-card .codex-care-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px;
+  margin: 14px 0;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.login-card .codex-care-option input {
+  width: 18px;
+  min-height: 18px;
+  margin: 3px 0 0;
+  flex: none;
+  accent-color: var(--green);
+}
+.codex-care-option small { display: block; font-weight: 400; color: var(--muted); }
+.codex-consent-actions { margin: 16px 0 0; }
+.login-card .codex-consent-actions button { width: auto; flex: 1 1 auto; }
+.codex-disconnect-dialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.codex-disconnect-dialog::backdrop { background: #14171488; }
