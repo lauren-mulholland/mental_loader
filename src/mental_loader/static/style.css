@@ -312,6 +312,18 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 #care-content p { margin: 0; }
 .care-first-add { justify-self: start; }
 .care-heading, .care-coverage, .care-entry-head { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; }
+.care-dose-task { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.care-dose-task .planner-task-card { flex: 1 1 190px; }
+.routine-booking-options, .routine-booking-reminder { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.routine-booking-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.routine-booking-options input { width: auto; }
+.care-work-grid, .care-agenda { display: grid; align-items: start; gap: 12px; min-width: 0; }
+.care-agenda > section { border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.care-appointments > section { margin-top: 10px; }
+@media (min-width: 1220px) {
+  .care-work-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .care-agenda .care-row { flex-wrap: wrap; }
+}
 .care-coverage { background: var(--sage); padding: 10px 12px; border-radius: 10px; }
 .care-coverage button { background: var(--paper); border: 1px solid var(--line); }
 .care-rows { margin: 4px 0 0; padding: 0; list-style: none; }
@@ -321,11 +333,6 @@ main:has(#events-workspace:not([hidden])) .scope-note {
 .routine-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 5px 0; }
 .routine-filter select { width: auto; max-width: 100%; }
 .routine-completion:not([hidden]) { display: grid; gap: inherit; }
-.routine-follow-up { border-block: 1px solid var(--line); }
-.routine-follow-up summary { padding: 10px 0; }
-.routine-follow-up-fields { display: grid; gap: 12px; padding: 0 0 12px; }
-.record-form .routine-reminder:not([hidden]) { display: flex; align-items: center; gap: 8px; }
-.routine-reminder input { width: auto; }
 .care-medication-task-status { color: var(--green); }
 .care-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: start; }
 .care-fields { padding-top: 0; }

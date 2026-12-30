@@ -36,7 +36,7 @@ function clearCare() {
   $('#care-dialog-content').replaceChildren();
 }
 
-async function loadCare(focus = '') {
+async function loadCare(focus = '', synchronize = false) {
   const actor = me;
   if (!actor?.user_id) {
     $('#care-status').textContent = 'Sign in with a personal account to use Care.';
@@ -49,12 +49,22 @@ async function loadCare(focus = '') {
     const board = await api('/api/care');
     if (actor !== me || currentView !== 'care') return;
     renderCare(board);
+    if (synchronize) await loadPlanner();
     if (focus) $(focus)?.focus({preventScroll: true});
   } catch (error) {
     if (actor === me) $('#care-status').textContent = error.message;
   } finally {
     if (actor === me) careLoading = false;
   }
+}
+
+async function refreshCareBoard() {
+  if (currentView !== 'care' || !me?.user_id || !careBoard || careLoading || $('#care-dialog').open) return;
+  const actor = me;
+  const previous = careBoard;
+  const board = await api('/api/care');
+  if (actor !== me || currentView !== 'care' || previous !== careBoard || careLoading || $('#care-dialog').open) return;
+  if (JSON.stringify(previous) !== JSON.stringify(board)) renderCare(board);
 }
 
 async function changeCare(button, path, method, body, onSuccess, feedback) {
@@ -103,37 +113,21 @@ function routineMonth(month) {
   return dateLabel(month + '-01', {month: 'short', year: 'numeric'});
 }
 
-function routineInterval(day, month, months) {
-  if (!months || (!day && !month)) return {day: '', month: ''};
-  const target = new Date((day || month + '-01') + 'T00:00:00Z');
-  if (Number.isNaN(target.valueOf())) return {day: '', month: ''};
-  const visitDay = target.getUTCDate();
-  target.setUTCDate(1);
-  target.setUTCMonth(target.getUTCMonth() + months + 1);
-  target.setUTCDate(0);
-  target.setUTCDate(Math.min(visitDay, target.getUTCDate()));
-  const value = target.toISOString();
-  return day ? {day: value.slice(0, 10), month: ''} : {day: '', month: value.slice(0, 7)};
-}
-
 function routineRow(record, action) {
   const category = routineLabels[record.category];
   const completed = record.completed_on ? careDate(record.completed_on) : record.completed_month
     ? routineMonth(record.completed_month) + ' (approx.)'
     : 'Date unknown';
   const row = careRow(record.service || category, [record.service && category, completed].filter(Boolean).join(' · '), action);
-  if (record.next_kind) {
-    let followUp;
-    if (record.next_kind === 'interval') {
-      const months = record.follow_up_months;
-      const target = routineInterval(record.completed_on, record.completed_month, months);
-      followUp = ['Provider advised ' + months + (months === 1 ? ' month' : ' months'),
-        target.day ? careDate(target.day) : target.month ? 'around ' + routineMonth(target.month) : 'Visit date unknown'];
-    } else {
-      followUp = [record.next_kind === 'provider' ? 'Provider’s next date' : 'Check with provider', careDate(record.next_on)];
-    }
-    if (record.reminder_status === 'open') followUp.push('Private reminder set');
-    row.firstElementChild.append(element('p', followUp.join(' · '), 'fine'));
+  if (record.follow_up_completed) {
+    row.firstElementChild.append(element('p', 'Follow-up completed', 'fine'));
+  } else if (record.follow_up || record.appointment_id) {
+    const followUp = record.follow_up;
+    const date = followUp?.due_on ? careDate(followUp.due_on) :
+      followUp?.due_month ? 'around ' + routineMonth(followUp.due_month) : '';
+    const label = record.appointment_id ? 'Appointment booked' :
+      followUp.kind === 'dose' ? 'Next dose' : followUp.kind === 'book' ? 'Follow-up due' : 'Check with provider';
+    row.firstElementChild.append(element('p', [label, record.appointment_id ? '' : date].filter(Boolean).join(' · '), 'fine'));
   }
   return row;
 }
@@ -141,9 +135,7 @@ function routineRow(record, action) {
 function routineHistorySection(profile) {
   const section = element('section');
   const heading = element('div', '', 'care-heading');
-  const add = actionButton('Log care', () => editRoutineCare(profile));
-  add.id = 'care-log-routine';
-  heading.append(element('h3', 'Routine care'), add);
+  heading.append(element('h3', 'Care history'));
   section.append(heading);
   const records = profile.routine_care;
   if (!records.length) {
@@ -165,8 +157,18 @@ function routineHistorySection(profile) {
       return;
     }
     const list = element('ul', '', 'care-rows');
-    list.append(...visible.map(record => routineRow(record, record.next_kind ? null :
-      actionButton('Set follow-up', () => editRoutineCare(profile, {record}), 'quiet'))));
+    list.append(...visible.map(record => {
+      const appointment = profile.appointments?.find(event => event.id === record.appointment_id);
+      let action;
+      if (appointment) action = actionButton('View appointment', () => openCareAppointment(profile, appointment), 'quiet');
+      else if (record.follow_up && !record.follow_up_completed) {
+        action = actionButton('View follow-up', () => openCareTask(profile, record), 'quiet');
+      } else if (!record.follow_up_completed) {
+        action = actionButton(record.category === 'parasite' ? 'Schedule next dose' : 'Set follow-up',
+          () => editCareFollowUp(profile, record), 'quiet');
+      }
+      return routineRow(record, action);
+    }));
     results.replaceChildren(list);
   };
   filter.onchange = () => {
@@ -180,8 +182,9 @@ function routineHistorySection(profile) {
 
 function routineSuggestionAction(profile, suggestion) {
   const entry = profile.routine_care.find(record => record.id === suggestion.routine_record_id);
-  if (entry && !entry.next_kind) {
-    return actionButton('Set follow-up', () => editRoutineCare(profile, {record: entry}), 'quiet');
+  if (entry && !entry.follow_up && !entry.appointment_id) {
+    return actionButton(entry.category === 'parasite' ? 'Schedule next dose' : 'Set follow-up',
+      () => editCareFollowUp(profile, entry), 'quiet');
   }
   if (suggestion.category) {
     return actionButton('Already done', () => editRoutineCare(profile, {suggestion}), 'quiet');
@@ -194,60 +197,44 @@ function routineEvidence(profile, suggestion) {
   return recent ? 'Previously logged · ' + (recent.service || routineLabels[recent.category]) : '';
 }
 
-function editRoutineCare(profile, {suggestion, record, onDraft} = {}) {
+function editRoutineCare(profile, {suggestion, completes, appointment, dose = false, onDraft} = {}) {
   const form = $('#routine-care-template').content.firstElementChild.cloneNode(true);
   const fields = form.elements;
   const id = crypto.randomUUID();
   const today = inHouseholdDay();
   const allowed = routineCategories(profile.kind);
-  const followUp = form.querySelector('.routine-follow-up');
-  const reminder = form.querySelector('[data-routine-reminder]');
   fields.category.replaceChildren(...allowed.map(key => new Option(routineLabels[key], key)));
   if (suggestion) fields.category.value = suggestion.category;
-  if (record) {
-    form.querySelector('[data-routine-completion]').hidden = true;
-    fields.next_kind.remove(0);
-    followUp.open = true;
-    followUp.querySelector('small').hidden = true;
+  if (completes || appointment) {
+    fields.category.value = completes?.category || appointment.category;
+    fields.category.disabled = true;
+    fields.service.value = completes?.service || appointment?.title || '';
+    fields.precision.value = 'date';
+    fields.completed_on.value = appointment && appointment.day <= today ? appointment.day : today;
+  }
+  const saveNext = element('button', dose ? 'Save and schedule next dose' : 'Save and set follow-up', 'quiet');
+  saveNext.type = 'submit';
+  if (!onDraft) form.querySelector('.care-actions').append(saveNext);
+  if (dose) {
+    form.querySelector('button[type="submit"]').textContent = 'Save dose';
+    fields.completed_on.closest('label').firstChild.textContent = 'Given on';
   }
   fields.completed_on.max = today;
   fields.completed_month.min = '0001-01';
   fields.completed_month.max = today.slice(0, 7);
   const update = () => {
     for (const [precision, field] of [['month', fields.completed_month], ['date', fields.completed_on]]) {
-      const use = !record && fields.precision.value === precision;
+      const use = fields.precision.value === precision;
       field.closest('label').hidden = !use;
       field.required = use;
       field.disabled = !use;
     }
-    const other = !record && fields.category.value === 'other';
+    const other = fields.category.value === 'other';
     fields.service.required = other;
     form.querySelector('[data-service-label]').textContent = other ? 'What was done?' : 'What was done? (optional)';
-    const hasInterval = fields.next_kind.value === 'interval';
-    const hasDate = Boolean(fields.next_kind.value) && !hasInterval;
-    fields.next_on.required = hasDate;
-    fields.next_on.disabled = !hasDate;
-    fields.follow_up_months.required = hasInterval;
-    fields.follow_up_months.disabled = !hasInterval;
-    form.querySelector('[data-next-date]').hidden = !hasDate;
-    form.querySelector('[data-follow-up-months]').hidden = !hasInterval;
-    const completed = record?.completed_on || (fields.precision.value === 'date' ? fields.completed_on.value : '');
-    const month = record?.completed_month || (fields.precision.value === 'month' ? fields.completed_month.value : '');
-    const reminderDay = plannerLocal(new Date()).slice(11) >= '09:00' ? plannerShift(today, 1) : today;
-    const months = fields.follow_up_months.validity.valid ? fields.follow_up_months.valueAsNumber : null;
-    const target = hasInterval ? routineInterval(completed, month, months) : {day: '', month: ''};
-    const estimate = form.querySelector('[data-follow-up-estimate]');
-    estimate.hidden = !hasInterval || !months;
-    estimate.textContent = target.day ? 'Next date · ' + careDate(target.day) : target.month
-      ? 'Around ' + routineMonth(target.month) : 'Add a visit date or month to estimate when the follow-up is due.';
-    reminder.hidden = !hasDate && !(target.day && target.day >= reminderDay);
-    fields.next_on.min = fields.remind.checked && hasDate && reminderDay > completed ? reminderDay : completed;
   };
   form.addEventListener('input', update);
   form.addEventListener('change', update);
-  form.addEventListener('invalid', event => {
-    if (followUp.contains(event.target)) followUp.open = true;
-  }, true);
   update();
   const dialog = $('#care-dialog');
   form.querySelector('[data-cancel]').onclick = () => dialog.close();
@@ -260,33 +247,322 @@ function editRoutineCare(profile, {suggestion, record, onDraft} = {}) {
       fields.service.reportValidity();
       return;
     }
-    const timing = {
-      next_on: fields.next_on.disabled ? null : fields.next_on.value,
-      next_kind: fields.next_kind.value || null,
-      follow_up_months: fields.follow_up_months.disabled ? null : fields.follow_up_months.valueAsNumber,
-      remind: !reminder.hidden && fields.remind.checked,
-    };
-    const entry = {...timing, id, category: fields.category.value, service,
+    const entry = {id, category: fields.category.value, service,
       completed_on: fields.completed_on.disabled ? null : fields.completed_on.value,
       completed_month: fields.completed_month.disabled ? null : fields.completed_month.value,
-      suggestion_id: suggestion?.category === fields.category.value ? suggestion.id : null};
+      suggestion_id: suggestion?.category === fields.category.value ? suggestion.id : null,
+      completes_record_id: completes?.id || null, completes_appointment_id: appointment?.id || null};
     if (onDraft) {
       onDraft(entry);
       dialog.close();
       return;
     }
     const path = '/api/care/profiles/' + profile.id + '/routine';
-    changeCare(event.submitter, record ? path + '/' + record.id + '/next' : path,
-      record ? 'PUT' : 'POST', record ? timing : entry, board => {
-        if (routineFilters.get(profile.id) && !record) routineFilters.set(profile.id, entry.category);
+    changeCare(event.submitter, path, 'POST', entry, board => {
+        if (routineFilters.get(profile.id)) routineFilters.set(profile.id, entry.category);
         dialog.close();
-        renderCare(board, record ? 'Follow-up saved.' : 'Care recorded.');
-        $('#care-log-routine')?.focus();
-        if (timing.remind) void refresh().catch(error => notice(error.message));
+        renderCare(board, dose ? 'Dose logged.' : 'Care recorded.');
+        const updated = board.profiles.find(item => item.id === profile.id);
+        if (event.submitter === saveNext) {
+          editCareFollowUp(updated, updated.routine_care.find(item => item.id === id));
+        } else $('#care-log-routine')?.focus();
+        void loadPlanner().catch(error => notice(error.message));
       }, form.querySelector('[data-feedback]'));
   };
-  careDialog(record ? 'Set follow-up' : 'Log completed care', form);
-  (record ? fields.next_kind : fields.category).focus();
+  careDialog(dose ? 'Log dose' : 'Log completed care', form);
+  (fields.category.disabled ? fields.completed_on : fields.category).focus();
+}
+
+function careProfilePath(profile) {
+  return '/api/care/profiles/' + profile.id;
+}
+
+async function saveCareWork(path, body, feedback, message, focus = '#care-log-routine') {
+  const actor = me;
+  try {
+    const board = await api(path, {method: 'PUT', body: JSON.stringify(body)});
+    if (actor !== me || currentView !== 'care') return;
+    $('#care-dialog').close();
+    renderCare(board, message);
+    await loadPlanner().catch(error => notice(error.message));
+    $(focus)?.focus({preventScroll: true});
+  } catch (error) {
+    if (actor === me) feedback.textContent = error.message;
+  }
+}
+
+function careBookingReminder(host, mode = '3', date = '') {
+  const group = element('fieldset', '', 'routine-booking-reminder');
+  group.append(element('legend', 'Booking reminder'));
+  const reminder = plannerField(group, 'When should Care remind you to book?', 'select', mode, [
+    ['2', '2 weeks before care is due'], ['3', '3 weeks before care is due'],
+    ['4', '4 weeks before care is due'], ['date', 'Choose a reminder date'], ['none', 'No reminder'],
+  ]);
+  const custom = plannerField(group, 'Reminder date', 'date', date);
+  const preview = element('p', '', 'fine');
+  preview.setAttribute('aria-live', 'polite');
+  group.append(preview);
+  host.append(group);
+  let selectedDay = '';
+  const update = (due, approximate = false) => {
+    for (const option of reminder.options) option.disabled = approximate && /^[234]$/.test(option.value);
+    if (reminder.selectedOptions[0]?.disabled) reminder.value = 'none';
+    custom.closest('label').hidden = custom.disabled = reminder.value !== 'date';
+    custom.required = !custom.disabled;
+    const local = plannerLocal(new Date());
+    const earliest = plannerShift(local.slice(0, 10), local.slice(11) >= '09:00' ? 1 : 0);
+    custom.min = earliest;
+    const lead = due && /^[234]$/.test(reminder.value) ? plannerShift(due, -Number(reminder.value), 'weeks') : '';
+    selectedDay = lead ? (lead < earliest ? earliest : lead) : custom.disabled ? '' : custom.value;
+    preview.textContent = selectedDay ? 'Remind me to book on ' + careDate(selectedDay) + ' at 9 am' +
+      (lead && lead < earliest ? ' · next available time' : '') : reminder.value === 'none' ?
+      (approximate ? 'Choose a reminder date if you’d like a notification for this estimated month.' : 'No booking notification.') :
+      custom.disabled ? 'Choose the follow-up due date to see your reminder date.' : 'Choose your notification date.';
+  };
+  return {
+    update,
+    day: () => selectedDay,
+    request: () => ({
+      reminder: reminder.value === 'date' ? 'date' : reminder.value === 'none' ? 'none' : 'lead',
+      reminder_weeks: Number(reminder.value) || 3,
+      reminder_on: custom.disabled ? null : custom.value || null,
+    }),
+  };
+}
+
+function editCareBookingReminder(record, task, current) {
+  const existing = current || task.reminders[0];
+  const {form, finish} = plannerForm('Save reminder', async feedback => {
+    const date = booking.day();
+    if (!date && !current) {
+      $('#care-dialog').close();
+      return;
+    }
+    const path = reminderPath(task, existing);
+    await plannerMutation(date ? path : path + '/action',
+      date && existing ? 'PUT' : 'POST',
+      date ? {first_at: date + 'T09:00:00', repeat: 'once'} : {action: 'stop'},
+      feedback, () => {
+        $('#care-dialog').close();
+        notice(date ? 'Booking reminder updated.' : 'Booking reminder turned off.');
+      });
+  });
+  const priorDate = current?.first_at.slice(0, 10);
+  const previousLead = priorDate && task.due_on && [2, 3, 4].find(weeks =>
+    priorDate === plannerShift(task.due_on, -weeks, 'weeks'));
+  form.append(element('p', task.due_on ? 'Care due ' + careDate(task.due_on) :
+    record.follow_up.due_month ? 'Care due around ' + routineMonth(record.follow_up.due_month) : 'Care date unknown', 'fine'));
+  const booking = careBookingReminder(form, previousLead ? String(previousLead) :
+    current || !task.due_on ? 'date' : '3', priorDate);
+  const update = () => booking.update(task.due_on, !task.due_on);
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
+  finish();
+  careDialog('Booking reminder', form);
+}
+
+function careFollowUpForm(profile, record) {
+  const dose = record.category === 'parasite';
+  const {form, finish} = plannerForm(dose ? 'Save dose task' : 'Create booking task', feedback =>
+    saveCareWork(careProfilePath(profile) + '/routine/' + record.id + '/follow-up', {
+      kind: dose ? 'dose' : 'book',
+      due_on: date.disabled ? null : date.value,
+      interval: amount.disabled ? null : amount.valueAsNumber,
+      interval_unit: unit.value,
+      ...(booking?.request() || {}),
+    }, feedback, dose ? 'Dose added to Tasks.' : 'Booking task added to Tasks.'));
+  const intervalLabel = 'After the last ' + (dose ? 'dose' : 'visit');
+  const mode = plannerField(form, dose ? 'When is the next dose due?' : 'When is the follow-up due?',
+    'select', 'date', [['date', 'On a specific date'],
+      ...(record.completed_on || record.completed_month ? [['interval', intervalLabel]] : [])]);
+  const date = plannerField(form, dose ? 'Date to give it' : 'Follow-up due date', 'date');
+  date.min = record.completed_on || (record.completed_month ? record.completed_month + '-01' : '');
+  const interval = element('div', '', 'care-pair');
+  const amount = plannerField(interval, 'Amount', 'number', '1');
+  amount.min = 1;
+  amount.max = 120;
+  amount.step = 1;
+  const unit = plannerField(interval, 'Unit', 'select', 'months',
+    record.completed_on ? [['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months']] : [['months', 'Months']]);
+  const duePreview = element('p', '', 'fine');
+  duePreview.setAttribute('aria-live', 'polite');
+  form.append(interval, duePreview);
+
+  const booking = dose ? null : careBookingReminder(form);
+  const update = () => {
+    const relative = mode.value === 'interval';
+    date.closest('label').hidden = date.disabled = relative;
+    date.required = !relative;
+    interval.hidden = amount.disabled = unit.disabled = !relative;
+    amount.required = relative;
+    const approximate = relative && !record.completed_on;
+    const anchor = record.completed_on || record.completed_month + '-01';
+    const due = relative ? amount.validity.valid && amount.value ? plannerShift(anchor, amount.valueAsNumber, unit.value) : '' : date.value;
+    duePreview.textContent = relative && due ? (dose ? 'Next dose ' : 'Care due ') +
+      (approximate ? 'around ' + routineMonth(due.slice(0, 7)) : careDate(due)) : '';
+    booking?.update(due, approximate);
+  };
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
+  finish();
+  return form;
+}
+
+function careAppointmentForm(profile, {record, suggestion, appointment} = {}) {
+  const id = appointment?.id || crypto.randomUUID();
+  const {form, finish} = plannerForm(appointment ? 'Save appointment' : 'Add appointment to Planner', feedback =>
+    saveCareWork(careProfilePath(profile) + '/appointments', {
+      id, day: day.value, time: time.value || null, location: location.value,
+      record_id: record?.id || null, suggestion_id: suggestion?.id || null,
+    }, feedback, appointment ? 'Appointment updated in Planner.' : 'Appointment added to Planner.'));
+  const day = plannerField(form, 'Appointment date', 'date', appointment?.day);
+  day.required = true;
+  const today = inHouseholdDay();
+  day.min = appointment || record?.follow_up ? today :
+    record?.completed_on || (record?.completed_month ? record.completed_month + '-01' : '');
+  const time = plannerField(form, 'Start time · optional', 'time', appointment?.time?.slice(0, 5));
+  const location = plannerField(form, 'Clinic or location · optional', 'text', appointment?.location);
+  location.maxLength = 240;
+  form.append(element('p', 'Private appointment in Planner and ' + profile.name + '’s Care page.', 'fine'));
+  finish();
+  return form;
+}
+
+function editCareFollowUp(profile, record, booked = false) {
+  const title = record.service || routineLabels[record.category];
+  const context = element('p', title + (record.completed_on ? ' · ' + careDate(record.completed_on) : ''), 'fine');
+  if (record.category === 'parasite') {
+    careDialog('Schedule next dose', context, careFollowUpForm(profile, record));
+    return;
+  }
+  const choices = element('fieldset', '', 'routine-booking-options');
+  choices.append(element('legend', 'What’s the plan?'));
+  const booking = careFollowUpForm(profile, record);
+  const appointment = careAppointmentForm(profile, {record});
+  for (const [isBooked, title] of [[false, 'I need to book it'], [true, 'It’s already booked']]) {
+    const label = element('label');
+    const option = element('input');
+    option.type = 'radio';
+    option.name = 'care-booking-status';
+    option.checked = isBooked === booked;
+    option.onchange = () => {
+      booking.hidden = isBooked;
+      appointment.hidden = !isBooked;
+    };
+    label.append(option, document.createTextNode(title));
+    choices.append(label);
+  }
+  booking.hidden = booked;
+  appointment.hidden = !booked;
+  careDialog('Set follow-up', context, choices, booking, appointment);
+  choices.querySelector(':checked')?.focus();
+}
+
+function appointmentSummary(event) {
+  return [careDate(event.day), event.time && event.time.slice(0, 5), event.location].filter(Boolean).join(' · ');
+}
+
+function openCareAppointment(profile, appointment) {
+  const actions = element('div', '', 'care-actions');
+  if (!appointment.completed_on) {
+    actions.append(actionButton('Reschedule', () =>
+      careDialog('Reschedule appointment', careAppointmentForm(profile, {appointment})), 'quiet'));
+    if (appointment.day <= inHouseholdDay()) actions.append(actionButton('Log completed care', () =>
+      editRoutineCare(profile, {appointment})));
+  }
+  actions.append(actionButton('Open diary', () => {
+    $('#care-dialog').close();
+    plannerTab = 'calendar';
+    calendarDay = appointment.day;
+    calendarMonth = appointment.day.slice(0, 7);
+    setView('planner', true);
+  }, 'quiet'));
+  careDialog(appointment.title, element('p', appointmentSummary(appointment)),
+    element('p', appointment.completed_on ? 'Care logged · Only me' : 'Only me', 'fine'), actions);
+}
+
+function careAppointmentsSection(profile, laterOpen) {
+  const section = element('section', '', 'care-appointments');
+  const header = element('div', '', 'care-heading');
+  header.append(element('h3', 'Appointments'), actionButton('Open diary', () => {
+    plannerTab = 'calendar';
+    setView('planner', true);
+  }, 'quiet'));
+  section.append(header);
+  const events = (profile.appointments || []).filter(event => !event.completed_on);
+  const today = inHouseholdDay();
+  const horizon = plannerShift(today, 7);
+  const groups = [
+    ['Past and today', events.filter(event => event.day <= today)],
+    ['Next 7 days', events.filter(event => event.day > today && event.day <= horizon)],
+  ];
+  const rows = list => list.map(event => careRow(event.title, appointmentSummary(event),
+    actionButton('Open', () => openCareAppointment(profile, event), 'quiet')));
+  for (const [title, events] of groups) {
+    if (events.length) section.append(careSection(title, rows(events), ''));
+  }
+  const later = events.filter(event => event.day > horizon);
+  if (later.length) {
+    const details = element('details', '', 'planner-task-disclosure');
+    details.open = laterOpen;
+    details.append(element('summary', 'Later · ' + later.length));
+    const list = element('ul', '', 'care-rows');
+    list.append(...rows(later));
+    details.append(list);
+    section.append(details);
+  }
+  if (!events.length) section.append(element('p', 'No appointments booked.', 'fine'));
+  return section;
+}
+
+function openCareTask(profile, record, task = plannerTask(record.follow_up.task_id), logDose = false) {
+  if (logDose) {
+    editRoutineCare(profile, {completes: record, dose: true});
+    return;
+  }
+  const plan = record.follow_up;
+  const actions = element('div', '', 'care-actions');
+  const event = profile.appointments?.find(item => item.id === record.appointment_id);
+  if (event) {
+    openCareAppointment(profile, event);
+    return;
+  }
+  const reminder = task && plannerAlerts([task])[0]?.reminder;
+  if (task && !record.follow_up_completed) {
+    if (plan.kind === 'dose') actions.append(actionButton('Log dose', () =>
+      editRoutineCare(profile, {completes: record, dose: true})));
+    else actions.append(actionButton('Mark booked', () =>
+      careDialog('Mark booked', careAppointmentForm(profile, {record}))));
+  }
+  if (task?.status === 'open') {
+    actions.append(actionButton(reminder ? 'Edit reminder' : 'Add reminder', () => {
+      if (plan.kind === 'book') editCareBookingReminder(record, task, reminder);
+      else {
+        $('#care-dialog').close();
+        openPlannerReminder(task, reminder);
+      }
+    }, 'quiet'));
+    actions.append(actionButton('Task details', () => {
+      $('#care-dialog').close();
+      openPlannerTask(task.id);
+    }, 'quiet'));
+  }
+  const day = task?.due_on || plan.due_on;
+  const dueLabel = plan.kind === 'dose' ? 'Give on ' : 'Care due ';
+  const due = day ? dueLabel + careDate(day) : plan.due_month ? 'Around ' + routineMonth(plan.due_month) : 'No date set';
+  careDialog(task?.title || record.service || routineLabels[record.category], element('p', due),
+    ...(reminder ? [element('p', (plan.kind === 'book' ? 'Remind me to book on ' : 'Reminder · ') +
+      plannerWhen(reminder.next_at, true), 'fine')] : []), actions);
+}
+
+function openCarePlannerTask(task, logDose = false) {
+  const profile = careBoard?.profiles.find(item => item.id === task.profile_id);
+  const record = profile?.routine_care.find(item => item.id === task.care_record_id);
+  if (!record?.follow_up) return false;
+  openCareTask(profile, record, task, logDose);
+  return true;
 }
 
 function renderCare(board, message = '') {
@@ -296,6 +572,10 @@ function renderCare(board, message = '') {
   const host = $('#care-content');
   const plannerView = $('#care-planner')?.dataset.careView;
   const previousProfile = $('#care-planner')?.dataset.profile;
+  const laterAppointmentsOpen = previousProfile === careProfile &&
+    Boolean(host.querySelector('.care-appointments details[open]'));
+  const openTaskGroups = [...host.querySelectorAll('#care-planner details[open][data-task-group]')]
+    .map(group => group.dataset.taskGroup);
   host.replaceChildren();
   syncCareAddAction();
   $('.care-roster').hidden = !board.profiles.length;
@@ -330,7 +610,11 @@ function renderCare(board, message = '') {
     profile.birth_date ? 'Born ' + careDate(profile.birth_date) : '',
     profile.region_name, profile.country_name].filter(Boolean);
   if (demographics.length) details.append(element('p', demographics.join(' · '), 'fine'));
-  header.append(details, actionButton('Edit profile', () => editCareProfile(profile), 'quiet'));
+  const profileActions = element('div', '', 'care-actions');
+  const log = actionButton('Log care', () => editRoutineCare(profile), '');
+  log.id = 'care-log-routine';
+  profileActions.append(actionButton('Edit profile', () => editCareProfile(profile), 'quiet'), log);
+  header.append(details, profileActions);
 
   const coverage = element('div', '', 'care-coverage');
   const copy = element('div', '');
@@ -390,9 +674,22 @@ function renderCare(board, message = '') {
   const plannerHost = element('div');
   plannerHost.id = 'care-planner';
   plannerHost.dataset.profile = profile.id;
-  if (plannerView && previousProfile === profile.id) plannerHost.dataset.careView = plannerView;
+  if (previousProfile === profile.id) {
+    if (plannerView) plannerHost.dataset.careView = plannerView;
+    plannerHost.dataset.openTaskGroups = JSON.stringify(openTaskGroups);
+  }
+  const suggested = careSection('Suggestions', suggestions, emptySuggestions);
+  const suggestionHeader = element('div', '', 'care-heading');
+  const refresh = actionButton('Refresh', () => void loadCare('#care-refresh', true), 'quiet');
+  refresh.id = 'care-refresh';
+  suggestionHeader.append(suggested.firstElementChild, refresh);
+  suggested.prepend(suggestionHeader);
+  const work = element('div', '', 'care-work-grid');
+  const agenda = element('div', '', 'care-agenda');
+  agenda.append(careAppointmentsSection(profile, laterAppointmentsOpen), suggested);
+  work.append(plannerHost, agenda);
   host.append(header, coverage,
-    careSection('Suggested follow-ups', suggestions, emptySuggestions), routineHistorySection(profile), plannerHost,
+    work, routineHistorySection(profile),
     careSection('Conditions', conditions, empty(profile.condition_status)),
     careSection('Medications', medications, empty(profile.medication_status)));
   renderCarePlanner();
@@ -419,6 +716,9 @@ function careDialog(title, ...content) {
   $('#care-dialog-title').textContent = title;
   $('#care-dialog-content').replaceChildren(...content);
   if (!dialog.open) dialog.showModal();
+  const editor = [...dialog.querySelectorAll('input:not(:disabled), select:not(:disabled), button')]
+    .find(control => control.offsetParent && control.closest('form, .routine-booking-options'));
+  editor?.focus();
 }
 
 function reviewCareSuggestion(profile, suggestion, accepted = false) {
@@ -484,6 +784,10 @@ function reviewCareSuggestion(profile, suggestion, accepted = false) {
       }, ''),
       routineSuggestionAction(profile, suggestion) || actionButton('Already handled', () => chooseDate('handled')),
     );
+    if (suggestion.can_book) actions.append(actionButton('Already booked', () => {
+      const record = profile.routine_care.find(entry => entry.id === suggestion.routine_record_id);
+      careDialog('Record booked appointment', careAppointmentForm(profile, record ? {record} : {suggestion}));
+    }, 'quiet'));
     const dismiss = actionButton('Dismiss', () => decide(dismiss, 'dismiss'));
     actions.append(dismiss);
   }

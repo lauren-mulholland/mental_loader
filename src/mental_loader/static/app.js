@@ -202,6 +202,7 @@ async function refreshOnce() {
   birthdayAiAvailable = data.ai_available;
   renderEventData(board, tasks, birthdays, previews, sync, isPrivate);
   renderPlanner();
+  void refreshCareBoard().catch(() => {});
   void loadAppointments();
   $('#record-scope').textContent = `${isPrivate ? 'Private chat · only participants' : 'Household chat'} · ${me.timezone}`;
   $('#chat-heading').textContent = isPrivate ? 'Private chat' : 'Household chat';

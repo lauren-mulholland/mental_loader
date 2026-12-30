@@ -347,25 +347,6 @@
               <label data-month>Month<input name="completed_month" type="month" placeholder="YYYY-MM" pattern="[0-9]{4}-(0[1-9]|1[0-2])"></label>
               <label data-date hidden>Date<input name="completed_on" type="date"></label>
             </div>
-            <details class="routine-follow-up">
-              <summary>Follow-up <small class="fine">Optional</small></summary>
-              <div class="routine-follow-up-fields">
-                <label>Next step<select name="next_kind">
-                  <option value="">Leave open</option>
-                  <option value="provider">Provider gave me a date</option>
-                  <option value="interval">Provider said to return after a set time</option>
-                  <option value="check">Pick a date to check with the provider</option>
-                </select></label>
-                <label data-next-date hidden>Next date<input name="next_on" type="date"></label>
-                <label data-follow-up-months hidden>Months after the visit
-                  <input name="follow_up_months" type="number" min="1" max="120" step="1" placeholder="e.g. 9">
-                </label>
-                <p class="fine" role="status" data-follow-up-estimate hidden></p>
-                <label class="routine-reminder" data-routine-reminder hidden>
-                  <input type="checkbox" name="remind"> Add a private reminder at 9 am
-                </label>
-              </div>
-            </details>
             <div class="care-actions">
               <button type="submit">Save care</button>
               <button type="button" class="quiet" data-cancel>Cancel</button>

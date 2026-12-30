@@ -226,3 +226,47 @@ Use the same Care record and refill calculations as the form. The calendar
 supplies the prompt. Medication changes come from the user's answer. Keep
 health details out of notification previews, deduplicate by calendar event
 and profile, and record the source of tool changes for review.
+
+### Booking tasks and Care appointments
+
+The user approved the [Care tasks and appointments
+mockup](mockups/care-tasks-and-appointments.html) on 31 December 2026.
+
+Move **Log care** to the profile header. Put **Tasks and reminders** and
+**Appointments** before **Care history**. Keep the history category filter,
+suggestion review, preventive-check settings, profile editing and the medication
+and condition actions. **Refresh** rechecks suggestions against saved records.
+**Set follow-up** stays on history entries, with **Schedule next dose** for
+parasite prevention. **Already booked** in suggestion review opens the same
+appointment fields. Editors use the app's focused Care dialog, which returns
+focus to the originating action when dismissed.
+
+An unbooked follow-up creates a private booking task. Its care due date can be
+entered directly or calculated from a previous visit. The private booking
+reminder defaults to three weeks before care is due at 9 am in the household
+timezone. The form previews that date and allows a different lead time, a
+specific date, or no reminder. A reminder in the past moves to the next
+available 9 am. **Mark booked** completes the booking task, stops its reminder,
+and saves a private Planner appointment. **It’s already booked** goes directly
+to the appointment form. Care and Planner display the same appointment.
+Recording a completed visit closes the matched Care follow-up and recording
+a dose completes the dated dose task.
+
+Reuse Planner's date groups in Care, including the earliest upcoming reminder
+for task placement and the notification date in Reminders. Recheck suggestions
+on care writes and live refresh. Use explicitly linked or unambiguous evidence,
+and keep dismissed suggestions dismissed.
+
+On the first startup with the new model, upgrade existing Care accounts in
+place. Keep the completed routine logs and convert a saved provider plan to
+one booking, provider-check, or dose task at its saved precision. Reuse a
+task already linked to that plan. Preserve the time of any outstanding
+notification and cancel the old delivery. Plans with no notification keep
+that setting. A date in an old plan was a care due date. Record the actual
+booking to add a diary appointment. Strip the old timing fields after a
+successful conversion. Restoring a backup from before the upgrade runs the
+same conversion at startup.
+
+Linking appointments that were previously created elsewhere in Planner,
+writing to external calendars, and separate appointment notifications are
+later increments.

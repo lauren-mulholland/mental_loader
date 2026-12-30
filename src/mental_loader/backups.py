@@ -190,6 +190,8 @@ def restore_backup(settings, source, target_url, homes_output):
                     continue
                 rows = payload["tables"][table.name]
                 for row in rows:
+                    if table.name == "care_accounts" and "022" not in archive_revisions:
+                        row["routine_follow_ups_migrated"] = False
                     if table.name in ("care_mcp_access", "planner_mcp_access"):
                         # Preserve access metadata without reviving bearer credentials.
                         row.update(token_hash=None, expires_at=None)

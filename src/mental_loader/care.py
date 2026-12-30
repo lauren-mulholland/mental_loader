@@ -3,23 +3,31 @@
 import calendar
 import json
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as ClockTime
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidTag
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 
-from mental_loader.application import ApplicationError
+from mental_loader.accounts import Principal
+from mental_loader.application import ApplicationError, as_utc
 from mental_loader.appointments import account_lock, appointment_entries, personal_reminder, words
 from mental_loader.care_locations import country_name, region_name, regions
 from mental_loader.domain import complete_task
 from mental_loader.storage import (
     AppointmentAccount,
     CareAccount,
+    Conversation,
+    Household,
     IntegrationConnection,
+    Membership,
+    PlannerEvent,
+    PlannerList,
+    PlannerTask,
     Task,
     digest,
     now,
@@ -112,19 +120,33 @@ ROUTINE_LABELS = {
 }
 
 
-class RoutineTiming(CareInput):
-    next_on: date | None = None
-    next_kind: Literal["provider", "interval", "check"] | None = None
-    follow_up_months: int | None = Field(default=None, ge=1, le=120)
-    remind: bool = False
-
-
-class RoutineCare(RoutineTiming):
+class RoutineCare(CareInput):
     id: UUID
     category: RoutineCategory
     service: str = Field(default="", max_length=100)
     completed_on: date | None = None
     completed_month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    completes_record_id: UUID | None = None
+    completes_appointment_id: UUID | None = None
+
+
+class CareFollowUp(CareInput):
+    kind: Literal["book", "dose"]
+    due_on: date | None = None
+    interval: int | None = Field(default=None, ge=1, le=120)
+    interval_unit: Literal["days", "weeks", "months"] = "months"
+    reminder: Literal["none", "lead", "date"] = "none"
+    reminder_weeks: int = Field(default=3, ge=1, le=12)
+    reminder_on: date | None = None
+
+
+class CareAppointment(CareInput):
+    id: UUID
+    day: date
+    time: ClockTime | None = None
+    location: str = Field(default="", max_length=240)
+    record_id: UUID | None = None
     suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
@@ -470,8 +492,8 @@ def routine_history(profile):
     )
 
 
-def routine_target(record):
-    """Return a date or a month while preserving the precision of the visit."""
+def previous_follow_up_target(record):
+    """Read the retired routine timing fields during the data conversion."""
     if record["next_kind"] != "interval":
         return record["next_on"], None
     months = record["follow_up_months"]
@@ -482,7 +504,7 @@ def routine_target(record):
     return None, None
 
 
-def routine_follow_ups(profile_id, records, reminders, enabled, guidance):
+def routine_follow_ups(profile_id, records, guidance):
     by_id = {digest(f"{profile_id}:{item['key']}"): item for item in guidance if item["source_url"]}
     by_service = {
         (item["category"], service): item for item in by_id.values() for service in item["services"]
@@ -495,32 +517,24 @@ def routine_follow_ups(profile_id, records, reminders, enabled, guidance):
         if key in seen:
             continue
         seen.add(key)
-        if reminders.get(record.get("reminder_task_id")) in {"open", "done"}:
-            continue
-        day, month = routine_target(record)
-        kind = record["next_kind"]
-        if not kind and not enabled:
+        if (
+            record.get("follow_up")
+            or record.get("appointment_id")
+            or record.get("follow_up_completed")
+        ):
             continue
         label = service or ROUTINE_LABELS[category].lower()
-        provider = kind in {"provider", "interval"}
-        guide = (by_id.get(record["suggestion_id"]) or by_service.get(key)) if not kind else None
-        reason = {
-            "provider": "This is the date you recorded from your provider.",
-            "interval": "The follow-up uses the interval your provider gave you."
-            if day or month
-            else "Check the visit date to work out when your provider's follow-up is due.",
-        }.get(kind, "Use your care history to check timing with your provider.")
+        guide = by_id.get(record.get("suggestion_id")) or by_service.get(key)
         yield proposal(
-            f"routine:{record['id']}:{kind}:{day or month}",
-            f"Follow up on {label}"
-            if provider and (day or month)
-            else f"Confirm next date for {label}",
-            guide["reason"] if guide else reason,
+            f"routine:{record['id']}:None:None",
+            f"Confirm next date for {label}",
+            guide["reason"]
+            if guide
+            else "Use your care history to check timing with your provider.",
             guide["source"] if guide else "Your routine care record",
             guide["source_url"] if guide else None,
-            due_on=day,
             category=category,
-        ) | {"routine_record_id": record["id"], "due_month": month}
+        ) | {"routine_record_id": record["id"]}
 
 
 class Care:
@@ -562,6 +576,337 @@ class Care:
             return self.board(db, tenant, data)
 
     @staticmethod
+    def find_routine(profile, record_id):
+        record = next(
+            (item for item in profile.get("routine_care", []) if item["id"] == str(record_id)),
+            None,
+        )
+        if record is None:
+            raise ApplicationError(404, "Routine care entry not found.")
+        return record
+
+    def write_follow_up(self, db, tenant, profile, entry, kind, due, month, reminder_at=None):
+        from mental_loader.planner import Schedule, TaskInput
+
+        title = entry["service"] or ROUTINE_LABELS[entry["category"]].lower()
+        prefix = {"book": "Book ", "dose": "Give ", "check": "Confirm timing for "}[kind]
+        scope = self.planner.private_scope(db, tenant)
+        task_id = uuid4()
+        self.planner.write_task(
+            db,
+            tenant,
+            TaskInput(
+                id=task_id,
+                conversation_id=scope,
+                section="care",
+                private=True,
+                profile_id=profile["id"],
+                title=prefix + title[:1].lower() + title[1:],
+                due_on=due,
+                reminder_mode="custom" if reminder_at else "none",
+                schedule=Schedule(first_at=reminder_at) if reminder_at else None,
+            ),
+        )
+        task = db.get(PlannerTask, str(task_id))
+        details = self.planner.decode(scope, task.content, True)
+        self.link_follow_up(task, scope, details, entry, kind, due, month)
+
+    def link_follow_up(self, task, scope, details, entry, kind, due, month):
+        details.update(care_record_id=entry["id"], care_follow_up_kind=kind, due_month=month)
+        task.content = self.planner.encode(scope, details, True)
+        due = task.due_on or due
+        task.due_on = due
+        entry["follow_up"] = {
+            "task_id": task.id,
+            "kind": kind,
+            "due_on": due.isoformat() if due else None,
+            "due_month": month,
+        }
+
+    def migrate_routine_follow_ups(self):
+        """Convert saved routine plans before serving Care or starting reminders."""
+        with self.sessions() as db:
+            accounts = db.execute(
+                select(Household, CareAccount.user_id, Membership.role)
+                .join(CareAccount, CareAccount.household_id == Household.id)
+                .join(
+                    Membership,
+                    (Membership.household_id == CareAccount.household_id)
+                    & (Membership.user_id == CareAccount.user_id),
+                )
+                .where(CareAccount.routine_follow_ups_migrated.is_(False))
+            ).all()
+        for household, user_id, role in accounts:
+            self.migrate_routine_account(Principal(household, user_id, role))
+
+    def migrate_routine_account(self, tenant):
+        with self.sessions.begin() as db:
+            member = db.get(Membership, (tenant.id, tenant.user_id))
+            if not member:
+                return
+            account_lock(db, tenant)
+            row = db.get(CareAccount, (tenant.id, tenant.user_id))
+            if row is None or row.routine_follow_ups_migrated:
+                return
+            row, data, vault, scope = self.load(db, tenant)
+            for profile in data["profiles"].values():
+                latest_by_service = {}
+                for entry in routine_history(profile):
+                    key = (entry["category"], words(entry["service"]))
+                    latest = latest_by_service.setdefault(key, entry)
+                    self.migrate_routine_entry(db, tenant, data, profile, entry, latest)
+                    for field in (
+                        "next_kind",
+                        "next_on",
+                        "follow_up_months",
+                        "remind",
+                        "reminder_task_id",
+                    ):
+                        entry.pop(field, None)
+            self.save(db, tenant, row, data, vault, scope)
+            row.routine_follow_ups_migrated = True
+
+    def migrate_routine_entry(self, db, tenant, data, profile, entry, latest):
+        from mental_loader.planner import cancel_deliveries
+
+        old_kind = entry.get("next_kind")
+        if not old_kind:
+            return
+        day, month = previous_follow_up_target(entry)
+        suggestion_id = digest(f"{profile['id']}:routine:{entry['id']}:{old_kind}:{day or month}")
+        decision = data["decisions"].get(suggestion_id, {})
+        legacy_id = entry.get("reminder_task_id") or decision.get("task_id")
+        legacy = db.get(Task, legacy_id) if legacy_id else None
+        legacy_chat = db.get(Conversation, legacy.conversation_id) if legacy else None
+        if (
+            not legacy_chat
+            or legacy_chat.owner_id != tenant.user_id
+            or legacy_chat.visibility != "private"
+        ):
+            legacy = None
+        reminder = None
+        if legacy and legacy.household_id == tenant.id and legacy.status == "open":
+            if not legacy.notified_at and as_utc(legacy.due_at) > now():
+                reminder = (
+                    as_utc(legacy.due_at).astimezone(ZoneInfo(tenant.timezone)).replace(tzinfo=None)
+                )
+            legacy.status = "cancelled"
+            cancel_deliveries(db, [legacy.id])
+        if decision.get("action") == "remind":
+            data["decisions"].pop(suggestion_id)
+
+        if (
+            entry.get("follow_up")
+            or entry.get("appointment_id")
+            or entry.get("follow_up_completed")
+        ):
+            return
+        completed = entry["completed_on"] or entry["completed_month"]
+        if (
+            entry["service"]
+            and latest is not entry
+            and latest["completed_on"]
+            and completed
+            and latest["completed_on"] > completed
+        ):
+            entry["follow_up_completed"] = latest["id"]
+            return
+        kind = (
+            "dose"
+            if entry["category"] == "parasite"
+            else ("check" if old_kind == "check" else "book")
+        )
+        due = date.fromisoformat(day) if day else None
+        previous_task_id = decision.get("planner_task_id")
+        previous_task = db.get(PlannerTask, previous_task_id) if previous_task_id else None
+        if previous_task:
+            task_list = db.get(PlannerList, previous_task.list_id)
+            chat = db.get(Conversation, task_list.conversation_id)
+            if (
+                chat.household_id == tenant.id
+                and chat.owner_id == tenant.user_id
+                and chat.visibility == "private"
+                and task_list.section == "care"
+            ):
+                details = self.planner.decode(chat.id, previous_task.content, True)
+                if details.get("profile_id") == profile["id"] and details.get("care_record_id") in (
+                    None,
+                    entry["id"],
+                ):
+                    self.link_follow_up(previous_task, chat.id, details, entry, kind, due, month)
+                    previous_task.revision += 1
+        if not entry.get("follow_up"):
+            self.write_follow_up(db, tenant, profile, entry, kind, due, month, reminder)
+            disposition = decision.get("action")
+            if disposition in {"handled", "dismiss"} or (legacy and legacy.status == "done"):
+                task, task_list, chat = self.planner.get_task(
+                    db, tenant, entry["follow_up"]["task_id"]
+                )
+                status = "cancelled" if disposition == "dismiss" else "done"
+                self.planner.finish_task(db, tenant, task, task_list, chat, status)
+        if old_kind == "interval":
+            entry["follow_up"]["interval"] = {"amount": entry["follow_up_months"], "unit": "months"}
+
+    def set_follow_up(self, tenant, profile_id, record_id, body):
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, profile_id)
+            entry = self.find_routine(profile, record_id)
+            signature = body.model_dump(mode="json")
+            if existing := entry.get("follow_up"):
+                if existing.get("request") == signature:
+                    return self.board(db, tenant, data)
+                raise ApplicationError(409, "This care entry already has a follow-up.")
+            if entry.get("appointment_id") or entry.get("follow_up_completed"):
+                raise ApplicationError(409, "This care entry already has a follow-up.")
+            if (body.kind == "dose") != (entry["category"] == "parasite"):
+                raise ApplicationError(422, "Choose the follow-up for this care entry.")
+            due, month = self.follow_up_date(entry, body)
+            reminder = self.follow_up_reminder(tenant, body, due)
+            self.write_follow_up(db, tenant, profile, entry, body.kind, due, month, reminder)
+            entry["follow_up"]["request"] = signature
+            self.save(db, tenant, row, data, vault, scope)
+            return self.board(db, tenant, data)
+
+    @staticmethod
+    def follow_up_date(entry, body):
+        if bool(body.due_on) == bool(body.interval):
+            raise ApplicationError(422, "Choose a due date or an interval after this visit.")
+        completed, month = entry["completed_on"], entry["completed_month"]
+        if body.due_on:
+            if body.due_on.isoformat() < (completed or month or ""):
+                raise ApplicationError(422, "Choose a date on or after the recorded care.")
+            return body.due_on, None
+        if completed:
+            start = date.fromisoformat(completed)
+            due = (
+                add_months(start, body.interval)
+                if body.interval_unit == "months"
+                else start
+                + timedelta(days=body.interval * (7 if body.interval_unit == "weeks" else 1))
+            )
+            return due, None
+        if month and body.interval_unit == "months":
+            return None, add_months(date.fromisoformat(month + "-01"), body.interval).isoformat()[
+                :7
+            ]
+        raise ApplicationError(422, "Choose a specific date or add the date of the last visit.")
+
+    @staticmethod
+    def follow_up_reminder(tenant, body, due):
+        if body.reminder == "none":
+            return None
+        tz = ZoneInfo(tenant.timezone)
+        clock = now().astimezone(tz)
+        earliest = clock.date() + timedelta(days=clock.time() >= ClockTime(9))
+        if body.reminder == "date":
+            if not body.reminder_on or body.reminder_on < earliest:
+                raise ApplicationError(422, "Choose a future day for the 9 am reminder.")
+            day = body.reminder_on
+        else:
+            if not due or body.kind != "book":
+                raise ApplicationError(
+                    422, "Choose a specific care due date for a booking reminder."
+                )
+            day = max(earliest, due - timedelta(weeks=body.reminder_weeks))
+        return datetime.combine(day, ClockTime(9))
+
+    def finish_follow_up(self, db, tenant, entry):
+        if plan := entry.get("follow_up"):
+            task, task_list, chat = self.planner.get_task(db, tenant, plan["task_id"], True)
+            if task.status == "open":
+                self.planner.finish_task(db, tenant, task, task_list, chat, "done")
+
+    def book_appointment(self, tenant, profile_id, body):
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, profile_id)
+            appointments = profile.setdefault("care_appointments", {})
+            event_id = str(body.id)
+            existing = appointments.get(event_id)
+            entry = self.find_routine(profile, body.record_id) if body.record_id else None
+            planner_scope = self.planner.private_scope(db, tenant)
+            chat = db.get(Conversation, planner_scope)
+            event = db.get(PlannerEvent, event_id)
+            if existing and event and event.conversation_id == planner_scope:
+                if existing.get("completed_on"):
+                    raise ApplicationError(409, "This appointment has already been logged.")
+                if (body.record_id and str(body.record_id) != existing["record_id"]) or (
+                    body.suggestion_id and body.suggestion_id != existing.get("suggestion_id")
+                ):
+                    raise ApplicationError(409, "This appointment is linked to another Care entry.")
+                details = self.planner.decode(planner_scope, event.content, True)
+                details.update(
+                    time=body.time.isoformat() if body.time else None, location=body.location
+                )
+                event.day = body.day
+                event.content = self.planner.encode(planner_scope, details, True)
+                return self.board(db, tenant, data)
+            if event or bool(entry) == bool(body.suggestion_id):
+                raise ApplicationError(
+                    422, "Choose a Care record or suggestion for this appointment."
+                )
+            if entry:
+                if entry.get("appointment_id") or entry["category"] == "parasite":
+                    raise ApplicationError(409, "This care entry cannot be booked again.")
+                if body.day.isoformat() < (entry["completed_on"] or entry["completed_month"] or ""):
+                    raise ApplicationError(422, "Choose a date on or after the recorded care.")
+                title = entry["service"] or ROUTINE_LABELS[entry["category"]]
+                category = entry["category"]
+                self.finish_follow_up(db, tenant, entry)
+                entry["appointment_id"] = event_id
+            else:
+                suggestion = next(
+                    (
+                        item
+                        for item in self.profile_suggestions(db, tenant, data, profile_id)
+                        if item["id"] == body.suggestion_id and item["can_book"]
+                    ),
+                    None,
+                )
+                if not suggestion:
+                    raise ApplicationError(409, "This Care suggestion is no longer available.")
+                title, category = (
+                    suggestion["appointment_title"],
+                    suggestion.get("category", "other"),
+                )
+                data["decisions"][body.suggestion_id] = {
+                    "profile_id": str(profile_id),
+                    "action": "booked",
+                    "appointment_id": event_id,
+                }
+            self.planner.store_event(
+                db,
+                tenant,
+                chat,
+                event_id,
+                body.day,
+                {
+                    "title": title,
+                    "kind": "appointment",
+                    "for_whom": profile["name"],
+                    "time": body.time.isoformat() if body.time else None,
+                    "location": body.location,
+                },
+            )
+            appointments[event_id] = {
+                "record_id": entry["id"] if entry else None,
+                "category": category,
+                "suggestion_id": body.suggestion_id,
+            }
+            self.save(db, tenant, row, data, vault, scope)
+            return self.board(db, tenant, data)
+
+    def profile_suggestions(self, db, tenant, data, profile_id):
+        return next(
+            item["suggestions"]
+            for item in self.board(db, tenant, data)["profiles"]
+            if item["id"] == str(profile_id)
+        )
+
+    @staticmethod
     def find_profile(data, profile_id):
         profile = data["profiles"].get(str(profile_id))
         if profile is None:
@@ -590,11 +935,7 @@ class Care:
                 ],
                 "tests": profile.get("tests", []),
                 "routine_care": [
-                    {
-                        key: value
-                        for key, value in record.items()
-                        if key not in {"reminder_task_id", "suggestion_id"}
-                    }
+                    {key: value for key, value in record.items() if key != "suggestion_id"}
                     for record in routine_history(profile)
                 ],
             }
@@ -683,23 +1024,6 @@ class Care:
                 db, appointment.reminder_conversation_id
             )
         profiles = []
-        reminder_ids = [
-            record["reminder_task_id"]
-            for profile in data["profiles"].values()
-            for record in profile.get("routine_care", [])
-            if record.get("reminder_task_id")
-        ]
-        routine_reminders = (
-            dict(
-                db.execute(
-                    select(Task.id, Task.status).where(
-                        Task.household_id == tenant.id, Task.id.in_(reminder_ids)
-                    )
-                ).all()
-            )
-            if reminder_ids
-            else {}
-        )
         for profile in data["profiles"].values():
             suggestions = []
             medication_options = {}
@@ -731,12 +1055,29 @@ class Care:
             options = list(tracked(profile, medication_options.values()))
             records = routine_history(profile)
             guidance = list(preventive(profile, today)) if data["enabled"] else []
-            options.extend(guidance)
+            latest = {}
+            for entry in records:
+                latest.setdefault(entry["category"], entry)
+            covered = {"vet", "vaccination"} if profile["kind"] == "pet" else set()
+            planned = {
+                entry["category"]
+                for entry in records
+                if (entry.get("follow_up") or entry.get("appointment_id"))
+                and not entry.get("follow_up_completed")
+            }
+            if any(
+                entry["category"] == "vet"
+                and ("vaccin" in entry["service"].casefold())
+                and (entry.get("follow_up") or entry.get("appointment_id"))
+                and not entry.get("follow_up_completed")
+                for entry in records
+            ):
+                planned.add("vaccination")
             options.extend(
-                routine_follow_ups(
-                    profile["id"], records, routine_reminders, data["enabled"], guidance
-                )
+                item for item in guidance if item["category"] not in (covered & latest.keys())
             )
+            if data["enabled"]:
+                options.extend(routine_follow_ups(profile["id"], records, guidance))
             linked = {entry["suggestion_id"] for entry in records}
             services = {
                 (entry["category"], words(entry["service"]))
@@ -749,6 +1090,12 @@ class Care:
                 recent_by_category.setdefault(entry["category"], entry)
             for item in options:
                 key = digest(f"{profile['id']}:{item['key']}")
+                if item.get("routine_record_id") and item["category"] in covered & planned:
+                    source = next(
+                        entry for entry in records if entry["id"] == item["routine_record_id"]
+                    )
+                    if source is not latest[item["category"]] or item["category"] == "vaccination":
+                        continue
                 decision = data["decisions"].get(key)
                 interval = item["interval"]
                 due = item["due_on"]
@@ -791,6 +1138,18 @@ class Care:
                         "source_url": item["source_url"],
                         "due_on": due,
                         "match": {"title": match["title"], "day": match["day"]} if match else None,
+                        "can_book": bool(
+                            item["category"]
+                            and item["category"] != "parasite"
+                            or item["key"].startswith("test:")
+                        ),
+                        "appointment_title": (
+                            item["title"]
+                            .removeprefix("Follow up on ")
+                            .removeprefix("Confirm timing for ")
+                            if item["key"].startswith("test:")
+                            else ROUTINE_LABELS.get(item["category"], item["title"])
+                        ),
                         **(
                             {"medication_id": item["medication_id"]}
                             if "medication_id" in item
@@ -818,21 +1177,19 @@ class Care:
                 if entry["profile_id"] == profile["id"] and entry["action"] == "remind"
             ]
             age = age_in_years(profile, today)
+            care_appointments = []
+            for event_id, detail in profile.get("care_appointments", {}).items():
+                event = db.get(PlannerEvent, event_id)
+                chat = db.get(Conversation, event.conversation_id) if event else None
+                if chat and chat.owner_id == tenant.user_id and chat.household_id == tenant.id:
+                    care_appointments.append({**self.planner.event_summary(event, chat), **detail})
             profiles.append(
                 {
                     **profile,
                     "age_group": None if age is None else ("child" if age < 18 else "adult"),
                     "revision": profile.get("revision", 0),
                     "tests": profile.get("tests", []),
-                    "routine_care": [
-                        {
-                            **record,
-                            "reminder_status": routine_reminders.get(
-                                record.get("reminder_task_id")
-                            ),
-                        }
-                        for record in records
-                    ],
+                    "routine_care": records,
                     "country_name": country_name(profile["country"]),
                     "region_name": region_name(profile["country"], profile["region"]),
                     "medications": [
@@ -840,6 +1197,9 @@ class Care:
                         for medication in profile["medications"]
                     ],
                     "medication_tasks": medication_tasks,
+                    "appointments": sorted(
+                        care_appointments, key=lambda event: (event["day"], event["time"] or "")
+                    ),
                     "suggestions": suggestions,
                     "reminders": reminders,
                 }
@@ -903,6 +1263,7 @@ class Care:
             ]
             value["tests"] = previous.get("tests", [])
             value["routine_care"] = previous.get("routine_care", [])
+            value["care_appointments"] = previous.get("care_appointments", {})
             value["revision"] = revision + 1
             if body.kind != "pet":
                 value.update(species="", lifestyle="")
@@ -955,41 +1316,71 @@ class Care:
                 raise ApplicationError(
                     409, "This care suggestion has changed. Reopen it to log care."
                 )
-        self.apply_routine_timing(db, tenant, profile, entry, body)
+        self.reconcile_routine(db, tenant, profile, entry, body)
         records.append(entry)
         return True
 
-    @staticmethod
-    def apply_routine_timing(db, tenant, profile, entry, timing):
-        day = timing.next_on.isoformat() if timing.next_on else None
-        if timing.next_kind == "interval":
-            if day or timing.follow_up_months is None:
-                raise ApplicationError(422, "Enter the number of months your provider recommended.")
-        elif timing.follow_up_months is not None or bool(day) != bool(timing.next_kind):
-            raise ApplicationError(422, "Choose the next date and what it is for.")
-        if day and (
-            (entry["completed_on"] and day < entry["completed_on"])
-            or (entry["completed_month"] and day[:7] < entry["completed_month"])
-        ):
-            raise ApplicationError(422, "The next date must be on or after the completed care.")
-        entry.update(
-            next_on=day,
-            next_kind=timing.next_kind,
-            follow_up_months=timing.follow_up_months,
-            remind=timing.remind,
-        )
-        if timing.remind:
-            reminder_day, _ = routine_target(entry)
-            if not reminder_day:
-                raise ApplicationError(422, "A private reminder needs a specific date.")
-            task = personal_reminder(
-                db,
-                tenant,
-                date.fromisoformat(reminder_day),
-                "Check your private care plan",
-                f"routine:{profile['id']}:{entry['id']}",
-            )
-            entry["reminder_task_id"] = task.id
+    def reconcile_routine(self, db, tenant, profile, entry, body):
+        stamp = entry["completed_on"] or entry["completed_month"]
+        if body.completes_record_id and body.completes_appointment_id:
+            raise ApplicationError(422, "Choose one follow-up to complete.")
+        if body.completes_appointment_id:
+            detail = profile.get("care_appointments", {}).get(str(body.completes_appointment_id))
+            if detail is None:
+                raise ApplicationError(404, "Care appointment not found.")
+            if detail.get("completed_on") or detail["category"] != entry["category"]:
+                raise ApplicationError(409, "This appointment cannot be completed by this entry.")
+            detail["completed_on"] = stamp or self.today(tenant).isoformat()
+            return
+        service = words(entry["service"])
+        if not body.completes_record_id and service and entry["completed_on"]:
+            matching_events = []
+            for event_id, detail in profile.get("care_appointments", {}).items():
+                if detail.get("completed_on") or detail["category"] != entry["category"]:
+                    continue
+                event = db.get(PlannerEvent, event_id)
+                if not event or event.day.isoformat() != entry["completed_on"]:
+                    continue
+                summary = self.planner.event_summary(
+                    event, db.get(Conversation, event.conversation_id)
+                )
+                if words(summary["title"]) == service:
+                    matching_events.append(detail)
+            if len(matching_events) == 1:
+                matching_events[0]["completed_on"] = entry["completed_on"]
+                return
+        if body.completes_record_id:
+            matched = self.find_routine(profile, body.completes_record_id)
+            if (
+                matched["category"] != entry["category"]
+                or matched.get("follow_up_completed")
+                or matched.get("appointment_id")
+                or not matched.get("follow_up")
+            ):
+                raise ApplicationError(409, "This record cannot complete the selected follow-up.")
+            if stamp and stamp < (matched["completed_on"] or matched["completed_month"] or ""):
+                raise ApplicationError(422, "Completed care must follow the previous visit.")
+        else:
+            matching = [
+                item
+                for item in routine_history(profile)
+                if service
+                and entry["completed_on"]
+                and item["category"] == entry["category"]
+                and service == words(item["service"])
+                and not item.get("follow_up_completed")
+                and not item.get("appointment_id")
+                and item.get("follow_up")
+                and (item["completed_on"] or item["completed_month"])
+                and entry["completed_on"] > (item["completed_on"] or item["completed_month"])
+                and (task := db.get(PlannerTask, item["follow_up"]["task_id"])) is not None
+                and task.status == "open"
+            ]
+            if len(matching) != 1:
+                return
+            (matched,) = matching
+        self.finish_follow_up(db, tenant, matched)
+        matched["follow_up_completed"] = entry["id"]
 
     def add_routine(self, tenant, profile_id, body):
         return self.save_routine(tenant, profile_id, body)
@@ -1017,29 +1408,6 @@ class Care:
                 }
             return self.board(db, tenant, data)
 
-    def set_routine_timing(self, tenant, profile_id, record_id, body):
-        if not body.next_kind:
-            raise ApplicationError(422, "Choose when to follow up.")
-        with self.sessions.begin() as db:
-            account_lock(db, tenant)
-            row, data, vault, scope = self.load(db, tenant)
-            profile = self.find_profile(data, profile_id)
-            entry = next(
-                (item for item in profile.get("routine_care", []) if item["id"] == str(record_id)),
-                None,
-            )
-            if entry is None:
-                raise ApplicationError(404, "Routine care entry not found.")
-            if entry["next_kind"]:
-                if any(
-                    entry.get(key) != value for key, value in body.model_dump(mode="json").items()
-                ):
-                    raise ApplicationError(409, "This care entry already has a follow-up plan.")
-            else:
-                self.apply_routine_timing(db, tenant, profile, entry, body)
-                self.save(db, tenant, row, data, vault, scope)
-            return self.board(db, tenant, data)
-
     def delete_profile(self, tenant, profile_id):
         profile_id = str(profile_id)
         with self.sessions.begin() as db:
@@ -1055,11 +1423,6 @@ class Care:
                 for value in data["decisions"].values()
                 if value["profile_id"] == profile_id and value.get("task_id")
             ]
-            task_ids.extend(
-                record["reminder_task_id"]
-                for record in profile.get("routine_care", [])
-                if record.get("reminder_task_id")
-            )
             if task_ids:
                 db.execute(
                     update(Task)

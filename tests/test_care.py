@@ -8,8 +8,18 @@ from test_accounts import account
 from test_conversations import sign_in
 from test_phase2_security import secured as secured  # noqa: F401
 
+from mental_loader.accounts import Principal
+from mental_loader.app import create_app
+from mental_loader.appointments import personal_reminder
 from mental_loader.care import Care
-from mental_loader.storage import AppointmentAccount, CareAccount, IntegrationConnection, now
+from mental_loader.security import Vault
+from mental_loader.storage import (
+    AppointmentAccount,
+    CareAccount,
+    Household,
+    IntegrationConnection,
+    now,
+)
 
 
 def test_care_profiles_suggestions_and_reminders_are_private(secured):
@@ -338,9 +348,6 @@ def test_routine_history_links_only_matching_care_and_keeps_private_reminders(se
         "category": "vaccination",
         "service": "Rabies",
         "suggestion_id": vaccine["id"],
-        "next_kind": "provider",
-        "next_on": next_day,
-        "remind": True,
     }
     for _ in range(2):
         response = client.post(path + "/routine", json=dose).raise_for_status()
@@ -351,17 +358,18 @@ def test_routine_history_links_only_matching_care_and_keeps_private_reminders(se
             item["title"] for item in saved["suggestions"]
         }
 
-    timing = {"next_kind": "check", "next_on": next_day, "remind": False}
-    saved = client.put(path + "/routine/" + dental["id"] + "/next", json=timing).raise_for_status()
-    follow_ups = saved.json()["profiles"][0]["suggestions"]
-    assert any(
-        item.get("routine_record_id") == dental["id"] and item["due_on"] == next_day
-        for item in follow_ups
+    plan = {"kind": "book", "due_on": next_day, "reminder": "date", "reminder_on": next_day}
+    saved = client.put(
+        path + "/routine/" + dental["id"] + "/follow-up", json=plan
+    ).raise_for_status()
+    assert all(
+        item.get("routine_record_id") != dental["id"]
+        for item in saved.json()["profiles"][0]["suggestions"]
     )
     saved = client.put(path, json={**payload, "country": "AU"}).raise_for_status().json()
     assert len(saved["profiles"][0]["routine_care"]) == 2
-    (task,) = client.get("/api/tasks").json()
-    assert task["title"] == "Check your private care plan"
+    (task,) = client.get("/api/planner").json()["tasks"]
+    assert task["reminders"][0]["first_at"] == f"{next_day}T09:00:00"
     assert task["personal"]
     with app.state.sessions() as db:
         stored = db.get(CareAccount, (household_id, owner_id))
@@ -372,7 +380,7 @@ def test_routine_history_links_only_matching_care_and_keeps_private_reminders(se
     assert client.get("/api/tasks").json() == []
     sign_in(client, code)
     client.delete(path).raise_for_status()
-    assert client.get("/api/tasks").json()[0]["status"] == "cancelled"
+    assert client.get("/api/planner").json()["tasks"][0]["status"] == "cancelled"
 
 
 def test_routine_history_uses_specific_service_and_validates_date_precision(secured):
@@ -407,67 +415,192 @@ def test_provider_intervals_preserve_visit_precision_and_reminder_consent(secure
     sign_in(client, code)
     monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 1)))
     path = "/api/care/profiles/" + str(uuid4())
-    interval = {"next_kind": "interval", "follow_up_months": 9}
-    dental = {
-        "id": str(uuid4()),
-        "category": "dental",
-        "service": "Dental cleaning",
-        "completed_on": "2026-05-31",
-        **interval,
-    }
-    profile = {"name": "Me", "kind": "self", "country": "AU", "routine_care": [dental]}
-    saved = client.put(path, json=profile).raise_for_status().json()["profiles"][0]
-    (exact,) = saved["suggestions"]
-    assert exact["due_on"] == "2027-02-28"
-    assert "due_month" not in exact
-    assert saved["routine_care"][0]["follow_up_months"] == 9
-
-    eye = {
-        "id": str(uuid4()),
-        "category": "vision",
-        "service": "Eye exam",
-        "completed_month": "2026-10",
-    }
-    client.post(path + "/routine", json=eye).raise_for_status()
-    endpoint = path + "/routine/" + eye["id"] + "/next"
-    assert client.put(endpoint, json={**interval, "remind": True}).status_code == 422
-    for _ in range(2):
-        saved = client.put(endpoint, json=interval).raise_for_status().json()["profiles"][0]
-    estimate = next(item for item in saved["suggestions"] if item["routine_record_id"] == eye["id"])
-    assert estimate["due_month"] == "2027-07"
-    assert estimate["due_on"] is None
-
-    unknown = {"id": str(uuid4()), "category": "hearing", **interval}
-    assert (
-        client.post(path + "/routine", json={**unknown, "next_on": "2027-01-01"}).status_code == 422
-    )
-    saved = client.post(path + "/routine", json=unknown).raise_for_status().json()["profiles"][0]
-    pending = next(
-        item for item in saved["suggestions"] if item["routine_record_id"] == unknown["id"]
-    )
-    assert pending["due_on"] is None and "due_month" not in pending
-    assert client.get("/api/tasks").json() == []
-
-
-def test_exact_provider_interval_can_schedule_one_private_reminder(secured):
-    app, client, households, _ = secured
-    _, code = account(app, households[0][0])
-    sign_in(client, code)
-    day = now().astimezone(ZoneInfo("Australia/Sydney")).date()
-    path = "/api/care/profiles/" + str(uuid4())
     client.put(path, json={"name": "Me", "kind": "self"}).raise_for_status()
-    timing = {
-        "id": str(uuid4()),
-        "category": "dental",
-        "completed_on": day.isoformat(),
-        "next_kind": "interval",
-        "follow_up_months": 9,
-        "remind": True,
-    }
+    interval = {"kind": "book", "interval": 9, "interval_unit": "months"}
+    cases = (
+        ({"category": "dental", "completed_on": "2026-05-31"}, "2027-02-28", None),
+        ({"category": "vision", "completed_month": "2026-10"}, None, "2027-07"),
+        ({"category": "hearing"}, None, None),
+    )
+    for care, day, month in cases:
+        record_id = str(uuid4())
+        client.post(path + "/routine", json={"id": record_id, **care}).raise_for_status()
+        endpoint = f"{path}/routine/{record_id}/follow-up"
+        if day is None:
+            assert client.put(endpoint, json={**interval, "reminder": "lead"}).status_code == 422
+        if day is None and month is None:
+            assert client.put(endpoint, json=interval).status_code == 422
+            continue
+        board = client.put(endpoint, json=interval).raise_for_status().json()
+        plan = next(
+            entry["follow_up"]
+            for entry in board["profiles"][0]["routine_care"]
+            if entry["id"] == record_id
+        )
+        assert (plan["due_on"], plan["due_month"]) == (day, month)
+    assert all(not task["reminders"] for task in client.get("/api/planner").json()["tasks"])
+
+
+def test_booking_reminder_becomes_a_private_diary_appointment(secured):
+    app, client, households, _ = secured
+    household = households[0][0]
+    _, owner = account(app, household)
+    _, other = account(app, household, "Another owner", "member")
+    sign_in(client, owner)
+    today = now().astimezone(ZoneInfo("Australia/Sydney")).date()
+    path = "/api/care/profiles/" + str(uuid4())
+    record = str(uuid4())
+    client.put(path, json={"name": "Magic", "kind": "pet", "species": "dog"}).raise_for_status()
+    client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
+    saved = client.post(
+        path + "/routine",
+        json={
+            "id": record,
+            "category": "dental",
+            "service": "Dental cleaning",
+            "completed_on": today.isoformat(),
+        },
+    ).raise_for_status()
+    assert any(
+        item.get("routine_record_id") == record
+        for item in saved.json()["profiles"][0]["suggestions"]
+    )
+    due = today + timedelta(days=60)
+    reminder = due - timedelta(weeks=3)
+    plan = {"kind": "book", "due_on": due.isoformat(), "reminder": "lead"}
     for _ in range(2):
-        saved = client.post(path + "/routine", json=timing).raise_for_status().json()["profiles"][0]
-        assert saved["suggestions"] == []
-        assert saved["routine_care"][0]["reminder_status"] == "open"
-    (task,) = client.get("/api/tasks").json()
-    assert task["personal"]
-    assert task["title"] == "Check your private care plan"
+        board = (
+            client.put(f"{path}/routine/{record}/follow-up", json=plan).raise_for_status().json()
+        )
+        assert all(
+            item.get("routine_record_id") != record for item in board["profiles"][0]["suggestions"]
+        )
+    (task,) = client.get("/api/planner").json()["tasks"]
+    assert task["title"] == "Book dental cleaning"
+    assert task["due_on"] == due.isoformat()
+    assert task["reminders"][0]["first_at"] == f"{reminder}T09:00:00"
+    assert task["personal"] and task["private"]
+
+    event = {"id": str(uuid4()), "day": due.isoformat(), "time": "10:30", "record_id": record}
+    for _ in range(2):
+        profile = (
+            client.put(path + "/appointments", json=event).raise_for_status().json()["profiles"][0]
+        )
+        assert [item["id"] for item in profile["appointments"]] == [event["id"]]
+    diary = client.get("/api/planner").json()
+    assert diary["events"][0]["id"] == event["id"]
+    assert diary["events"][0]["for_whom"] == "Magic"
+    assert diary["tasks"][0]["status"] == "done"
+    assert diary["tasks"][0]["reminders"][0]["next_at"] is None
+    (vet,) = [item for item in profile["suggestions"] if item.get("category") == "vet"]
+    vet_event = {"id": str(uuid4()), "day": due.isoformat(), "suggestion_id": vet["id"]}
+    saved = client.put(path + "/appointments", json=vet_event).raise_for_status().json()
+    assert all(item["id"] != vet["id"] for item in saved["profiles"][0]["suggestions"])
+    refreshed = client.get("/api/care").raise_for_status().json()
+    assert all(item["id"] != vet["id"] for item in refreshed["profiles"][0]["suggestions"])
+    sign_in(client, other)
+    assert client.get("/api/planner").json()["events"] == []
+    assert client.get("/api/planner").json()["tasks"] == []
+    assert client.put(path + "/appointments", json=event).status_code == 404
+
+
+def test_startup_converts_magic_history_once_and_retires_routine_timing(secured):
+    app, client, households, settings = secured
+    household_id = households[0][0]
+    user_id, owner = account(app, household_id)
+    sign_in(client, owner)
+    today = now().astimezone(ZoneInfo("Australia/Sydney")).date()
+    profile_id = str(uuid4())
+    path = "/api/care/profiles/" + profile_id
+    dose_id, dental_id, vet_id, booster_id = (str(uuid4()) for _ in range(4))
+    history = [
+        {
+            "id": dose_id,
+            "category": "parasite",
+            "service": "NexGard Spectra",
+            "completed_on": (today - timedelta(days=28)).isoformat(),
+        },
+        {
+            "id": dental_id,
+            "category": "dental",
+            "service": "Dental cleaning",
+            "completed_on": "2026-08-05",
+        },
+        {
+            "id": vet_id,
+            "category": "vet",
+            "service": "Annual vet check; recommended vaccines given",
+            "completed_on": "2026-11-02",
+        },
+        {
+            "id": booster_id,
+            "category": "vaccination",
+            "service": "Vaccine booster",
+            "completed_on": "2026-11-20",
+        },
+    ]
+    client.put(
+        path, json={"name": "Magic", "kind": "pet", "species": "dog", "routine_care": history}
+    ).raise_for_status()
+    client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
+    scope = f"care:{household_id}:{user_id}"
+    vault = Vault(settings.secret_key_path)
+    reminder_day = today + timedelta(days=11)
+    with app.state.sessions.begin() as db:
+        row = db.get(CareAccount, (household_id, user_id))
+        data = vault.open(row.encrypted_data, scope)
+        principal = Principal(db.get(Household, household_id), user_id, "owner")
+        legacy = personal_reminder(
+            db, principal, reminder_day, "Check your private care plan", "fixture"
+        )
+        old = {entry["id"]: entry for entry in data["profiles"][profile_id]["routine_care"]}
+        old[dose_id].update(next_kind="interval", follow_up_months=1, remind=False)
+        old[dental_id].update(
+            next_kind="interval", follow_up_months=12, remind=True, reminder_task_id=legacy.id
+        )
+        old[vet_id].update(next_kind="provider", next_on="2027-11-02", remind=False)
+        row.encrypted_data = vault.seal(data, scope)
+
+    with app.state.sessions.kw["bind"].begin() as connection:
+        connection.exec_driver_sql(
+            "ALTER TABLE care_accounts DROP COLUMN routine_follow_ups_migrated"
+        )
+        connection.exec_driver_sql("DELETE FROM schema_revisions WHERE version = '022'")
+    for _ in range(2):
+        restarted = create_app(settings, start_worker=False)
+        restarted.state.sessions.kw["bind"].dispose()
+    with app.state.sessions() as db:
+        assert db.get(CareAccount, (household_id, user_id)).routine_follow_ups_migrated
+    board = client.get("/api/care").raise_for_status().json()["profiles"][0]
+    records = {entry["id"]: entry for entry in board["routine_care"]}
+    assert set(records) == {dose_id, dental_id, vet_id, booster_id}
+    assert "follow_up" not in records[booster_id]
+    assert not board["suggestions"]
+    for entry in records.values():
+        assert (
+            not {"next_kind", "next_on", "follow_up_months", "remind", "reminder_task_id"}
+            & entry.keys()
+        )
+    diary = client.get("/api/planner").json()
+    tasks = {task["care_record_id"]: task for task in diary["tasks"]}
+    assert set(tasks) == {dose_id, dental_id, vet_id}
+    assert tasks[dental_id]["due_on"] == "2027-08-05"
+    assert tasks[dental_id]["reminders"][0]["first_at"] == f"{reminder_day}T09:00:00"
+    assert records[dental_id]["follow_up"]["interval"] == {"amount": 12, "unit": "months"}
+    assert tasks[vet_id]["due_on"] == "2027-11-02"
+    assert not tasks[vet_id]["reminders"]
+    assert tasks[dose_id]["care_follow_up_kind"] == "dose"
+    assert not tasks[dose_id]["reminders"]
+    assert diary["events"] == []
+    assert client.get("/api/tasks").json()[0]["status"] == "cancelled"
+    assert client.put(f"{path}/routine/{dental_id}/next", json={}).status_code in {404, 405}
+
+    entry = {
+        "id": str(uuid4()),
+        "category": "parasite",
+        "service": "NexGard Spectra",
+        "completed_on": today.isoformat(),
+    }
+    client.post(path + "/routine", json=entry).raise_for_status()
+    tasks = client.get("/api/planner").json()["tasks"]
+    assert next(task for task in tasks if task["care_record_id"] == dose_id)["status"] == "done"

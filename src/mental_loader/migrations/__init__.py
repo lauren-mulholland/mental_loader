@@ -24,6 +24,7 @@ from mental_loader.migrations import (
     v019_codex_connection,
     v020_mcp_client_assertions,
     v021_mcp_grant_scopes,
+    v022_routine_follow_ups,
 )
 
 REVISIONS = (
@@ -48,6 +49,7 @@ REVISIONS = (
     ("019", v019_codex_connection.upgrade),
     ("020", v020_mcp_client_assertions.upgrade),
     ("021", v021_mcp_grant_scopes.upgrade),
+    ("022", v022_routine_follow_ups.upgrade),
 )
 
 

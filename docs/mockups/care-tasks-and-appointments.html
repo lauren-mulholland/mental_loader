@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care tasks and appointments</title>
+</head>
+<body>
+<div id="magic-care-preview">
+  <header class="mc-header" data-header>Care</header>
+  <main class="mc-main">
+    <div class="mc-profile" data-profile>
+      <div><h1>Magic</h1><p>Dog · New Zealand</p></div>
+      <button type="button" class="mc-primary" data-action="log">Log care</button>
+    </div>
+  <span data-editor-home hidden></span>
+  <dialog class="mc-dialog" aria-labelledby="mc-dialog-heading">
+    <div class="mc-heading"><h2 id="mc-dialog-heading"></h2><button type="button" data-action="close">Close</button></div>
+    <div data-dialog></div>
+  </dialog>
+    <p class="mc-feedback" role="status" data-status></p>
+    <div class="mc-workspace" data-care-screen>
+      <section class="mc-panel mc-work" aria-labelledby="mc-work-heading">
+        <div class="mc-heading">
+          <h2 id="mc-work-heading">Tasks and reminders</h2>
+          <button type="button" data-add>Add task</button>
+        </div>
+        <div class="mc-tabs" role="group" aria-label="Care task view">
+          <button type="button" aria-pressed="true" data-view="tasks">Tasks</button>
+          <button type="button" aria-pressed="false" data-view="reminders">Reminders</button>
+        </div>
+        <div data-work></div>
+      </section>
+      <div class="mc-agenda">
+        <section class="mc-panel" aria-labelledby="mc-appointments-heading">
+          <div class="mc-heading">
+            <h2 id="mc-appointments-heading">Appointments</h2>
+            <button type="button" data-screen="planner">Open diary</button>
+          </div>
+          <div data-appointments></div>
+        </section>
+      <section class="mc-panel mc-suggestions" aria-labelledby="mc-suggestions-heading">
+        <div class="mc-heading">
+          <h2 id="mc-suggestions-heading">Suggestions</h2>
+          <button type="button" data-action="refresh">Refresh</button>
+        </div>
+        <div data-suggestions></div>
+      </section>
+      </div>
+      <section class="mc-panel mc-history" aria-labelledby="mc-history-heading">
+        <div class="mc-heading">
+          <h2 id="mc-history-heading">Care history</h2>
+          <label class="mc-filter"><span class="mc-sr">Category</span>
+            <select data-category>
+              <option value="">All categories</option>
+              <option>Vet checks</option><option>Vaccinations</option><option>Dental</option>
+              <option>Parasite prevention</option><option>Other</option>
+            </select>
+          </label>
+        </div>
+        <div data-history></div>
+      </section>
+    </div>
+    <section class="mc-panel" data-planner-screen hidden aria-labelledby="mc-diary-heading">
+      <div class="mc-heading">
+        <h2 id="mc-diary-heading">Diary</h2>
+        <button type="button" data-screen="care">Back to Care</button>
+      </div>
+      <div data-diary></div>
+    </section>
+  </main>
+  <nav class="mc-nav" aria-label="App navigation">
+    <button type="button" data-screen="planner">Planner</button><span>Events</span>
+    <button type="button" data-screen="care" aria-current="page">Care</button><span>Assistant</span><span>More</span>
+  </nav>
+</div>
+
+<style>
+  #magic-care-preview {
+    color-scheme: light dark;
+    --mc-bg: light-dark(#f2f6f2, #171f1b);
+    --mc-panel: light-dark(#fcfdfb, #202d26);
+    --mc-text: light-dark(#1e3027, #edf6ef);
+    --mc-muted: light-dark(#486155, #bacfc2);
+    --mc-line: light-dark(#cbd9cf, #42564a);
+    --mc-accent: light-dark(#285d49, #a7d8c1);
+    --mc-on-accent: light-dark(#ffffff, #132f23);
+    --mc-active: light-dark(#e7f2eb, #2c4538);
+    background: var(--mc-bg);
+    border: 1px solid var(--mc-line);
+    border-radius: 18px;
+    color: var(--mc-text);
+    font: 400 14px/1.45 system-ui, sans-serif;
+    overflow: clip;
+  }
+  #magic-care-preview * { box-sizing: border-box; }
+  #magic-care-preview h1, #magic-care-preview h2, #magic-care-preview h3, #magic-care-preview p { margin: 0; }
+  #magic-care-preview h1, #magic-care-preview h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.18; }
+  #magic-care-preview h1 { font-size: 31px; }
+  #magic-care-preview h2 { font-size: 22px; }
+  #magic-care-preview h3 { font-size: 13px; font-weight: 650; color: var(--mc-muted); }
+  #magic-care-preview p { color: var(--mc-muted); }
+  #magic-care-preview strong { font-weight: 650; overflow-wrap: anywhere; }
+  #magic-care-preview .mc-header { padding: 14px clamp(12px, 3vw, 28px); border-bottom: 1px solid var(--mc-line); color: var(--mc-accent); font-weight: 650; }
+  #magic-care-preview .mc-main { padding: clamp(12px, 3vw, 28px); }
+  #magic-care-preview .mc-profile, #magic-care-preview .mc-heading, #magic-care-preview .mc-line, #magic-care-preview .mc-actions {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+  }
+  #magic-care-preview .mc-profile { margin-bottom: 16px; }
+  #magic-care-preview .mc-feedback:not(:empty) { margin-bottom: 12px; color: var(--mc-accent); }
+  #magic-care-preview [hidden] { display: none !important; }
+  #magic-care-preview .mc-agenda { display: grid; gap: 14px; min-width: 0; }
+  #magic-care-preview .mc-booking-reminder { display: grid; gap: 8px; border: 1px solid var(--mc-line); border-radius: 10px; padding: 9px 10px 11px; margin: 5px 0 0; min-width: 0; }
+  #magic-care-preview .mc-booking-reminder legend { font-weight: 650; padding: 0 4px; }
+  #magic-care-preview .mc-reminder-date { font-weight: 620; }
+  #magic-care-preview .mc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #magic-care-preview .mc-choices { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
+  #magic-care-preview .mc-choices legend { margin-bottom: 7px; }
+  #magic-care-preview .mc-dialog label.mc-choice { display: flex; align-items: center; min-height: 44px; gap: 9px; padding: 0 9px; border: 1px solid var(--mc-line); border-radius: 9px; }
+  #magic-care-preview .mc-choice input { flex: 0 0 auto; accent-color: var(--mc-accent); }
+  #magic-care-preview .mc-choice:has(input:checked) { background: var(--mc-active); border-color: var(--mc-accent); }
+  #magic-care-preview .mc-workspace { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 14px; }
+  #magic-care-preview .mc-panel { background: var(--mc-panel); border: 1px solid var(--mc-line); border-radius: 16px; padding: clamp(12px, 2vw, 19px); min-width: 0; }
+  #magic-care-preview .mc-history { grid-column: 1 / -1; }
+  #magic-care-preview .mc-heading { margin-bottom: 13px; }
+  #magic-care-preview .mc-line { border-top: 1px solid var(--mc-line); padding: 9px 0; align-items: center; }
+  #magic-care-preview .mc-line:last-child { padding-bottom: 0; }
+  #magic-care-preview .mc-line small, #magic-care-preview small { display: block; color: var(--mc-muted); }
+  #magic-care-preview .mc-line > div { flex: 1 1 180px; min-width: 0; }
+  #magic-care-preview button, #magic-care-preview input, #magic-care-preview select {
+    font: inherit; min-height: 44px; color: var(--mc-text); background: var(--mc-panel);
+    border: 1px solid var(--mc-line); border-radius: 9px; padding: 7px 11px; max-width: 100%;
+  }
+  #magic-care-preview button { color: var(--mc-accent); font-weight: 620; }
+  #magic-care-preview button.mc-primary { color: var(--mc-on-accent); background: var(--mc-accent); border-color: var(--mc-accent); }
+  #magic-care-preview button[aria-pressed="true"] { background: var(--mc-active); color: var(--mc-text); border-color: var(--mc-accent); }
+  #magic-care-preview button:focus-visible, #magic-care-preview summary:focus-visible,
+  #magic-care-preview input:focus-visible, #magic-care-preview select:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 2px; }
+  #magic-care-preview .mc-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px; }
+  #magic-care-preview .mc-group { margin: 12px 0; }
+  #magic-care-preview .mc-group h3 { margin-bottom: 5px; }
+  #magic-care-preview details { border-top: 1px solid var(--mc-line); margin-top: 10px; padding-left: 3px; }
+  #magic-care-preview details details { margin-left: 10px; }
+  #magic-care-preview summary { min-height: 44px; padding: 11px 2px; font-weight: 620; color: var(--mc-accent); }
+  #magic-care-preview .mc-actions { justify-content: flex-start; }
+  #magic-care-preview .mc-nav { display: flex; flex-wrap: wrap; justify-content: space-around; padding: 8px; gap: 2px; border-top: 1px solid var(--mc-line); background: var(--mc-panel); color: var(--mc-muted); }
+  #magic-care-preview .mc-nav span, #magic-care-preview .mc-nav button { display: grid; align-items: center; padding: 7px 5px; font-size: 12px; border: 0; }
+  #magic-care-preview .mc-nav [aria-current] { color: var(--mc-accent); background: var(--mc-active); border-radius: 8px; font-weight: 650; }
+  #magic-care-preview .mc-dialog {
+    position: relative; inset: auto; width: 100%; max-width: none; max-height: none;
+    margin: 10px 0 14px;
+    scroll-margin-block-start: 12px;
+    background: var(--mc-panel); color: var(--mc-text); border: 1px solid var(--mc-line);
+    border-radius: 16px; padding: 16px;
+  }
+  #magic-care-preview .mc-dialog form, #magic-care-preview .mc-dialog label { display: grid; gap: 6px; min-width: 0; }
+  #magic-care-preview .mc-dialog form, #magic-care-preview .mc-dialog [data-dialog] { display: grid; gap: 12px; }
+  #magic-care-preview .mc-dialog label[hidden] { display: none; }
+  #magic-care-preview .mc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 600px) {
+    #magic-care-preview .mc-workspace { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('magic-care-preview');
+  const get = selector => root.querySelector(selector);
+  const dialog = get('dialog');
+  const dialogBody = get('[data-dialog]');
+  const editorHome = get('[data-editor-home]');
+  const today = '2026-12-31';
+  const earliestReminder = '2027-01-01';
+  const categories = ['Vet checks', 'Vaccinations', 'Dental', 'Parasite prevention', 'Other'];
+  const suggestion = { title: 'Confirm timing for a blood test', source: 'Saved test plan · No date recorded' };
+  const initial = {
+    tasks: [
+      { id: 'parasite', title: 'Give parasite treatment', service: 'NexGard Spectra parasite treatment', category: 'Parasite prevention', kind: 'dose', due: '2027-01-02', target: '2027-01-02' },
+      { id: 'dental', title: 'Book dental cleaning', service: 'Dental cleaning', category: 'Dental', kind: 'book', target: '2027-08-05', due: '2027-08-05', reminder: '2027-07-15', reminderMode: '3' },
+      { id: 'vet', title: 'Book annual vet check', service: 'Annual vet check', category: 'Vet checks', kind: 'book', target: '2027-11-02', due: '2027-11-02' },
+    ],
+    history: [
+      { id: 'old-parasite', title: 'NexGard Spectra parasite treatment', category: 'Parasite prevention', day: '2026-12-02', task: 'parasite' },
+      { id: 'old-booster', title: 'Vaccine booster', category: 'Vaccinations', day: '2026-11-20' },
+      { id: 'old-vet', title: 'Annual vet check', category: 'Vet checks', day: '2026-11-02', note: 'Recommended vaccines given', task: 'vet' },
+      { id: 'old-dental', title: 'Dental cleaning', category: 'Dental', day: '2026-08-05', task: 'dental' },
+    ],
+    appointments: [
+      { id: 'nurse', title: 'Vet nurse check', category: 'Vet checks', day: '2027-01-06', time: '15:30', location: '' },
+    ],
+    suggestion: 'open',
+  };
+  let state = structuredClone(initial);
+  let view = 'tasks';
+  let filter = '';
+  let screen = 'care';
+  let opener;
+  let launcher;
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button && !dialog.contains(button)) launcher = button;
+  }, true);
+  const expanded = new Set();
+  const dayLabel = day => new Intl.DateTimeFormat('en-NZ', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(day + 'T00:00:00Z'));
+  const monthLabel = month => new Intl.DateTimeFormat('en-NZ', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(month + '-01T00:00:00Z'));
+  const make = (tag, value = '', className = '') => {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    node.className = className;
+    return node;
+  };
+  const button = (label, action, primary = false) => {
+    const node = make('button', label, primary ? 'mc-primary' : '');
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  };
+  function row(title, subtitle, ...actions) {
+    const item = make('div', '', 'mc-line');
+    const copy = make('div');
+    copy.append(make('strong', title), make('small', subtitle));
+    item.append(copy, ...actions);
+    return item;
+  }
+  function disclosure(label, key, children) {
+    const details = make('details');
+    details.open = expanded.has(key);
+    details.ontoggle = () => details.open ? expanded.add(key) : expanded.delete(key);
+    details.append(make('summary', label), ...children);
+    return details;
+  }
+  function taskTiming(task) {
+    if (task.closed) return (task.appointment ? 'Appointment booked' : 'Care logged · ' + dayLabel(task.closed));
+    if (task.kind === 'dose') return 'Give on ' + dayLabel(task.due);
+    if (task.kind === 'book' && task.due && task.due !== task.target) {
+      return 'Arrange by ' + dayLabel(task.due) + (task.target && task.target !== task.due ? ' · Care due ' + dayLabel(task.target) : '');
+    }
+    return task.due ? 'Care due ' + dayLabel(task.due) : 'No date set';
+  }
+  function renderWork() {
+    const host = get('[data-work]');
+    const open = state.tasks.filter(task => !task.closed);
+    const active = view === 'tasks' ? open : open.filter(task => task.reminder);
+    const effective = task => view === 'reminders' ? task.reminder :
+      [task.due, task.reminder].filter(Boolean).sort()[0] || '';
+    const sorted = active.sort((a, b) => effective(a).localeCompare(effective(b)));
+    const taskRow = task => row(task.title,
+      view === 'reminders' ? 'Notify on ' + dayLabel(task.reminder) + ' at 9 am'
+        : taskTiming(task) + (task.reminder && !task.closed ? (task.kind === 'book' ? ' · Remind to book ' : ' · Reminder ') + dayLabel(task.reminder) : ''),
+      ...(task.kind === 'dose' && !task.closed && view === 'tasks'
+        ? [button('Log dose', () => editCare({task})), button('Open', () => openTask(task))]
+        : [button('Open', () => openTask(task))]));
+    host.replaceChildren();
+    const groups = [
+      ['Today & overdue', task => effective(task) && effective(task) <= today],
+      ['Next 7 days', task => effective(task) > today && effective(task) <= '2027-01-07'],
+      ['No date', task => !effective(task)],
+    ];
+    for (const [label, includes] of groups) {
+      const tasks = sorted.filter(includes);
+      if (!tasks.length) continue;
+      const section = make('section', '', 'mc-group');
+      section.append(make('h3', label), ...tasks.map(taskRow));
+      host.append(section);
+    }
+    if (!host.children.length) host.append(make('p', active.length ? 'Nothing due soon.'
+      : view === 'tasks' ? 'No open tasks.' : 'No reminders scheduled.'));
+    const later = sorted.filter(task => effective(task) > '2027-01-07');
+    if (later.length) {
+      const months = [...new Set(later.map(task => effective(task).slice(0, 7)))];
+      host.append(disclosure('Later · ' + later.length, view + '-later', months.map(month =>
+        disclosure(monthLabel(month), view + '-' + month,
+          later.filter(task => effective(task).startsWith(month)).map(taskRow)))));
+    }
+    const closed = state.tasks.filter(task => task.closed);
+    if (view === 'tasks' && closed.length) {
+      host.append(disclosure('Completed tasks · ' + closed.length, 'closed', closed.map(taskRow)));
+    }
+  }
+  function render() {
+    if (dialog.open) closeEditor(false);
+    root.querySelectorAll('[data-view]').forEach(node =>
+      node.setAttribute('aria-pressed', String(node.dataset.view === view)));
+    get('[data-add]').textContent = view === 'tasks' ? 'Add task' : 'Add reminder';
+    renderWork();
+    renderAppointments();
+    get('[data-suggestions]').replaceChildren(state.suggestion === 'open'
+      ? row(suggestion.title, suggestion.source, button('Review', reviewSuggestion))
+      : make('p', 'No suggestions to review.'));
+    const history = state.history.filter(entry => !filter || entry.category === filter)
+      .sort((a, b) => b.day.localeCompare(a.day));
+    get('[data-history]').replaceChildren(...(history.length ? history.map(entry => {
+      const task = state.tasks.find(item => item.id === entry.task);
+      const event = state.appointments.find(item => item.id === (entry.appointment || task?.appointment));
+      const details = [entry.category, entry.day && dayLabel(entry.day), entry.note,
+        event?.day && 'Booked ' + dayLabel(event.day),
+        !event && task?.target && (task.kind === 'book' ? 'Follow-up due ' : 'Next dose ') + dayLabel(task.target),
+      ].filter(Boolean).join(' · ');
+      const dose = entry.category === 'Parasite prevention';
+      const action = event ? button('View appointment', () => openAppointment(event))
+        : task ? button('View follow-up', () => openTask(task))
+          : button(dose ? 'Schedule next dose' : 'Set follow-up', () => setFollowUp(entry, {dose}));
+      const historyItem = row(entry.title, details, action);
+      historyItem.dataset.entry = entry.id;
+      return historyItem;
+    }) : [make('p', 'No recorded care in this category.')]));
+  }
+  function commit(message) {
+    closeEditor();
+    const messageNode = get('[data-status]');
+    messageNode.textContent = message;
+    const previousFocus = document.activeElement;
+    render();
+    if (!root.contains(previousFocus)) {
+      get(screen === 'care' ? '.mc-tabs [aria-pressed="true"]' : '[data-planner-screen] button').focus();
+    }
+    persist();
+  }
+  function persist() {
+    window.openai?.setWidgetState?.({modelContent: null, privateContent: {state}})?.catch(() => {});
+  }
+  function closeEditor(restoreFocus = true) {
+    dialog.close();
+    editorHome.after(dialog);
+    if (restoreFocus && root.contains(opener)) opener.focus({preventScroll: true});
+  }
+  function show(title, ...children) {
+    get('#mc-dialog-heading').textContent = title;
+    dialogBody.replaceChildren(...children);
+    if (!dialog.open) {
+      opener = root.contains(launcher) ? launcher : document.activeElement;
+      const anchor = opener?.closest('.mc-line, .mc-profile, .mc-heading') || editorHome;
+      anchor.after(dialog);
+      dialog.show();
+    }
+    const first = dialogBody.querySelector('form:not([hidden]) input:not(:disabled), fieldset input:checked, form:not([hidden]) select:not(:disabled), button')
+      || get('[data-action="close"]');
+    first.focus({preventScroll: true});
+    dialog.scrollIntoView({block: 'start'});
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (dialog.open && dialog.contains(document.activeElement)) dialog.scrollIntoView({block: 'start'});
+    }));
+  }
+  function field(label, input) {
+    const node = make('label');
+    node.append(make('span', label), input);
+    return node;
+  }
+  function input(type, value = '', required = false) {
+    const control = make('input');
+    Object.assign(control, {type, value, required});
+    return control;
+  }
+  function select(options, value = '') {
+    const control = make('select');
+    control.append(...options.map(item => Array.isArray(item) ? new Option(item[1], item[0]) : new Option(item, item)));
+    control.value = value;
+    return control;
+  }
+  function form(action, onSubmit, ...fields) {
+    const node = make('form');
+    const submit = make('button', action, 'mc-primary');
+    submit.type = 'button';
+    node.append(...fields, submit);
+    submit.onclick = () => { if (node.reportValidity()) onSubmit(); };
+    node.onkeydown = event => {
+      if (event.key === 'Enter' && event.target.matches('input')) {
+        event.preventDefault();
+        submit.click();
+      }
+    };
+    return node;
+  }
+  function addTask({service, category, kind, target = '', due = target, title, fromSuggestion = false}) {
+    const task = {
+      id: 'task-' + crypto.randomUUID(), service, category, kind, target, due,
+      title: title || (kind === 'book' ? 'Book ' + service : kind === 'confirm' ? 'Confirm timing for ' + service : 'Follow up on ' + service),
+    };
+    state.tasks.push(task);
+    if (fromSuggestion) state.suggestion = 'task';
+    return task;
+  }
+  function dateAfter(day, amount, unit) {
+    const result = new Date(day + 'T00:00:00Z');
+    if (unit === 'months') {
+      const visitDay = result.getUTCDate();
+      result.setUTCDate(1);
+      result.setUTCMonth(result.getUTCMonth() + amount + 1);
+      result.setUTCDate(0);
+      result.setUTCDate(Math.min(visitDay, result.getUTCDate()));
+    } else {
+      result.setUTCDate(result.getUTCDate() + amount * (unit === 'weeks' ? 7 : 1));
+    }
+    return result.toISOString().slice(0, 10);
+  }
+  function timingEditor(record, dose) {
+    const mode = select([['date', 'On a specific date'], ['interval', 'After the last ' + (dose ? 'dose' : 'visit')]], 'date');
+    const date = input('date', '', true);
+    date.min = record.day;
+    const amount = input('number', '1', true);
+    Object.assign(amount, {min: '1', max: '120', step: '1'});
+    const unit = select(['days', 'weeks', 'months'], 'months');
+    const fixed = field(dose ? 'Date to give it' : 'Follow-up due date', date);
+    const interval = make('div', '', 'mc-fields');
+    interval.append(field('Amount', amount), field('Unit', unit));
+    const preview = make('small');
+    preview.setAttribute('aria-live', 'polite');
+    const selectedDay = () => mode.value === 'date' ? date.value :
+      amount.validity.valid ? dateAfter(record.day, amount.valueAsNumber, unit.value) : '';
+    const update = () => {
+      const relative = mode.value === 'interval';
+      fixed.hidden = date.disabled = relative;
+      interval.hidden = amount.disabled = unit.disabled = !relative;
+      preview.textContent = relative && amount.validity.valid
+        ? (dose ? 'Give on ' : 'Follow-up due ') + dayLabel(selectedDay()) : '';
+    };
+    mode.onchange = amount.oninput = unit.onchange = update;
+    update();
+    return {elements: [field(dose ? 'When is the next dose due?' : 'When is the follow-up due?', mode), fixed, interval, preview], selectedDay};
+  }
+  function bookingReminder(dueDay, task) {
+    const mode = select([
+      ['2', '2 weeks before care is due'],
+      ['3', '3 weeks before care is due'],
+      ['4', '4 weeks before care is due'],
+      ['date', 'Choose a reminder date'],
+      ['off', 'No reminder'],
+    ], task ? task.reminderMode || (task.reminder ? 'date' : 'off') : '3');
+    const custom = input('date', task?.reminder || '', true);
+    custom.min = earliestReminder;
+    const customField = field('Reminder date', custom);
+    const preview = make('p', '', 'mc-reminder-date');
+    preview.setAttribute('aria-live', 'polite');
+    const selectedDay = () => {
+      if (mode.value === 'off') return '';
+      if (mode.value === 'date') return custom.value;
+      const due = dueDay();
+      if (!due) return '';
+      const offset = dateAfter(due, -Number(mode.value), 'weeks');
+      return offset < earliestReminder ? earliestReminder : offset;
+    };
+    const update = () => {
+      customField.hidden = custom.disabled = mode.value !== 'date';
+      const day = selectedDay();
+      const due = dueDay();
+      const windowPassed = due && ['2', '3', '4'].includes(mode.value)
+        && dateAfter(due, -Number(mode.value), 'weeks') < earliestReminder;
+      preview.textContent = day ? 'Remind me to book on ' + dayLabel(day) + ' at 9 am' +
+        (windowPassed ? ' · next available time' : '')
+        : mode.value === 'off' ? 'No booking notification' :
+          mode.value === 'date' ? 'Choose the day you want the notification.' :
+            'Choose a follow-up due date to see your reminder date.';
+    };
+    mode.onchange = custom.oninput = update;
+    update();
+    const block = make('fieldset', '', 'mc-booking-reminder');
+    block.append(make('legend', 'Booking reminder'), field('When should Care remind you to book?', mode),
+      customField, preview);
+    return {block, update, selectedDay, mode};
+  }
+  function bookedFields(event, minimum) {
+    const day = input('date', event?.day || '', true);
+    day.min = minimum;
+    const time = input('time', event?.time || '');
+    const location = input('text', event?.location || '');
+    return {
+      elements: [field('Appointment date', day), field('Start time · optional', time),
+        field('Clinic or location · optional', location), make('small', 'Private appointment in Planner and Magic’s Care page.')],
+      values: () => ({day: day.value, time: time.value, location: location.value.trim()}),
+    };
+  }
+  function saveAppointment(values, {record, task, existing, fromSuggestion = false} = {}) {
+    const event = existing || {
+      id: 'appointment-' + crypto.randomUUID(),
+      title: fromSuggestion ? 'Blood test' : (record?.title || task.service),
+      category: fromSuggestion ? 'Other' : (record?.category || task.category),
+    };
+    Object.assign(event, values);
+    if (!existing) state.appointments.push(event);
+    if (record) {
+      const savedRecord = state.history.find(entry => entry.id === record.id);
+      if (savedRecord) savedRecord.appointment = event.id;
+    }
+    if (task) {
+      task.closed = today;
+      task.reminder = '';
+      task.appointment = event.id;
+    }
+    if (fromSuggestion || (event.title.toLowerCase() === 'blood test' && event.category === 'Other')) {
+      state.suggestion = 'booked';
+    }
+    commit(existing ? 'Appointment updated in Planner.' : 'Appointment added to Planner.');
+  }
+  function setFollowUp(record, {dose = false} = {}) {
+    const timing = timingEditor(record, dose);
+    const actions = make('fieldset', '', 'mc-choices');
+    actions.append(make('legend', 'What’s the plan?'));
+    const needsBooking = input('radio');
+    const alreadyBooked = input('radio');
+    for (const [control, label] of [[needsBooking, 'I need to book it'], [alreadyBooked, 'It’s already booked']]) {
+      control.name = 'booking-status';
+      const choice = make('label', '', 'mc-choice');
+      choice.append(control, make('span', label));
+      actions.append(choice);
+    }
+    needsBooking.checked = true;
+    const booked = bookedFields(null, record.day);
+    const reminder = dose ? null : bookingReminder(timing.selectedDay);
+    const bookingEditor = form(dose ? 'Save dose task' : 'Create booking task', () => {
+      const day = timing.selectedDay();
+      const task = addTask({service: record.title, category: record.category, kind: dose ? 'dose' : 'book',
+        target: day, title: dose ? 'Give parasite treatment' : undefined});
+      if (reminder) {
+        task.reminder = reminder.selectedDay();
+        task.reminderMode = reminder.mode.value;
+      }
+      const savedRecord = state.history.find(entry => entry.id === record.id);
+      if (savedRecord) savedRecord.task = task.id;
+      commit(dose ? 'Dose added to Tasks.' : task.reminder
+        ? 'Booking task added. Reminder on ' + dayLabel(task.reminder) + ' at 9 am.'
+        : 'Booking task added to Tasks.');
+    }, ...timing.elements, ...(reminder ? [reminder.block] : []));
+    if (reminder) {
+      bookingEditor.addEventListener('input', reminder.update);
+      bookingEditor.addEventListener('change', reminder.update);
+    }
+    const appointmentEditor = form('Add appointment to Planner',
+      () => saveAppointment(booked.values(), {record}), ...booked.elements);
+    const update = () => {
+      bookingEditor.hidden = !needsBooking.checked;
+      appointmentEditor.hidden = !alreadyBooked.checked;
+    };
+    actions.onchange = update;
+    update();
+    show(dose ? 'Schedule next dose' : 'Set follow-up', make('p', record.title + ' · ' + dayLabel(record.day)),
+      ...(dose ? [] : [actions]), bookingEditor, appointmentEditor);
+  }
+  function editCare({task, event, fromSuggestion = false} = {}) {
+    const dose = task?.kind === 'dose';
+    const service = input('text', task?.service || event?.title || (fromSuggestion ? 'Blood test' : ''), true);
+    service.pattern = '.*\\S.*';
+    const category = select(categories, task?.category || event?.category || 'Other');
+    const day = input('date', event?.day && event.day <= today ? event.day : today, true);
+    day.max = today;
+    const applyTo = select([['', 'None'], ...state.tasks.filter(item => !item.closed)
+      .map(item => [item.id, item.title])], task?.id || '');
+    const save = followUp => {
+      const finished = state.tasks.find(item => item.id === applyTo.value);
+      const entry = {id: 'visit-' + crypto.randomUUID(), title: service.value.trim(), category: category.value, day: day.value};
+      state.history.push(entry);
+      if (finished) {
+        finished.closed = day.value;
+        finished.reminder = '';
+      }
+      if (event) event.logged = day.value;
+      if (fromSuggestion || (entry.category === 'Other' && entry.day >= '2026-12-27'
+        && entry.title.toLowerCase() === 'blood test')) state.suggestion = 'logged';
+      if (followUp) {
+        filter = '';
+        get('[data-category]').value = '';
+        showScreen('care', false);
+        render();
+        get('[data-status]').textContent = dose ? 'Dose logged.' : 'Care logged.';
+        launcher = get('[data-entry="' + entry.id + '"] button');
+        setFollowUp(entry, {dose: entry.category === 'Parasite prevention'});
+        persist();
+      } else commit(dose ? 'Dose logged.' : 'Care logged.');
+    };
+    const editor = form(dose ? 'Save dose' : 'Save care', () => save(false),
+      ...(dose ? [make('p', task.service)] : [field('What was done?', service), field('Category', category)]),
+      field(dose ? 'Given on' : 'Completed on', day),
+      ...(!task && !event && applyTo.options.length > 1 ? [field('Completes follow-up', applyTo)] : []));
+    editor.append(button(dose ? 'Save and schedule next dose' : 'Save and set follow-up', () => {
+      if (editor.reportValidity()) save(true);
+    }));
+    show(dose ? 'Log dose' : 'Log completed care', editor);
+  }
+  function openTask(task) {
+    const actions = make('div', '', 'mc-actions');
+    if (task.appointment) {
+      const event = state.appointments.find(item => item.id === task.appointment);
+      if (event) actions.append(button('View appointment', () => openAppointment(event), true));
+    } else if (!task.closed) {
+      if (task.kind === 'book') {
+        actions.append(button('Mark booked', () => {
+          const booked = bookedFields(null, today);
+          show('Mark booked', make('p', task.service), form('Add appointment to Planner',
+            () => saveAppointment(booked.values(), {task}), ...booked.elements));
+        }, true));
+      } else actions.append(button(task.kind === 'dose' ? 'Log dose' : 'Log completed care', () => editCare({task}), true));
+      actions.append(button(task.reminder ? 'Edit reminder' : 'Add reminder', () => editReminder(task)));
+    }
+    const linked = state.history.find(entry => entry.task === task.id);
+    show(task.title, make('p', taskTiming(task)), ...(linked ? [
+      make('small', 'From care recorded ' + dayLabel(linked.day)),
+    ] : []), ...(task.reminder ? [make('small', (task.kind === 'book' ? 'Remind me to book on ' : 'Private reminder · ') + dayLabel(task.reminder) + ' at 9 am')] : []), actions);
+  }
+  function appointmentTiming(event) {
+    const time = event.time && new Intl.DateTimeFormat('en-NZ', {
+      hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+    }).format(new Date(event.day + 'T' + event.time + 'Z'));
+    return [dayLabel(event.day), time, event.location].filter(Boolean).join(' · ');
+  }
+  function openAppointment(event) {
+    const actions = make('div', '', 'mc-actions');
+    if (!event.logged) {
+      actions.append(button('Reschedule', () => {
+        const booked = bookedFields(event, today);
+        show('Reschedule appointment', form('Save appointment',
+          () => saveAppointment(booked.values(), {existing: event}), ...booked.elements));
+      }));
+      if (event.day <= today) {
+        actions.append(button('Log completed care', () => editCare({event}), true));
+      }
+    }
+    show(event.title, make('p', appointmentTiming(event)), make('small', 'Magic · Private' +
+      (event.logged ? ' · Care logged' : '')), actions);
+  }
+  function renderAppointments() {
+    const upcoming = state.appointments.filter(event => !event.logged)
+      .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+    const draw = (event, diary = false) => row(event.title,
+      appointmentTiming(event) + (diary ? ' · Magic · Private' : ''),
+      button('Open', () => openAppointment(event)));
+    const soon = upcoming.filter(event => event.day <= '2027-01-07');
+    const later = upcoming.filter(event => event.day > '2027-01-07');
+    const container = get('[data-appointments]');
+    const groups = [
+      ['Past and today', soon.filter(event => event.day <= today)],
+      ['Next 7 days', soon.filter(event => event.day > today)],
+    ];
+    container.replaceChildren();
+    for (const [label, events] of groups) {
+      if (!events.length) continue;
+      const section = make('section', '', 'mc-group');
+      section.append(make('h3', label), ...events.map(event => draw(event)));
+      container.append(section);
+    }
+    if (!soon.length) container.append(make('p', 'No appointments due soon.'));
+    if (later.length) container.append(disclosure('Later · ' + later.length, 'appointments-later', later.map(event => draw(event))));
+    const events = [...state.appointments].sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+    get('[data-diary]').replaceChildren(...(events.length ? events.map(event => draw(event, true)) : [make('p', 'No appointments.')]));
+  }
+  function showScreen(next, focus = true) {
+    if (dialog.open) closeEditor(false);
+    screen = next;
+    const care = next === 'care';
+    get('[data-header]').textContent = care ? 'Care' : 'Planner';
+    get('[data-care-screen]').hidden = get('[data-profile]').hidden = !care;
+    get('[data-planner-screen]').hidden = care;
+    root.querySelectorAll('.mc-nav [data-screen]').forEach(node => {
+      if (node.dataset.screen === next) node.setAttribute('aria-current', 'page');
+      else node.removeAttribute('aria-current');
+    });
+    if (focus) get(care ? '[data-action="log"]' : '[data-planner-screen] button').focus();
+  }
+  function editReminder(task) {
+    if (task.kind === 'book') {
+      const reminder = bookingReminder(() => task.target, task);
+      show('Booking reminder', make('p', task.title + ' · ' + taskTiming(task)),
+        form('Save reminder', () => {
+          task.reminder = reminder.selectedDay();
+          task.reminderMode = reminder.mode.value;
+          commit(task.reminder ? 'Booking reminder updated.' : 'Booking reminder turned off.');
+        }, reminder.block));
+      return;
+    }
+    const day = input('date', task.reminder || '', true);
+    day.min = '2027-01-01';
+    const editor = form('Save reminder', () => {
+      task.reminder = day.value;
+      commit('Reminder saved.');
+    }, field('Notify me on', day), make('small', 'Private notification at 9 am.'));
+    if (task.reminder) editor.append(button('Remove reminder', () => {
+      task.reminder = '';
+      commit('Reminder removed.');
+    }));
+    show('Reminder', make('p', task.title), editor);
+  }
+  function reviewSuggestion() {
+    const actions = make('div', '', 'mc-actions');
+    actions.append(button('Make task', () => {
+      const due = input('date');
+      show('Make follow-up task', form('Add task', () => {
+        addTask({service: 'a blood test', category: 'Other', kind: 'confirm', due: due.value, fromSuggestion: true});
+        commit('Suggestion added to tasks.');
+      }, field('Due date · optional', due)));
+    }, true), button('Already booked', () => {
+      const booked = bookedFields(null, today);
+      show('Record booked blood test', form('Add appointment to Planner',
+        () => saveAppointment(booked.values(), {fromSuggestion: true}), ...booked.elements));
+    }), button('Already done', () => editCare({fromSuggestion: true})), button('Dismiss', () => {
+      state.suggestion = 'dismissed';
+      commit('Suggestion dismissed.');
+    }));
+    show(suggestion.title, make('p', suggestion.source), actions);
+  }
+  root.querySelectorAll('[data-screen]').forEach(node => {
+    node.onclick = () => showScreen(node.dataset.screen);
+  });
+  get('[data-action="log"]').onclick = () => editCare();
+  get('[data-action="close"]').onclick = () => closeEditor();
+  dialog.onkeydown = event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeEditor();
+    }
+  };
+  get('[data-action="refresh"]').onclick = () => {
+    render();
+    const status = state.suggestion === 'open' ? '1 suggestion to review.' : 'No new suggestions.';
+    const feedback = make('small', 'Just checked · ' + status);
+    feedback.setAttribute('role', 'status');
+    get('[data-suggestions]').append(feedback);
+    get('[data-status]').textContent = '';
+  };
+  get('[data-category]').onchange = event => { filter = event.target.value; render(); };
+  root.querySelectorAll('[data-view]').forEach(node => {
+    node.onclick = () => { view = node.dataset.view; render(); };
+  });
+  get('[data-add]').onclick = () => {
+    if (view === 'tasks') {
+      const title = input('text', '', true);
+      title.pattern = '.*\\S.*';
+      const due = input('date');
+      show('Add care task', form('Add task', () => {
+        addTask({service: title.value.trim(), title: title.value.trim(), category: 'Other', kind: 'do', due: due.value});
+        commit('Task added.');
+      }, field('Task name', title), field('Due date · optional', due)));
+      return;
+    }
+    const open = state.tasks.filter(task => !task.closed);
+    if (!open.length) {
+      show('Add reminder', make('p', 'Add a task first so the reminder has something to link to.'));
+      return;
+    }
+    const task = select(open.map(item => [item.id, item.title]), open[0].id);
+    show('Add reminder', form('Set reminder date', () => editReminder(open.find(item => item.id === task.value)),
+      field('Task', task)));
+  };
+  function restore(snapshot) {
+    if (snapshot?.privateContent?.state?.appointments && snapshot.privateContent.state.history) state = snapshot.privateContent.state;
+    render();
+  }
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => {
+    if (!dialog.open && event.detail?.globals?.widgetState) restore(event.detail.globals.widgetState);
+  });
+})();
+</script>
+</body>
+</html>

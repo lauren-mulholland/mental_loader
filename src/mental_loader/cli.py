@@ -259,8 +259,18 @@ def main():
 
         diagnostics()
     elif args.command == "migrate":
-        engine, _ = database(Settings().database_url)
-        engine.dispose()
+        from mental_loader.appointments import Appointments
+        from mental_loader.care import Care
+        from mental_loader.planner import Planner
+
+        settings = Settings()
+        engine, sessions = database(settings.database_url)
+        try:
+            care = Care(sessions, settings)
+            care.planner = Planner(sessions, settings, care, Appointments(sessions, settings))
+            care.migrate_routine_follow_ups()
+        finally:
+            engine.dispose()
         print("Database migrations applied.")
     elif args.command == "init-secrets":
         from mental_loader.security import Vault

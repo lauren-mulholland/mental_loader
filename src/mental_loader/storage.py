@@ -330,6 +330,7 @@ class CareAccount(Base):
     household_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     encrypted_data: Mapped[str] = mapped_column(Text)
+    routine_follow_ups_migrated: Mapped[bool] = mapped_column(default=True)
 
 
 class CareMcpAccess(Base):
