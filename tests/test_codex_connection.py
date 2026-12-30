@@ -5,6 +5,7 @@ from datetime import timedelta
 from hashlib import sha256
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from test_accounts import account
 from test_care_mcp import rpc, tools
 from test_conversations import sign_in
@@ -12,25 +13,29 @@ from test_phase2_security import secured as secured  # noqa: F401
 
 from mental_loader.accounts import revoke_account_access
 from mental_loader.codex_oauth import MCP_PATH, OAUTH_PATH, RESOURCE_METADATA
+from mental_loader.config import Settings
 from mental_loader.storage import McpConnection, User, now
 
 CALLBACK = "http://127.0.0.1:49151/callback"
+MUSE_CALLBACK = "https://agent.meta.ai/api/hatch/oauth/callback"
 VERIFIER = "synthetic-oauth-code-verifier-with-at-least-43-characters"
 CHALLENGE = base64.urlsafe_b64encode(sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
 CONSENT = "/api/codex/authorization"
 CONNECTION = "/api/codex/connection"
 
 
-def register(client, callback="http://127.0.0.1/callback"):
+def register(client, callback="http://127.0.0.1/callback", application_type="native"):
     response = client.post(
         OAUTH_PATH + "/register",
         json={
             "redirect_uris": [callback],
             "grant_types": ["authorization_code", "refresh_token"],
+            "application_type": application_type,
         },
         headers={"origin": ""},
     )
     assert response.status_code == 201, response.text
+    assert response.json()["application_type"] == application_type
     return response.json()["client_id"]
 
 
@@ -50,7 +55,7 @@ def begin(client, client_id, **overrides):
     )
 
 
-def decide(client, *, allow=True, care=False):
+def decide(client, *, allow=True, care=False, redirect_uri=CALLBACK):
     pending = client.get(CONSENT)
     assert pending.is_success, pending.text
     choice = client.post(
@@ -63,8 +68,7 @@ def decide(client, *, allow=True, care=False):
     )
     assert choice.is_success, choice.text
     callback = urlsplit(choice.json()["return_to"])
-    assert callback.scheme == "http" and callback.netloc == "127.0.0.1:49151"
-    assert callback.path == "/callback"
+    assert callback._replace(query="").geturl() == redirect_uri
     fields = parse_qs(callback.query)
     assert fields["state"] == ["test-state"]
     assert fields["iss"] == ["http://localhost:8000"]
@@ -218,3 +222,49 @@ def test_codex_rejects_bad_requests_and_revokes_on_replay_and_recovery(secured):
     assert (
         refresh(client, registration, current["refresh_token"]).json()["error"] == "invalid_grant"
     )
+
+
+def test_muse_callback_authorizes_with_pkce_and_exact_redirect(secured, monkeypatch):
+    app, client, households, settings = secured
+    _, access = account(app, households[0][0])
+    sign_in(client, access)
+    registration = register(client, MUSE_CALLBACK, application_type="web")
+    other_callback = "https://agent.example/oauth/callback"
+    monkeypatch.setenv("MCP_OAUTH_HTTPS_CALLBACKS", f'["{MUSE_CALLBACK}","{other_callback}"]')
+    settings.mcp_oauth_https_callbacks = Settings(_env_file=None).mcp_oauth_https_callbacks
+    other = register(client, other_callback, application_type="web")
+    assert begin(client, other, redirect_uri=other_callback).is_redirect
+    assert begin(client, registration, redirect_uri=other_callback).status_code == 400
+    assert begin(client, register(client), redirect_uri=MUSE_CALLBACK).status_code == 400
+
+    assert begin(client, registration, redirect_uri=MUSE_CALLBACK, scope="planner").is_redirect
+    code = decide(client, redirect_uri=MUSE_CALLBACK)["code"][0]
+    request = dict(
+        grant_type="authorization_code",
+        client_id=registration,
+        code=code,
+        code_verifier=VERIFIER,
+    )
+    assert exchange(client, **request, redirect_uri=MUSE_CALLBACK + "/").status_code == 400
+    token = exchange(client, **request, redirect_uri=MUSE_CALLBACK)
+    assert token.is_success, token.text
+    assert token.json()["scope"] == "planner"
+    assert rpc(client, MCP_PATH, token.json()["access_token"], "tools/list").is_success
+
+
+@pytest.mark.parametrize(
+    "callback",
+    [
+        MUSE_CALLBACK + "/",
+        MUSE_CALLBACK + "?mode=other",
+        MUSE_CALLBACK.replace("https://", "http://"),
+        MUSE_CALLBACK.replace("agent.meta.ai", "agent.meta.ai.example"),
+    ],
+)
+def test_rejects_unapproved_hosted_callbacks(secured, callback):
+    _, client, _, _ = secured
+    response = client.post(OAUTH_PATH + "/register", json={"redirect_uris": [callback]})
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_redirect_uri"
+    registration = register(client, MUSE_CALLBACK)
+    assert begin(client, registration, redirect_uri=callback).status_code == 400

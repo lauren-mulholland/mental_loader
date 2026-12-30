@@ -21,6 +21,12 @@ or use `codex mcp login mental-loader` if Codex asks you to authenticate separat
 codex mcp add mental-loader --url 'https://YOUR-APP/mcp/personal'
 ```
 
+## Connect Muse or another MCP client
+
+Add the same `/mcp/personal` URL as a Streamable HTTP server in the agent. Muse's hosted OAuth callback, `https://agent.meta.ai/api/hatch/oauth/callback`, is approved by default. Start authentication in the agent, then sign in to Mental Loader and choose whether to grant access. The consent screen currently uses the Codex label for this shared connection flow.
+
+For another hosted client, set `MCP_OAUTH_HTTPS_CALLBACKS` on the Web service to a JSON array of exact HTTPS callback URLs, then restart the service. The array replaces the default list, so include Muse's callback if you still use it. Use only callback URLs you trust. Each URL must be at most 256 characters and contain no query, fragment, or credentials. Local loopback clients continue to work independently of this list. Hosted clients must support dynamic client registration as public OAuth clients and use the authorization-code flow with S256 PKCE. See [OAuth redirect matching](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1).
+
 ## Import health appointment history
 
 If using Mental Loader as the calendar source, connect Google Calendar in

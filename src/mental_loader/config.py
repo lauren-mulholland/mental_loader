@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,23 @@ class Settings(BaseSettings):
         return value
 
     public_origin: str = "http://localhost:8000"
+    mcp_oauth_https_callbacks: list[str] = ["https://agent.meta.ai/api/hatch/oauth/callback"]
+
+    @field_validator("mcp_oauth_https_callbacks")
+    @classmethod
+    def validate_mcp_oauth_https_callbacks(cls, callbacks: list[str]) -> list[str]:
+        for callback in callbacks:
+            if (
+                not callback.startswith("https://")
+                or len(callback) > 256
+                or any(not 33 <= ord(char) <= 126 or char in "\\?#" for char in callback)
+            ):
+                raise ValueError("Use an HTTPS callback URL without a query or fragment.")
+            url = urlsplit(callback)
+            if not url.hostname or url.username is not None or url.port == 0:
+                raise ValueError("Use an HTTPS callback URL with a host and no credentials.")
+        return callbacks
+
     cookie_secure: bool = False
     allow_legacy_login: bool = True
     hosted_mode: bool = False

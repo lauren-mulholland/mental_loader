@@ -130,24 +130,35 @@ class CodexOAuth:
             or body.application_type not in {"native", "web"}
         ):
             raise OAuthError("invalid_client_metadata", "Use a public authorization-code client.")
-        if not all(callback_parts(uri) for uri in body.redirect_uris):
-            raise OAuthError("invalid_redirect_uri", "Use a local loopback callback URL.")
+        if not all(self.callback_key(uri) for uri in body.redirect_uris):
+            raise OAuthError(
+                "invalid_redirect_uri", "Use a loopback or approved HTTPS callback URL."
+            )
         return {
             "client_id": self.seal({"redirects": body.redirect_uris}, "codex-client"),
             "redirect_uris": body.redirect_uris,
             "token_endpoint_auth_method": "none",
             "response_types": ["code"],
             "grant_types": ["authorization_code", "refresh_token"],
-            "application_type": "native",
+            "application_type": body.application_type,
         }
+
+    def callback_key(self, uri):
+        if uri in self.settings.mcp_oauth_https_callbacks:
+            return uri
+        return callback_parts(uri)
 
     def begin(self, params):
         client_id = params.get("client_id", "")
         client = self.open(client_id, "codex-client")
         redirect_uri = params.get("redirect_uri", "")
-        redirect = callback_parts(redirect_uri)
-        if not client or not redirect or redirect not in map(callback_parts, client["redirects"]):
-            raise OAuthError("invalid_request", "Start authentication again from Codex.")
+        redirect = self.callback_key(redirect_uri)
+        if (
+            not client
+            or not redirect
+            or redirect not in map(self.callback_key, client["redirects"])
+        ):
+            raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
         scope = set(params.get("scope", "planner care").split())
         if (
             params.get("response_type") != "code"
@@ -155,7 +166,7 @@ class CodexOAuth:
             or not CHALLENGE.fullmatch(params.get("code_challenge", ""))
             or len(params.get("state", "")) > 512
         ):
-            raise OAuthError("invalid_request", "Start authentication again from Codex.")
+            raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
         self.check_resource(params)
         if "planner" not in scope or not scope <= SCOPES:
             raise OAuthError("invalid_scope", "Request Planner access with optional Care access.")
@@ -241,7 +252,7 @@ class CodexOAuth:
     def exchange(self, params):
         client_id = params.get("client_id", "")
         if not self.open(client_id, "codex-client"):
-            raise OAuthError("invalid_client", "Authenticate again from Codex.")
+            raise OAuthError("invalid_client", "Authenticate again from your MCP client.")
         self.check_resource(params)
         client_hash = digest(client_id)
         kind = params.get("grant_type")
@@ -259,7 +270,7 @@ class CodexOAuth:
                 raise
             result = None
         if result is None:
-            raise OAuthError("invalid_grant", "Authenticate again from Codex.")
+            raise OAuthError("invalid_grant", "Authenticate again from your MCP client.")
         return result
 
     def redeem(self, params, client_hash):
