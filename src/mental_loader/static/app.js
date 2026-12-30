@@ -334,6 +334,7 @@ function showAuthPanel(id, focus = false) {
 }
 
 async function showCodexConsent() {
+  $('#codex-consent-heading').textContent = 'Review connection request';
   showHouseholdPanel('codex-consent-panel');
   $('#codex-consent-form').hidden = true;
   $('#codex-consent-account').hidden = true;
@@ -341,6 +342,16 @@ async function showCodexConsent() {
   authFeedback('#codex-consent-feedback');
   try {
     codexConsent = await api('/api/codex/authorization');
+    const muse = codexConsent.agent === 'Muse';
+    $('#codex-consent-heading').textContent = muse
+      ? 'Allow Muse access?' : 'Allow this MCP client access?';
+    $('#codex-consent-started').textContent = muse
+      ? 'Continue if you started this connection in Muse.'
+      : 'Continue if you started this connection in your MCP client.';
+    $('#codex-consent-replacement').textContent = muse
+      ? 'Connecting Muse will replace your current MCP connection.'
+      : 'Allowing access will replace your current MCP connection.';
+    $('#codex-consent-replacement').hidden = !codexConsent.replaces_connection;
     $('#codex-consent-user').textContent = codexConsent.user;
     $('#codex-consent-household').textContent = codexConsent.household;
     $('#codex-consent-account').hidden = false;
@@ -383,6 +394,9 @@ async function loadCodexConnection() {
     $('#codex-server-url').value = data.url;
     $('#codex-settings-setup').hidden = data.connected;
     $('#codex-settings-connected').hidden = !data.connected;
+    $('#codex-connection-name').textContent = data.agent ? `${data.agent} connected` : 'Connected';
+    $('#codex-disconnect-heading').textContent = data.agent
+      ? `Disconnect ${data.agent}?` : 'Disconnect agent?';
     $('#codex-connection-access').textContent = data.care
       ? 'Access to Planner events and private Care.'
       : 'Access to Planner events.';
@@ -417,7 +431,7 @@ $('#codex-disconnect-form').onsubmit = async (event) => {
     await api('/api/codex/connection', {method: 'DELETE'});
     $('#codex-disconnect-dialog').close();
     await loadCodexConnection();
-    $('#codex-settings-feedback').textContent = 'Codex disconnected.';
+    $('#codex-settings-feedback').textContent = 'Agent disconnected.';
     $('#copy-codex-url').focus();
   } catch (error) {
     authFeedback('#codex-disconnect-feedback', error.message);

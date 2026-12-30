@@ -53,7 +53,9 @@ from mental_loader.codex_oauth import (
     CONSENT_PATH,
     MCP_PATH,
     OAUTH_PATH,
+    POPPY_DISCOVERY,
     RESOURCE_METADATA,
+    ROOT_RESOURCE_METADATA,
     CodexOAuth,
     Consent,
     OAuthError,
@@ -119,7 +121,7 @@ from mental_loader.worker import (
 
 STATIC = Path(__file__).parent / "static"
 MCP_PATHS = {"/mcp", "/mcp/care", "/mcp/planner", MCP_PATH}
-OAUTH_CLIENT_POSTS = {OAUTH_PATH + "/register", OAUTH_PATH + "/token"}
+OAUTH_CLIENT_POSTS = {OAUTH_PATH + path for path in ("/register", "/token", "/revoke")}
 CONSENT_COOKIE_PATH = "/api/codex"
 
 
@@ -343,8 +345,8 @@ def create_app(settings=None, start_worker=True):
     async def oauth_error(request, error):
         if request.url.path == OAUTH_PATH + "/authorize":
             return HTMLResponse(
-                "<h1>Couldn’t connect Codex</h1>"
-                "<p>Return to Codex and select Authenticate again.</p>",
+                "<h1>Couldn’t connect your agent</h1>"
+                "<p>Return to your MCP client and start authentication again.</p>",
                 status_code=400,
             )
         return JSONResponse(
@@ -620,6 +622,14 @@ def create_app(settings=None, start_worker=True):
     def codex_resource_metadata():
         return codex.resource_metadata()
 
+    @app.get(POPPY_DISCOVERY)
+    def poppy_discovery():
+        return codex.poppy_discovery()
+
+    @app.get(ROOT_RESOURCE_METADATA)
+    def poppy_resource_metadata():
+        return codex.root_resource_metadata()
+
     @app.get("/.well-known/oauth-authorization-server")
     def codex_authorization_metadata():
         return codex.server_metadata()
@@ -651,12 +661,11 @@ def create_app(settings=None, start_worker=True):
         )
         return response
 
-    @app.post(OAUTH_PATH + "/token")
-    async def codex_exchange(request: Request):
+    async def oauth_form(request):
         if request.headers.get("content-type", "").split(";", 1)[0] != (
             "application/x-www-form-urlencoded"
         ):
-            raise OAuthError("invalid_request", "Send form-encoded token parameters.")
+            raise OAuthError("invalid_request", "Send form-encoded OAuth parameters.")
         try:
             pairs = parse_qsl(
                 (await request.body()).decode("utf-8"),
@@ -666,12 +675,27 @@ def create_app(settings=None, start_worker=True):
                 max_num_fields=20,
             )
         except ValueError as error:
-            raise OAuthError("invalid_request", "Check the token parameters.") from error
-        return await asyncio.to_thread(codex_token_response, request, single_oauth_params(pairs))
+                raise OAuthError("invalid_request", "Check the OAuth parameters.") from error
+        return single_oauth_params(pairs)
+
+    @app.post(OAUTH_PATH + "/token")
+    async def codex_exchange(request: Request):
+        return await asyncio.to_thread(codex_token_response, request, await oauth_form(request))
 
     def codex_token_response(request, params):
         quota(f"codex-token:{request.client.host}", 120)
         return JSONResponse(codex.exchange(params), headers={"Pragma": "no-cache"})
+
+    @app.post(OAUTH_PATH + "/revoke")
+    async def codex_revoke(request: Request):
+        return await asyncio.to_thread(codex_revoke_response, request, await oauth_form(request))
+
+    def codex_revoke_response(request, params):
+        if codex.muse is None:
+            raise HTTPException(404)
+        quota(f"codex-revoke:{request.client.host}", 120)
+        codex.revoke(params)
+        return Response(status_code=200)
 
     @app.get("/api/codex/authorization")
     def codex_consent_details(request: Request, tenant=Depends(personal)):
@@ -711,13 +735,15 @@ def create_app(settings=None, start_worker=True):
             else None
         )
         if identity is None:
+            scope = "planner" if request.headers.get("poppy-version") == "1.0" else "planner care"
+            error = ', error="invalid_token"' if authorization else ""
             raise HTTPException(
                 401,
                 "Authenticate with Mental Loader.",
                 headers={
                     "WWW-Authenticate": (
                         f'Bearer resource_metadata="{codex.origin + RESOURCE_METADATA}", '
-                        'scope="planner care"'
+                        f'scope="{scope}"{error}'
                     ),
                 },
             )

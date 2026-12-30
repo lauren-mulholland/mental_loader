@@ -55,7 +55,9 @@ def begin(client, client_id, **overrides):
     )
 
 
-def decide(client, *, allow=True, care=False, redirect_uri=CALLBACK):
+def decide(
+    client, *, allow=True, care=False, redirect_uri=CALLBACK, origin="http://localhost:8000"
+):
     pending = client.get(CONSENT)
     assert pending.is_success, pending.text
     choice = client.post(
@@ -71,7 +73,7 @@ def decide(client, *, allow=True, care=False, redirect_uri=CALLBACK):
     assert callback._replace(query="").geturl() == redirect_uri
     fields = parse_qs(callback.query)
     assert fields["state"] == ["test-state"]
-    assert fields["iss"] == ["http://localhost:8000"]
+    assert fields["iss"] == [origin]
     return fields
 
 
@@ -79,9 +81,9 @@ def exchange(client, **params):
     return client.post(OAUTH_PATH + "/token", data=params, headers={"origin": ""})
 
 
-def authorize(client, client_id, care=False):
+def authorize(client, client_id, care=False, origin="http://localhost:8000"):
     assert begin(client, client_id).status_code == 303
-    code = decide(client, care=care)["code"][0]
+    code = decide(client, care=care, origin=origin)["code"][0]
     reply = exchange(
         client,
         grant_type="authorization_code",
@@ -118,7 +120,7 @@ def test_codex_connect_with_optional_care_and_disconnect(secured):
     assert started.headers["location"] == "/connect-codex"
     assert "HttpOnly" in started.headers["set-cookie"]
     assert client.get(CONSENT).status_code == 401
-    assert "Allow Codex access?" in client.get("/connect-codex").text
+    assert "Review connection request" in client.get("/connect-codex").text
     sign_in(client, access)
     info = client.get(CONSENT).json()
     assert info["user"] == "Owner" and info["care_available"] is True
@@ -160,6 +162,7 @@ def test_codex_connect_with_optional_care_and_disconnect(secured):
         "connected": True,
         "care": True,
         "url": origin + MCP_PATH,
+        "agent": "MCP client",
     }
     sign_in(client, other)
     assert client.get(CONNECTION).json()["connected"] is False

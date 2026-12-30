@@ -15,6 +15,12 @@ from sqlalchemy import delete, select, update
 from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError, as_utc
 from mental_loader.appointments import account_lock
+from mental_loader.poppy_oauth import (
+    ASSERTION_ALGORITHMS,
+    MUSE_CALLBACK,
+    MUSE_CLIENT_ID,
+    MuseOAuthClient,
+)
 from mental_loader.security import Vault
 from mental_loader.storage import (
     Household,
@@ -29,6 +35,8 @@ from mental_loader.storage import (
 
 MCP_PATH = "/mcp/personal"
 RESOURCE_METADATA = "/.well-known/oauth-protected-resource" + MCP_PATH
+ROOT_RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
+POPPY_DISCOVERY = "/.well-known/poppy.json"
 OAUTH_PATH = "/oauth/codex"
 CONSENT_PATH = "/connect-codex"
 CONSENT_COOKIE = "ml_codex_request"
@@ -83,6 +91,23 @@ class CodexOAuth:
         self.settings = settings
         self.origin = settings.public_origin.rstrip("/")
         self.resource = self.origin + MCP_PATH
+        self.muse = (
+            MuseOAuthClient(sessions, self.origin) if self.origin.startswith("https://") else None
+        )
+
+    def poppy_discovery(self):
+        if self.muse is None:
+            raise ApplicationError(404, "Poppy sign-in requires a public HTTPS origin.")
+        return self.muse.discovery(self.resource)
+
+    def root_resource_metadata(self):
+        if self.muse is None:
+            raise ApplicationError(404, "Poppy sign-in requires a public HTTPS origin.")
+        return {
+            "resource": self.origin,
+            "authorization_servers": [self.origin],
+            "scopes_supported": ["planner"],
+        }
 
     def resource_metadata(self):
         return {
@@ -94,7 +119,7 @@ class CodexOAuth:
 
     def server_metadata(self):
         endpoint = self.origin + OAUTH_PATH
-        return {
+        metadata = {
             "issuer": self.origin,
             "authorization_endpoint": endpoint + "/authorize",
             "token_endpoint": endpoint + "/token",
@@ -106,12 +131,22 @@ class CodexOAuth:
             "code_challenge_methods_supported": ["S256"],
             "authorization_response_iss_parameter_supported": True,
         }
+        if self.muse:
+            metadata.update(
+                protected_resources=[self.origin, self.resource],
+                revocation_endpoint=endpoint + "/revoke",
+                token_endpoint_auth_methods_supported=["none", "private_key_jwt"],
+                token_endpoint_auth_signing_alg_values_supported=list(ASSERTION_ALGORITHMS),
+                revocation_endpoint_auth_methods_supported=["private_key_jwt"],
+                revocation_endpoint_auth_signing_alg_values_supported=list(ASSERTION_ALGORITHMS),
+            )
+        return metadata
 
     def seal(self, value, purpose):
         try:
             return Vault(self.settings.secret_key_path).seal(value, f"{purpose}:{self.resource}")
         except (OSError, ValueError) as error:
-            raise ApplicationError(503, "Codex connection storage is unavailable.") from error
+            raise ApplicationError(503, "Agent connection storage is unavailable.") from error
 
     def open(self, token, purpose):
         if not token or len(token) > 3000:
@@ -150,16 +185,19 @@ class CodexOAuth:
 
     def begin(self, params):
         client_id = params.get("client_id", "")
-        client = self.open(client_id, "codex-client")
         redirect_uri = params.get("redirect_uri", "")
-        redirect = self.callback_key(redirect_uri)
-        if (
-            not client
-            or not redirect
-            or redirect not in map(self.callback_key, client["redirects"])
-        ):
+        muse = self.muse is not None and client_id == MUSE_CLIENT_ID
+        if muse:
+            redirect_allowed = redirect_uri == MUSE_CALLBACK
+        else:
+            client = self.open(client_id, "codex-client")
+            redirect = self.callback_key(redirect_uri)
+            redirect_allowed = (
+                client and redirect and redirect in map(self.callback_key, client["redirects"])
+            )
+        if not redirect_allowed:
             raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
-        scope = set(params.get("scope", "planner care").split())
+        scope = set(params.get("scope", "" if muse else "planner care").split())
         if (
             params.get("response_type") != "code"
             or params.get("code_challenge_method") != "S256"
@@ -179,7 +217,7 @@ class CodexOAuth:
                 "redirect_uri": redirect_uri,
                 "challenge": params["code_challenge"],
                 "state": params.get("state"),
-                "care": "care" in scope,
+                "care": not muse and "care" in scope,
             },
             "codex-consent",
         )
@@ -187,18 +225,25 @@ class CodexOAuth:
     def pending(self, cookie):
         attempt = self.open(cookie, "codex-consent")
         if attempt is None or attempt["expires"] <= now().timestamp():
-            raise ApplicationError(410, "This request expired. Select Authenticate in Codex again.")
+            raise ApplicationError(410, "This request expired. Start again from your MCP client.")
         return attempt
 
     def consent_details(self, tenant, cookie):
         attempt = self.pending(cookie)
         with self.sessions() as db:
             user = db.get(User, tenant.user_id)
+            connection = db.get(McpConnection, (tenant.id, tenant.user_id))
             return {
                 "request_id": digest(attempt["id"]),
                 "user": user.name if user else "",
                 "household": tenant.name,
                 "care_available": attempt["care"],
+                "agent": self.agent_name(attempt["client_hash"]),
+                "replaces_connection": bool(
+                    connection
+                    and as_utc(connection.refresh_expires_at) > now()
+                    and connection.client_hash != attempt["client_hash"]
+                ),
             }
 
     def decide(self, tenant, cookie, body):
@@ -250,17 +295,20 @@ class CodexOAuth:
         account_lock(db, tenant)
 
     def exchange(self, params):
-        client_id = params.get("client_id", "")
-        if not self.open(client_id, "codex-client"):
-            raise OAuthError("invalid_client", "Authenticate again from your MCP client.")
-        self.check_resource(params)
+        client_id = self.authenticated_client(params)
+        resource = params.get("resource")
+        if client_id == MUSE_CLIENT_ID and resource in (None, self.origin):
+            mcp_access = False
+        else:
+            self.check_resource(params)
+            mcp_access = True
         client_hash = digest(client_id)
         kind = params.get("grant_type")
         try:
             if kind == "authorization_code":
-                result = self.redeem(params, client_hash)
+                result = self.redeem(params, client_hash, mcp_access)
             elif kind == "refresh_token":
-                result = self.refresh(params, client_hash)
+                result = self.refresh(params, client_hash, mcp_access)
             else:
                 raise OAuthError(
                     "unsupported_grant_type", "Use an authorization code or refresh token."
@@ -273,7 +321,43 @@ class CodexOAuth:
             raise OAuthError("invalid_grant", "Authenticate again from your MCP client.")
         return result
 
-    def redeem(self, params, client_hash):
+    def authenticated_client(self, params):
+        client_id = params.get("client_id", "")
+        if client_id == MUSE_CLIENT_ID or "client_assertion" in params:
+            if client_id in ("", MUSE_CLIENT_ID) and self.muse and self.muse.authenticate(params):
+                return MUSE_CLIENT_ID
+        elif self.open(client_id, "codex-client"):
+            return client_id
+        raise OAuthError("invalid_client", "Authenticate again from your MCP client.")
+
+    def revoke(self, params):
+        client_id = self.authenticated_client(params)
+        if client_id != MUSE_CLIENT_ID:
+            raise OAuthError("invalid_client", "This endpoint requires a signed client assertion.")
+        token = params.get("token")
+        if not token:
+            raise OAuthError("invalid_request", "Supply the token to revoke.")
+        refresh_hash = digest(token)
+        client_hash = digest(client_id)
+        with self.sessions.begin() as db:
+            key = db.execute(
+                select(McpConnection.household_id, McpConnection.user_id).where(
+                    McpConnection.refresh_hash == refresh_hash,
+                    McpConnection.client_hash == client_hash,
+                )
+            ).first()
+            if key is not None:
+                self.lock_account(db, *key)
+                db.execute(
+                    delete(McpConnection).where(
+                        McpConnection.household_id == key[0],
+                        McpConnection.user_id == key[1],
+                        McpConnection.refresh_hash == refresh_hash,
+                        McpConnection.client_hash == client_hash,
+                    )
+                )
+
+    def redeem(self, params, client_hash, mcp_access):
         verifier = params.get("code_verifier", "")
         code = params.get("code", "")
         if not VERIFIER.fullmatch(verifier) or len(code) != 43:
@@ -310,9 +394,9 @@ class CodexOAuth:
             connection.connection_id = identifier()
             connection.client_hash = client_hash
             connection.care = grant.care
-            return self.issue_tokens(connection)
+            return self.issue_tokens(connection, mcp_access)
 
-    def refresh(self, params, client_hash):
+    def refresh(self, params, client_hash, mcp_access):
         token = params.get("refresh_token", "")
         claims = self.open(token, "codex-refresh")
         if not claims:
@@ -337,10 +421,11 @@ class CodexOAuth:
             if "planner" not in scope or not scope <= set(allowed.split()):
                 raise OAuthError("invalid_scope", "Authenticate again to change access.")
             connection.care = "care" in scope
-            return self.issue_tokens(connection)
+            return self.issue_tokens(connection, mcp_access)
 
-    def issue_tokens(self, connection):
-        access = "mlcodex_" + secrets.token_urlsafe(32)
+    def issue_tokens(self, connection, mcp_access):
+        prefix = "mlcodex_" if mcp_access else "mlpoppy_"
+        access = prefix + secrets.token_urlsafe(32)
         refresh = self.seal(
             {
                 "id": connection.connection_id,
@@ -379,11 +464,20 @@ class CodexOAuth:
             household = db.get(Household, connection.household_id)
             return Principal(household, connection.user_id, "codex-mcp"), connection.care
 
+    @staticmethod
+    def agent_name(client_hash):
+        return "Muse" if client_hash == digest(MUSE_CLIENT_ID) else "MCP client"
+
     def status(self, tenant):
         with self.sessions() as db:
             row = db.get(McpConnection, (tenant.id, tenant.user_id))
             connected = row is not None and as_utc(row.refresh_expires_at) > now()
-            return {"url": self.resource, "connected": connected, "care": connected and row.care}
+            return {
+                "url": self.resource,
+                "connected": connected,
+                "care": connected and row.care,
+                "agent": self.agent_name(row.client_hash) if connected else None,
+            }
 
     def disconnect(self, tenant):
         with self.sessions.begin() as db:

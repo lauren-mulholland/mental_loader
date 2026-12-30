@@ -22,6 +22,7 @@ from mental_loader.migrations import (
     v017_google_birthday_names,
     v018_planner_mcp,
     v019_codex_connection,
+    v020_mcp_client_assertions,
 )
 
 REVISIONS = (
@@ -44,6 +45,7 @@ REVISIONS = (
     ("017", v017_google_birthday_names.upgrade),
     ("018", v018_planner_mcp.upgrade),
     ("019", v019_codex_connection.upgrade),
+    ("020", v020_mcp_client_assertions.upgrade),
 )
 
 

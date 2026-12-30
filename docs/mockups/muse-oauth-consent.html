@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muse OAuth consent for Mental Loader</title>
+</head>
+<body>
+<div id="ml-muse-oauth-preview" class="viz-dotted-background">
+  <article class="ml-window" aria-label="Mental Loader agent connection">
+    <header>Mental Loader</header>
+    <div class="ml-content">
+      <section data-screen="consent" aria-labelledby="ml-muse-title">
+        <h2 id="ml-muse-title">Allow Muse access?</h2>
+        <p>Signed in as <strong>Lauren</strong> in <strong>Your household</strong>.</p>
+        <p>Continue if you started this connection in Muse.</p>
+        <div class="ml-permissions">
+          <strong>Planner events</strong>
+          <p>Read and add Planner events, including your private appointments.</p>
+        </div>
+        <p class="ml-replacement" data-replacement>Connecting Muse will replace your current MCP connection.</p>
+        <div class="ml-actions">
+          <button type="button" class="ml-primary" data-action="allow">Allow access</button>
+          <button type="button" data-action="cancel">Cancel</button>
+        </div>
+      </section>
+      <section data-screen="return" aria-labelledby="ml-muse-result" hidden>
+        <p class="ml-context">Return to Muse</p>
+        <h2 id="ml-muse-result" data-result></h2>
+        <div class="ml-actions">
+          <button type="button" class="ml-primary" data-action="settings">View connection in Settings</button>
+        </div>
+      </section>
+      <section data-screen="settings" aria-labelledby="ml-agent-settings" hidden>
+        <p class="ml-context">Settings / Your account</p>
+        <h2 id="ml-agent-settings">Agent connections</h2>
+        <div data-connected class="ml-settings-row">
+          <div><strong data-agent></strong><p>Access to Planner events.</p></div>
+          <button type="button" data-action="disconnect">Disconnect</button>
+        </div>
+        <div data-disconnected hidden>
+          <p>Copy this server URL to an MCP client that supports OAuth.</p>
+          <label for="ml-muse-server">Server URL</label>
+          <div class="ml-actions">
+            <input id="ml-muse-server" type="url" readonly value="https://mental-loader.example/mcp/personal">
+            <button type="button" data-action="copy">Copy URL</button>
+          </div>
+        </div>
+        <button type="button" class="ml-preview" data-action="consent">Preview Muse sign-in again</button>
+      </section>
+      <section data-screen="disconnect" aria-labelledby="ml-agent-disconnect" hidden>
+        <h2 id="ml-agent-disconnect" data-disconnect-heading></h2>
+        <p>The agent will lose access to your Mental Loader account.</p>
+        <div class="ml-actions">
+          <button type="button" class="ml-danger" data-action="revoke">Disconnect</button>
+          <button type="button" data-action="settings">Keep connected</button>
+        </div>
+      </section>
+      <p class="ml-status" role="status"></p>
+    </div>
+  </article>
+</div>
+<style>
+  #ml-muse-oauth-preview {
+    color-scheme: light dark;
+    --ml-surface: light-dark(#fffdf8, #23221e);
+    --ml-ink: light-dark(#292720, #f6efe3);
+    --ml-muted: light-dark(#605b50, #cac2b2);
+    --ml-edge: light-dark(#ded7c9, #575144);
+    --ml-soft: light-dark(#f4efe4, #302e27);
+    --ml-primary: light-dark(#2e5140, #b5d6bc);
+    --ml-on-primary: light-dark(#fffdf8, #15281e);
+    --ml-danger: light-dark(#9f3534, #f2a5a0);
+    padding: clamp(8px, 3vw, 24px);
+    font: 15px / 1.5 system-ui, sans-serif;
+  }
+  #ml-muse-oauth-preview * { box-sizing: border-box; }
+  #ml-muse-oauth-preview [hidden] { display: none !important; }
+  #ml-muse-oauth-preview .ml-window {
+    max-width: 560px;
+    margin-inline: auto;
+    background: var(--ml-surface);
+    color: var(--ml-ink);
+    border: 1px solid var(--ml-edge);
+    border-radius: 16px;
+  }
+  #ml-muse-oauth-preview header {
+    padding: 14px clamp(16px, 4vw, 26px);
+    border-bottom: 1px solid var(--ml-edge);
+    font-weight: 700;
+  }
+  #ml-muse-oauth-preview .ml-content { padding: clamp(16px, 4vw, 26px); }
+  #ml-muse-oauth-preview h2 {
+    margin: 0 0 12px;
+    font: 700 clamp(23px, 4vw, 30px) / 1.2 system-ui, sans-serif;
+    letter-spacing: -.025em;
+  }
+  #ml-muse-oauth-preview p { margin: 0 0 12px; }
+  #ml-muse-oauth-preview .ml-context { color: var(--ml-muted); font-size: 13px; }
+  #ml-muse-oauth-preview .ml-permissions {
+    padding: 12px 14px;
+    margin: 16px 0;
+    border: 1px solid var(--ml-edge);
+    border-radius: 10px;
+    background: var(--ml-soft);
+  }
+  #ml-muse-oauth-preview .ml-permissions p,
+  #ml-muse-oauth-preview .ml-settings-row p { margin: 2px 0 0; }
+  #ml-muse-oauth-preview .ml-replacement { color: var(--ml-muted); }
+  #ml-muse-oauth-preview .ml-actions,
+  #ml-muse-oauth-preview .ml-settings-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  #ml-muse-oauth-preview .ml-settings-row { justify-content: space-between; align-items: center; }
+  #ml-muse-oauth-preview input,
+  #ml-muse-oauth-preview button {
+    min-height: 44px;
+    padding: 8px 13px;
+    font: inherit;
+    background: var(--ml-surface);
+    color: var(--ml-ink);
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+  }
+  #ml-muse-oauth-preview input { flex: 1 1 232px; min-width: 0; width: 100%; }
+  #ml-muse-oauth-preview label { display: block; font-weight: 650; margin-bottom: 4px; }
+  #ml-muse-oauth-preview button { font-weight: 650; cursor: pointer; }
+  #ml-muse-oauth-preview .ml-primary {
+    background: var(--ml-primary);
+    color: var(--ml-on-primary);
+    border-color: var(--ml-primary);
+  }
+  #ml-muse-oauth-preview .ml-danger { color: var(--ml-danger); }
+  #ml-muse-oauth-preview .ml-preview { margin-top: 16px; }
+  #ml-muse-oauth-preview .ml-status { margin: 12px 0 0; }
+  #ml-muse-oauth-preview .ml-status:empty { margin: 0; }
+</style>
+<script>
+(() => {
+  const preview = document.getElementById("ml-muse-oauth-preview");
+  const screens = [...preview.querySelectorAll("[data-screen]")];
+  const status = preview.querySelector(".ml-status");
+  const url = preview.querySelector("#ml-muse-server");
+  let connection = "MCP client";
+
+  function show(name, message = "") {
+    for (const screen of screens) screen.hidden = screen.dataset.screen !== name;
+    status.textContent = message;
+    const nextButton = screens.find(screen => !screen.hidden).querySelector("button");
+    nextButton.focus({ preventScroll: true });
+  }
+
+  function showSettings(message = "") {
+    preview.querySelector("[data-agent]").textContent = connection ? connection + " connected" : "";
+    preview.querySelector("[data-connected]").hidden = !connection;
+    preview.querySelector("[data-disconnected]").hidden = Boolean(connection);
+    show("settings", message);
+  }
+
+  preview.addEventListener("click", async event => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    switch (action) {
+      case "allow":
+        connection = "Muse";
+        preview.querySelector("[data-result]").textContent = "Mental Loader connected";
+        show("return");
+        break;
+      case "cancel":
+        preview.querySelector("[data-result]").textContent = "Connection cancelled";
+        show("return");
+        break;
+      case "settings":
+        showSettings();
+        break;
+      case "disconnect":
+        preview.querySelector("[data-disconnect-heading]").textContent = "Disconnect " + connection + "?";
+        show("disconnect");
+        break;
+      case "revoke":
+        connection = "";
+        showSettings("Agent disconnected.");
+        break;
+      case "consent":
+        preview.querySelector("[data-replacement]").hidden = !connection || connection === "Muse";
+        show("consent");
+        break;
+      case "copy":
+        try {
+          await navigator.clipboard.writeText(url.value);
+          status.textContent = "Example URL copied.";
+        } catch {
+          url.focus();
+          url.select();
+          status.textContent = "Example URL selected.";
+        }
+        break;
+    }
+  });
+})();
+</script>
+
+</body>
+</html>

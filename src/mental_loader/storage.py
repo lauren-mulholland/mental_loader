@@ -386,6 +386,13 @@ class McpAuthorizationCode(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+class McpClientAssertion(Base):
+    __tablename__ = "mcp_client_assertions"
+
+    assertion_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class McpConnection(Base):
     __tablename__ = "mcp_connections"
     __table_args__ = (

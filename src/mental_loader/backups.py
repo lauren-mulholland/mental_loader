@@ -143,6 +143,8 @@ def restore_backup(settings, source, target_url, homes_output):
         added.add("planner_mcp_access")
     if "019" not in archive_revisions:
         added.update(table.name for table in v019_codex_connection.TABLES)
+    if "020" not in archive_revisions:
+        added.add("mcp_client_assertions")
     if set(tables) != expected - added:
         raise ValueError("Backup table manifest does not match the schema")
     tables.update({name: [] for name in added})

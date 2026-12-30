@@ -54,16 +54,17 @@
         </div>
       </section>
       <section id="codex-consent-panel" hidden>
-        <h1 tabindex="-1">Allow Codex access?</h1>
+        <h1 id="codex-consent-heading" tabindex="-1">Review connection request</h1>
         <p id="codex-consent-account" hidden>Signed in as <strong id="codex-consent-user"></strong> in <strong id="codex-consent-household"></strong>.</p>
         <form id="codex-consent-form" method="post" hidden>
-          <p>Continue if you started this connection in Codex.</p>
+          <p id="codex-consent-started">Continue if you started this connection in your MCP client.</p>
           <strong>Planner events</strong>
           <p>Read and add Planner events, including your private appointments.</p>
           <label id="codex-consent-care-option" class="codex-care-option" hidden>
             <input id="codex-consent-care" type="checkbox">
             <span>Also allow Care <small>Read selected calendar bookings and read or add records in your private Care profiles.</small></span>
           </label>
+          <p id="codex-consent-replacement" hidden>Allowing access will replace your current MCP connection.</p>
           <div class="events-actions codex-consent-actions">
             <button type="submit" value="allow">Allow access</button>
             <button type="submit" class="secondary" value="cancel">Cancel</button>
@@ -794,9 +795,9 @@
               </details>
             </section>
             <section class="record-detail" aria-labelledby="settings-codex-heading">
-              <h3 id="settings-codex-heading">Connect Codex</h3>
+              <h3 id="settings-codex-heading">Agent connections</h3>
               <div id="codex-settings-setup" hidden>
-                <p class="fine">In your other Codex account, open <strong>Settings → MCP servers → Add server</strong>. Choose <strong>Streamable HTTP</strong>, paste this URL, then select <strong>Authenticate</strong> after saving and restarting.</p>
+                <p class="fine">Copy this server URL to an MCP client that supports OAuth over Streamable HTTP.</p>
                 <label for="codex-server-url">Server URL</label>
                 <div class="events-actions codex-url">
                   <input id="codex-server-url" type="url" readonly>
@@ -804,13 +805,13 @@
                 </div>
               </div>
               <div id="codex-settings-connected" class="source-row" hidden>
-                <div><h4>Connected</h4><p class="fine" id="codex-connection-access"></p></div>
-                <button id="codex-disconnect" type="button" class="secondary">Disconnect Codex</button>
+                <div><h4 id="codex-connection-name">Connected</h4><p class="fine" id="codex-connection-access"></p></div>
+                <button id="codex-disconnect" type="button" class="secondary">Disconnect</button>
               </div>
               <p id="codex-settings-feedback" class="fine" role="status"></p>
               <dialog id="codex-disconnect-dialog" class="codex-disconnect-dialog" aria-labelledby="codex-disconnect-heading">
-                <h3 id="codex-disconnect-heading">Disconnect Codex?</h3>
-                <p>Codex will lose access to Mental Loader. Your saved appointments and Care history stay in the app.</p>
+                <h3 id="codex-disconnect-heading">Disconnect agent?</h3>
+                <p>The agent will lose access to your Mental Loader account.</p>
                 <form method="dialog" class="events-actions" id="codex-disconnect-form">
                   <button type="submit" value="disconnect">Disconnect</button>
                   <button type="submit" class="secondary" value="cancel" autofocus>Keep connected</button>

@@ -1,6 +1,6 @@
 # Connect Codex to Mental Loader
 
-1. In Mental Loader, open **Settings → Your account → Connect Codex** and choose
+1. In Mental Loader, open **Settings → Your account → Agent connections** and choose
    **Copy URL**.
 2. In your other Codex environment, open **Settings → MCP servers → Add server**.
    Name it **Mental Loader**, select **Streamable HTTP**, paste the URL, then save
@@ -23,9 +23,11 @@ codex mcp add mental-loader --url 'https://YOUR-APP/mcp/personal'
 
 ## Connect Muse or another MCP client
 
-Add the same `/mcp/personal` URL as a Streamable HTTP server in the agent. Muse's hosted OAuth callback, `https://agent.meta.ai/api/hatch/oauth/callback`, is approved by default. Start authentication in the agent, then sign in to Mental Loader and choose whether to grant access. The consent screen currently uses the Codex label for this shared connection flow.
+In Muse, start the connection using the hosted Mental Loader site URL. Muse discovers the Planner MCP server through `/.well-known/poppy.json`. Sign in to Mental Loader, check the household and the **Allow Muse access?** prompt, then allow Planner access or cancel. For a first check, ask Muse to list this week’s Planner events. The Muse connection is Planner-only and uses its published OAuth client and signed assertions. [Poppy Direct Sign-In](https://personalagentprotocol.org/docs/1.0/spec#42-direct-sign-in)
 
-For another hosted client, set `MCP_OAUTH_HTTPS_CALLBACKS` on the Web service to a JSON array of exact HTTPS callback URLs, then restart the service. The array replaces the default list, so include Muse's callback if you still use it. Use only callback URLs you trust. Each URL must be at most 256 characters and contain no query, fragment, or credentials. Local loopback clients continue to work independently of this list. Hosted clients must support dynamic client registration as public OAuth clients and use the authorization-code flow with S256 PKCE. See [OAuth redirect matching](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1).
+For a regular MCP client, use the `/mcp/personal` URL as a Streamable HTTP server. The consent screen identifies these connections as **MCP client**.
+
+For a hosted public MCP client, set `MCP_OAUTH_HTTPS_CALLBACKS` on the Web service to a JSON array of exact HTTPS callback URLs, then restart the service. The array replaces the default list for dynamic registration. Use only callback URLs you trust. Each URL must be at most 256 characters and contain no query, fragment, or credentials. Local loopback clients and Muse’s Poppy flow use their own callback validation. Hosted public clients use dynamic registration and the authorization-code flow with S256 PKCE. See [OAuth redirect matching](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1).
 
 ## Import health appointment history
 
@@ -59,7 +61,7 @@ history.
 
 A connection belongs to one Mental Loader account in one household. A new
 authorization replaces the previous connection for that account and household.
-To revoke it, open **Settings → Your account → Connect Codex → Disconnect Codex**.
+To revoke it, open **Settings → Your account → Agent connections → Disconnect**.
 If you initially connected with Planner only, disconnect and then authenticate
 again with **Also allow Care** selected.
 
