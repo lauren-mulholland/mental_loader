@@ -2,7 +2,12 @@
 
 from sqlalchemy import and_, exists, or_, select
 
-from mental_loader.storage import Conversation, ConversationParticipant, Membership
+from mental_loader.storage import (
+    AppointmentAccount,
+    Conversation,
+    ConversationParticipant,
+    Membership,
+)
 
 
 def visible_conversations(household_id, user_id=None):
@@ -22,3 +27,12 @@ def can_access(db, household_id, conversation_id, user_id=None):
     return db.scalar(select(Conversation.id).where(
         Conversation.id == conversation_id, visible_conversations(household_id, user_id)
     )) is not None
+
+
+def visible_assistant_conversations(household_id, user_id):
+    return and_(
+        visible_conversations(household_id, user_id),
+        ~select(AppointmentAccount.reminder_conversation_id)
+        .where(AppointmentAccount.reminder_conversation_id == Conversation.id)
+        .exists(),
+    )

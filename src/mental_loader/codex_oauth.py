@@ -15,6 +15,7 @@ from sqlalchemy import delete, select, update
 from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError, as_utc
 from mental_loader.appointments import account_lock
+from mental_loader.mcp_scopes import MUSE_SCOPES, PUBLIC_SCOPES, grant_scopes, scope_text
 from mental_loader.poppy_oauth import (
     ASSERTION_ALGORITHMS,
     MUSE_CALLBACK,
@@ -40,7 +41,6 @@ POPPY_DISCOVERY = "/.well-known/poppy.json"
 OAUTH_PATH = "/oauth/codex"
 CONSENT_PATH = "/connect-codex"
 CONSENT_COOKIE = "ml_codex_request"
-SCOPES = {"planner", "care"}
 AUTHORIZATION_LIFETIME = 900
 ACCESS_LIFETIME = 3600
 REFRESH_LIFETIME = timedelta(days=30)
@@ -62,6 +62,7 @@ class Consent(BaseModel):
     request_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     allow: bool
     care: bool = False
+    scopes: set[str] | None = Field(default=None, max_length=len(MUSE_SCOPES))
 
 
 class OAuthError(Exception):
@@ -106,14 +107,14 @@ class CodexOAuth:
         return {
             "resource": self.origin,
             "authorization_servers": [self.origin],
-            "scopes_supported": ["planner"],
+            "scopes_supported": list(MUSE_SCOPES),
         }
 
     def resource_metadata(self):
         return {
             "resource": self.resource,
             "authorization_servers": [self.origin],
-            "scopes_supported": sorted(SCOPES),
+            "scopes_supported": self.supported_scopes(),
             "bearer_methods_supported": ["header"],
         }
 
@@ -124,7 +125,7 @@ class CodexOAuth:
             "authorization_endpoint": endpoint + "/authorize",
             "token_endpoint": endpoint + "/token",
             "registration_endpoint": endpoint + "/register",
-            "scopes_supported": sorted(SCOPES),
+            "scopes_supported": self.supported_scopes(),
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["none"],
@@ -141,6 +142,9 @@ class CodexOAuth:
                 revocation_endpoint_auth_signing_alg_values_supported=list(ASSERTION_ALGORITHMS),
             )
         return metadata
+
+    def supported_scopes(self):
+        return list(MUSE_SCOPES) if self.muse else sorted(PUBLIC_SCOPES)
 
     def seal(self, value, purpose):
         try:
@@ -206,7 +210,9 @@ class CodexOAuth:
         ):
             raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
         self.check_resource(params)
-        if "planner" not in scope or not scope <= SCOPES:
+        if muse and (not scope or not scope <= MUSE_SCOPES.keys()):
+            raise OAuthError("invalid_scope", "Request one or more supported app sections.")
+        if not muse and ("planner" not in scope or not scope <= set(self.supported_scopes())):
             raise OAuthError("invalid_scope", "Request Planner access with optional Care access.")
         clock = now().timestamp()
         return self.seal(
@@ -218,6 +224,7 @@ class CodexOAuth:
                 "challenge": params["code_challenge"],
                 "state": params.get("state"),
                 "care": not muse and "care" in scope,
+                "scopes": scope_text(scope) if muse else None,
             },
             "codex-consent",
         )
@@ -230,6 +237,7 @@ class CodexOAuth:
 
     def consent_details(self, tenant, cookie):
         attempt = self.pending(cookie)
+        agent = self.agent_name(attempt["client_hash"])
         with self.sessions() as db:
             user = db.get(User, tenant.user_id)
             connection = db.get(McpConnection, (tenant.id, tenant.user_id))
@@ -238,7 +246,8 @@ class CodexOAuth:
                 "user": user.name if user else "",
                 "household": tenant.name,
                 "care_available": attempt["care"],
-                "agent": self.agent_name(attempt["client_hash"]),
+                "agent": agent,
+                "requested_scopes": self.muse_requested_scopes(attempt) if agent == "Muse" else [],
                 "replaces_connection": bool(
                     connection
                     and as_utc(connection.refresh_expires_at) > now()
@@ -253,8 +262,7 @@ class CodexOAuth:
         response = {"iss": self.origin}
         if attempt["state"] is not None:
             response["state"] = attempt["state"]
-        if body.care and not attempt["care"]:
-            raise ApplicationError(422, "This client did not request Care access.")
+        scopes = self.approved_scopes(attempt, body)
         code = secrets.token_urlsafe(32) if body.allow else None
         with self.sessions.begin() as db:
             account_lock(db, tenant)
@@ -272,7 +280,8 @@ class CodexOAuth:
                     client_hash=attempt["client_hash"],
                     redirect_uri=attempt["redirect_uri"],
                     challenge=attempt["challenge"],
-                    care=body.allow and body.care,
+                    care="care" in scopes,
+                    scopes=scope_text(scopes),
                     code_expires_at=clock + timedelta(minutes=5),
                     expires_at=clock + timedelta(seconds=AUTHORIZATION_LIFETIME),
                 )
@@ -282,6 +291,24 @@ class CodexOAuth:
         else:
             response["error"] = "access_denied"
         return attempt["redirect_uri"] + "?" + urlencode(response)
+
+    @staticmethod
+    def muse_requested_scopes(attempt):
+        # A consent cookie issued before scopes were added only offered Planner events.
+        return (attempt.get("scopes") or "planner").split()
+
+    def approved_scopes(self, attempt, body):
+        if not body.allow:
+            return set()
+        if self.agent_name(attempt["client_hash"]) == "Muse":
+            requested = set(self.muse_requested_scopes(attempt))
+            selected = body.scopes if body.scopes is not None else requested & {"planner"}
+            if body.care or not selected or not selected <= requested:
+                raise ApplicationError(422, "Choose at least one permission the agent requested.")
+            return selected
+        if body.scopes is not None or (body.care and not attempt["care"]):
+            raise ApplicationError(422, "Choose only permissions the client requested.")
+        return {"planner", "care"} if body.care else {"planner"}
 
     def check_resource(self, params):
         if params.get("resource", self.resource) != self.resource:
@@ -394,6 +421,7 @@ class CodexOAuth:
             connection.connection_id = identifier()
             connection.client_hash = client_hash
             connection.care = grant.care
+            connection.scopes = scope_text(grant_scopes(grant))
             return self.issue_tokens(connection, mcp_access)
 
     def refresh(self, params, client_hash, mcp_access):
@@ -416,14 +444,17 @@ class CodexOAuth:
                 # A previously issued refresh token was replayed. Revoke its whole grant.
                 db.delete(connection)
                 return None
-            allowed = "planner care" if connection.care else "planner"
-            scope = set(params.get("scope", allowed).split())
-            if "planner" not in scope or not scope <= set(allowed.split()):
+            allowed = grant_scopes(connection)
+            scope = set(params["scope"].split()) if "scope" in params else allowed
+            muse = self.agent_name(client_hash) == "Muse"
+            if not scope or not scope <= allowed or (not muse and "planner" not in scope):
                 raise OAuthError("invalid_scope", "Authenticate again to change access.")
-            connection.care = "care" in scope
-            return self.issue_tokens(connection, mcp_access)
+            if not muse:
+                connection.care = "care" in scope
+                connection.scopes = scope_text(scope)
+            return self.issue_tokens(connection, mcp_access, scope)
 
-    def issue_tokens(self, connection, mcp_access):
+    def issue_tokens(self, connection, mcp_access, scopes=None):
         prefix = "mlcodex_" if mcp_access else "mlpoppy_"
         access = prefix + secrets.token_urlsafe(32)
         refresh = self.seal(
@@ -436,6 +467,9 @@ class CodexOAuth:
         )
         clock = now()
         connection.access_hash = digest(access)
+        connection.access_scopes = scope_text(
+            grant_scopes(connection) if scopes is None else scopes
+        )
         connection.refresh_hash = digest(refresh)
         connection.access_expires_at = clock + timedelta(seconds=ACCESS_LIFETIME)
         connection.refresh_expires_at = clock + REFRESH_LIFETIME
@@ -444,7 +478,7 @@ class CodexOAuth:
             "token_type": "Bearer",
             "expires_in": ACCESS_LIFETIME,
             "refresh_token": refresh,
-            "scope": "planner care" if connection.care else "planner",
+            "scope": connection.access_scopes,
         }
 
     def authenticate(self, token):
@@ -457,12 +491,22 @@ class CodexOAuth:
                     McpConnection.access_expires_at > now(),
                 )
             )
-            if connection is None or not db.get(
-                Membership, (connection.household_id, connection.user_id)
-            ):
+            if connection is None:
+                return None
+            member = db.get(Membership, (connection.household_id, connection.user_id))
+            if member is None:
                 return None
             household = db.get(Household, connection.household_id)
-            return Principal(household, connection.user_id, "codex-mcp"), connection.care
+            scopes = (
+                grant_scopes(connection)
+                if connection.access_scopes is None
+                else set(connection.access_scopes.split())
+            )
+            return (
+                Principal(household, connection.user_id, member.role),
+                scopes,
+                self.agent_name(connection.client_hash) == "Muse",
+            )
 
     @staticmethod
     def agent_name(client_hash):
@@ -477,6 +521,7 @@ class CodexOAuth:
                 "connected": connected,
                 "care": connected and row.care,
                 "agent": self.agent_name(row.client_hash) if connected else None,
+                "scopes": scope_text(grant_scopes(row)).split() if connected else [],
             }
 
     def disconnect(self, tenant):

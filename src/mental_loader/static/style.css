@@ -783,6 +783,10 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   accent-color: var(--green);
 }
 .codex-care-option small { display: block; font-weight: 400; color: var(--muted); }
+.login-card .agent-permissions { border: 0; padding: 0; margin: 0; min-width: 0; }
+.agent-permissions legend { font-weight: 700; padding: 0; }
+.login-card .agent-permissions #codex-select-scopes { width: auto; margin: 6px 0 0; }
+.login-card .agent-permissions .codex-care-option { margin: 7px 0 0; }
 .codex-consent-actions { margin: 16px 0 0; }
 .login-card .codex-consent-actions button { width: auto; flex: 1 1 auto; }
 .codex-disconnect-dialog {

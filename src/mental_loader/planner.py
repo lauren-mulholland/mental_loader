@@ -849,7 +849,7 @@ class Planner(HouseholdOperations):
                 reminder.next_at, reminder.snoozed = advance(reminder, task, cutoff), False
             return schedule_payload(reminder)
 
-    def legacy_action(self, tenant, task_id, body):
+    def legacy_action(self, tenant, task_id, body, *, allow_events=True):
         with self.sessions.begin() as db:
             self.require_actor(db, tenant)
             row = db.scalar(
@@ -869,6 +869,10 @@ class Planner(HouseholdOperations):
                 if body.status == "done":
                     from mental_loader.domain import complete_task
 
+                    if not allow_events and db.scalar(
+                        select(Birthday.id).where(Birthday.task_id == row.id).limit(1)
+                    ):
+                        raise ApplicationError(403, "Events permission is required for this gift.")
                     complete_task(db, tenant.id, row.id)
                 else:
                     row.status = body.status
@@ -921,12 +925,17 @@ class Planner(HouseholdOperations):
                         decision["action"] = "dismiss"
                     self.care.save(db, tenant, row, data, vault, scope)
 
-    def status(self, tenant, task_id, body):
+    def status(self, tenant, task_id, body, *, allow_care=True):
         with self.sessions.begin() as db:
             self.require_actor(db, tenant)
             if tenant.user_id:
                 account_lock(db, tenant)
-            self.finish_task(db, tenant, *self.get_task(db, tenant, task_id, True), body.status)
+            task, task_list, chat = self.get_task(db, tenant, task_id, True)
+            if not allow_care and task_list.section == "care" and task.status != body.status:
+                detail = self.decode(chat.id, task.content, chat.visibility == "private")
+                if detail.get("care_suggestion_id"):
+                    raise ApplicationError(403, "Care permission is required for this record.")
+            self.finish_task(db, tenant, task, task_list, chat, body.status)
             return {"ok": True}
 
     def cancel_profile(self, db, tenant, profile_id):

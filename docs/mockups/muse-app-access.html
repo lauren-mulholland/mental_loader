@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muse access permissions for Mental Loader</title>
+</head>
+<body>
+<div id="ml-muse-app-access" class="viz-dotted-background">
+  <article class="ml-window" aria-label="Mental Loader agent access">
+    <header>Mental Loader</header>
+    <div class="ml-body">
+      <section data-screen="consent" aria-labelledby="ml-muse-grant-heading">
+        <h2 id="ml-muse-grant-heading">Allow Muse access?</h2>
+        <p>Signed in as <strong>Lauren</strong> in <strong>Your household</strong>.</p>
+        <p>Choose what Muse can access.</p>
+        <form>
+          <fieldset>
+            <legend>Requested permissions</legend>
+            <button type="button" class="ml-select" data-select-all>Select all</button>
+            <label class="ml-permission">
+              <input type="checkbox" name="scope" value="Planner" checked>
+              <span><strong>Planner</strong><small>Read and manage calendar events, tasks, and reminders.</small></span>
+            </label>
+            <label class="ml-permission">
+              <input type="checkbox" name="scope" value="Events">
+              <span><strong>Events</strong><small>Read and update birthdays, gift ideas, and holiday plans.</small></span>
+            </label>
+            <label class="ml-permission">
+              <input type="checkbox" name="scope" value="Care">
+              <span><strong>Care</strong><small>Read profiles, save medications and tests, and log confirmed visits.</small></span>
+            </label>
+            <label class="ml-permission">
+              <input type="checkbox" name="scope" value="Assistant">
+              <span><strong>Assistant</strong><small>Read conversations you can open in Mental Loader.</small></span>
+            </label>
+            <label class="ml-permission">
+              <input type="checkbox" name="scope" value="Settings">
+              <span><strong>Settings</strong><small>Read household members and integration status.</small></span>
+            </label>
+          </fieldset>
+          <div class="ml-actions">
+            <button type="submit" class="ml-primary" data-allow>Allow access</button>
+            <button type="button" data-cancel>Cancel</button>
+          </div>
+        </form>
+      </section>
+      <section data-screen="result" aria-labelledby="ml-muse-grant-result" hidden>
+        <h2 id="ml-muse-grant-result" data-result-heading></h2>
+        <p role="status" data-result-body></p>
+        <button type="button" data-restart>Preview consent again</button>
+      </section>
+    </div>
+  </article>
+</div>
+<style>
+  #ml-muse-app-access {
+    color-scheme: light dark;
+    --ml-surface: light-dark(#fffdf8, #23221e);
+    --ml-ink: light-dark(#292720, #f6efe3);
+    --ml-muted: light-dark(#605b50, #cac2b2);
+    --ml-edge: light-dark(#ded7c9, #575144);
+    --ml-soft: light-dark(#f4efe4, #302e27);
+    --ml-primary: light-dark(#2e5140, #b5d6bc);
+    --ml-on-primary: light-dark(#fffdf8, #15281e);
+    padding: clamp(8px, 3vw, 24px);
+    font: 15px / 1.5 system-ui, sans-serif;
+  }
+  #ml-muse-app-access * { box-sizing: border-box; }
+  #ml-muse-app-access [hidden] { display: none !important; }
+  #ml-muse-app-access .ml-window {
+    max-width: 560px;
+    margin-inline: auto;
+    background: var(--ml-surface);
+    color: var(--ml-ink);
+    border: 1px solid var(--ml-edge);
+    border-radius: 16px;
+  }
+  #ml-muse-app-access header {
+    padding: 14px clamp(16px, 4vw, 26px);
+    border-bottom: 1px solid var(--ml-edge);
+    font-weight: 700;
+  }
+  #ml-muse-app-access .ml-body { padding: clamp(16px, 4vw, 26px); }
+  #ml-muse-app-access h2 {
+    margin: 0 0 12px;
+    font: 700 clamp(23px, 4vw, 30px) / 1.2 system-ui, sans-serif;
+    letter-spacing: -.025em;
+  }
+  #ml-muse-app-access p { margin: 0 0 12px; }
+  #ml-muse-app-access fieldset { border: none; margin: 0 0 16px; padding: 0; min-width: 0; }
+  #ml-muse-app-access legend { font-weight: 700; padding: 0; }
+  #ml-muse-app-access .ml-permission {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+    background: var(--ml-soft);
+    cursor: pointer;
+  }
+  #ml-muse-app-access small { display: block; font-size: 13px; color: var(--ml-muted); }
+  #ml-muse-app-access input { margin: 5px 0 0; accent-color: var(--ml-primary); }
+  #ml-muse-app-access .ml-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #ml-muse-app-access button {
+    min-height: 44px;
+    padding: 8px 13px;
+    border: 1px solid var(--ml-edge);
+    border-radius: 8px;
+    background: var(--ml-surface);
+    color: var(--ml-ink);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  #ml-muse-app-access .ml-select { margin: 6px 0 0; }
+  #ml-muse-app-access .ml-primary {
+    border-color: var(--ml-primary);
+    background: var(--ml-primary);
+    color: var(--ml-on-primary);
+  }
+  #ml-muse-app-access button:disabled { opacity: .55; cursor: default; }
+</style>
+<script>
+(() => {
+  const preview = document.getElementById("ml-muse-app-access");
+  const form = preview.querySelector("form");
+  const consent = preview.querySelector('[data-screen="consent"]');
+  const result = preview.querySelector('[data-screen="result"]');
+  const scopes = [...form.querySelectorAll('input[name="scope"]')];
+  const selectAll = preview.querySelector("[data-select-all]");
+  const allow = preview.querySelector("[data-allow]");
+  const restart = preview.querySelector("[data-restart]");
+
+  function update() {
+    const selected = scopes.filter(scope => scope.checked).length;
+    allow.disabled = selected === 0;
+    selectAll.textContent = selected === scopes.length ? "Clear selection" : "Select all";
+  }
+
+  function showResult(title, message) {
+    result.querySelector("[data-result-heading]").textContent = title;
+    result.querySelector("[data-result-body]").textContent = message;
+    consent.hidden = true;
+    result.hidden = false;
+    restart.focus({ preventScroll: true });
+  }
+
+  form.addEventListener("change", update);
+  selectAll.addEventListener("click", () => {
+    const allSelected = scopes.every(scope => scope.checked);
+    for (const scope of scopes) scope.checked = !allSelected;
+    update();
+  });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const granted = new FormData(form).getAll("scope");
+    if (granted.length > 0) {
+      showResult("Mental Loader connected", "Muse can access " + new Intl.ListFormat("en").format(granted) + ".");
+    }
+  });
+  preview.querySelector("[data-cancel]").addEventListener("click", () => {
+    showResult("Connection cancelled", "Your current permissions still apply.");
+  });
+  restart.addEventListener("click", () => {
+    form.reset();
+    update();
+    result.hidden = true;
+    consent.hidden = false;
+    selectAll.focus({ preventScroll: true });
+  });
+})();
+</script>
+</body>
+</html>

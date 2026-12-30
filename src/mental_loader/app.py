@@ -65,7 +65,8 @@ from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
-from mental_loader.permissions import visible_conversations
+from mental_loader.permissions import visible_assistant_conversations, visible_conversations
+from mental_loader.personal_agent_tools import PersonalAgentTools
 from mental_loader.planner import (
     EventInput,
     ListInput,
@@ -94,7 +95,6 @@ from mental_loader.security import BodyLimit, rate_limit, validate_hosted
 from mental_loader.storage import (
     AccountSession,
     AIUsage,
-    AppointmentAccount,
     Conversation,
     ConversationParticipant,
     Household,
@@ -290,6 +290,19 @@ def create_app(settings=None, start_worker=True):
     care = Care(sessions, settings)
     planner = Planner(sessions, settings, care, appointments)
     codex = CodexOAuth(sessions, settings)
+
+    def agent_settings_status(tenant, _):
+        status = {
+            "household": {"name": tenant.name, "timezone": tenant.timezone, "role": tenant.role},
+            "connected_integrations": integration_list(tenant)["connected"],
+        }
+        if tenant.role == "owner":
+            status["members"] = members(tenant)
+        return status
+
+    agent_tools = PersonalAgentTools(
+        sessions, planner, care, appointments, planning, holidays, agent_settings_status
+    )
     care.planner = planner
     appointments.planner = planner
 
@@ -735,30 +748,26 @@ def create_app(settings=None, start_worker=True):
             else None
         )
         if identity is None:
-            scope = "planner" if request.headers.get("poppy-version") == "1.0" else "planner care"
+            scope = '' if request.headers.get("poppy-version") else ', scope="planner care"'
             error = ', error="invalid_token"' if authorization else ""
             raise HTTPException(
                 401,
                 "Authenticate with Mental Loader.",
                 headers={
                     "WWW-Authenticate": (
-                        f'Bearer resource_metadata="{codex.origin + RESOURCE_METADATA}", '
-                        f'scope="{scope}"{error}'
+                        f'Bearer resource_metadata="{codex.origin + RESOURCE_METADATA}"'
+                        f"{scope}{error}"
                     ),
                 },
             )
         if not request_is_post:
             return Response(status_code=405, headers={"Allow": "POST"})
-        tenant, allow_care = identity
-        tools = planner_tools(planner)
-        if allow_care:
-            tools.update(care_tools(care, appointments))
-        return dispatch_mcp(payload, tenant, tools)
+        tenant, scopes, muse = identity
+        return dispatch_mcp(payload, tenant, agent_tools.for_scopes(scopes, muse=muse))
 
     @app.get("/api/events/{conversation_id}")
     def event_board(conversation_id: UUID, tenant=Depends(household)):
-        scope = Scope(conversation_id=conversation_id)
-        return {**planning.read(tenant, scope), "holidays": holidays.get_preferences(tenant, scope)}
+        return agent_tools.events(tenant, Scope(conversation_id=conversation_id))
 
     @app.put("/api/events/holidays")
     def save_holidays(body: HolidayPreferences, tenant=Depends(household)):
@@ -1437,12 +1446,7 @@ def create_app(settings=None, start_worker=True):
         with sessions() as db:
             rows = db.scalars(
                 select(Conversation)
-                .where(visible_conversations(tenant.id, tenant.user_id))
-                .where(
-                    ~select(AppointmentAccount.reminder_conversation_id)
-                    .where(AppointmentAccount.reminder_conversation_id == Conversation.id)
-                    .exists()
-                )
+                .where(visible_assistant_conversations(tenant.id, tenant.user_id))
                 .order_by(Conversation.created_at.desc())
             )
             return [

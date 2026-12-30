@@ -162,6 +162,7 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     payload["revisions"].remove("018")
     payload["revisions"].remove("019")
     payload["revisions"].remove("020")
+    payload["revisions"].remove("021")
     del payload["tables"]["planner_mcp_access"]
     del payload["tables"]["mcp_client_assertions"]
     for row in payload["tables"]["users"]:

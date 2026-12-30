@@ -28,3 +28,9 @@ The user approved the [Muse OAuth consent design](mockups/muse-oauth-consent.htm
 **Copy URL** and **Disconnect** stay under **Settings → Your account**. The section is called **Agent connections**, and the active connection shows Muse or MCP client. **Allow access** and **Cancel** stay on the consent screen, and both return to the requesting client. The mockup simulates that return and provides preview controls for revisiting Settings and consent.
 
 This increment supports one active OAuth connection per account and household. Concurrent grants and Care access through Poppy are deferred.
+
+## Access across the app
+
+The user approved the [expanded Muse consent design](mockups/muse-app-access.html). Muse requests each permission through OAuth. The existing consent screen presents the requested sections with individual choices and **Select all**. The sign-in, household selection, **Allow access**, and **Cancel** actions stay in their current locations. **Copy URL** and **Disconnect** stay under **Settings → Your account → Agent connections**, which shows the active permissions.
+
+Planner covers calendars, lists, tasks and reminders. Events covers birthdays, holiday plans and gifts, with existing human approval for bulk changes. Care covers profiles and recording medications, tests and confirmed visits. Assistant and Settings grant read access to visible conversations and household and integration status. Meals, Shopping and Stock & supplies are placeholders. Concurrent grants and account administration through MCP are outside this increment. The return and retry controls in the mockup simulate the handoff to Muse.

@@ -382,6 +382,7 @@ class McpAuthorizationCode(Base):
     redirect_uri: Mapped[str] = mapped_column(String(256))
     challenge: Mapped[str] = mapped_column(String(43))
     care: Mapped[bool]
+    scopes: Mapped[str | None] = mapped_column(String(100))
     code_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
@@ -407,6 +408,8 @@ class McpConnection(Base):
     connection_id: Mapped[str] = mapped_column(String(36))
     client_hash: Mapped[str] = mapped_column(String(64))
     care: Mapped[bool]
+    scopes: Mapped[str | None] = mapped_column(String(100))
+    access_scopes: Mapped[str | None] = mapped_column(String(100))
     access_hash: Mapped[str] = mapped_column(String(64), unique=True)
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
     access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -345,9 +345,23 @@ async function showCodexConsent() {
     const muse = codexConsent.agent === 'Muse';
     $('#codex-consent-heading').textContent = muse
       ? 'Allow Muse access?' : 'Allow this MCP client access?';
-    $('#codex-consent-started').textContent = muse
-      ? 'Continue if you started this connection in Muse.'
-      : 'Continue if you started this connection in your MCP client.';
+    $('#codex-public-permissions').hidden = muse;
+    $('#codex-muse-permissions').hidden = !muse;
+    if (muse) {
+      const scopes = codexConsent.requested_scopes;
+      for (const label of document.querySelectorAll('[data-agent-permission]')) {
+        const input = label.querySelector('input');
+        const requested = scopes.includes(input.value) || (
+          input.value === 'planner' && scopes.includes('planner_manage')
+        );
+        label.hidden = !requested;
+        input.disabled = !requested;
+        input.checked = requested && input.value === 'planner';
+      }
+      $('#codex-planner-description').textContent = scopes.includes('planner_manage')
+        ? 'Read and manage calendar events, tasks, and reminders.'
+        : 'Read and add calendar events, including private appointments.';
+    }
     $('#codex-consent-replacement').textContent = muse
       ? 'Connecting Muse will replace your current MCP connection.'
       : 'Allowing access will replace your current MCP connection.';
@@ -358,11 +372,31 @@ async function showCodexConsent() {
     $('#codex-consent-care').checked = false;
     $('#codex-consent-care-option').hidden = !codexConsent.care_available;
     $('#codex-consent-form').hidden = false;
+    updateAgentConsent();
   } catch (error) {
     authFeedback('#codex-consent-feedback', error.message);
     $('#codex-consent-exit').hidden = false;
   }
 }
+
+function requestedAgentPermissions() {
+  return [...document.querySelectorAll('[data-agent-permission] input:enabled')];
+}
+
+function updateAgentConsent() {
+  const inputs = requestedAgentPermissions();
+  $('#codex-select-scopes').textContent = inputs.every(input => input.checked)
+    ? 'Clear selection' : 'Select all';
+  $('#codex-allow-access').disabled = codexConsent?.agent === 'Muse' && !inputs.some(input => input.checked);
+}
+
+$('#codex-muse-permissions').onchange = updateAgentConsent;
+$('#codex-select-scopes').onclick = () => {
+  const inputs = requestedAgentPermissions();
+  const select = !inputs.every(input => input.checked);
+  inputs.forEach(input => { input.checked = select; });
+  updateAgentConsent();
+};
 
 $('#codex-consent-form').onsubmit = async (event) => {
   event.preventDefault();
@@ -371,10 +405,17 @@ $('#codex-consent-form').onsubmit = async (event) => {
   for (const button of form.querySelectorAll('button')) button.disabled = true;
   authFeedback('#codex-consent-feedback');
   try {
+    const permissions = {care: allow && $('#codex-consent-care').checked};
+    if (allow && codexConsent.agent === 'Muse') {
+      const selected = requestedAgentPermissions().filter(input => input.checked).map(input => input.value);
+      permissions.scopes = codexConsent.requested_scopes.filter(scope => (
+        selected.includes(scope === 'planner_manage' ? 'planner' : scope)
+      ));
+    }
     const result = await api('/api/codex/authorization', {
       method: 'POST',
       body: JSON.stringify({
-        request_id: codexConsent.request_id, allow, care: allow && $('#codex-consent-care').checked,
+        request_id: codexConsent.request_id, allow, ...permissions,
       }),
     });
     location.replace(result.return_to);
@@ -383,6 +424,7 @@ $('#codex-consent-form').onsubmit = async (event) => {
     authFeedback('#codex-consent-feedback', error.message);
   } finally {
     for (const button of form.querySelectorAll('button')) button.disabled = false;
+    updateAgentConsent();
   }
 };
 
@@ -397,9 +439,14 @@ async function loadCodexConnection() {
     $('#codex-connection-name').textContent = data.agent ? `${data.agent} connected` : 'Connected';
     $('#codex-disconnect-heading').textContent = data.agent
       ? `Disconnect ${data.agent}?` : 'Disconnect agent?';
-    $('#codex-connection-access').textContent = data.care
-      ? 'Access to Planner events and private Care.'
-      : 'Access to Planner events.';
+    const labels = [];
+    if (data.scopes.includes('planner_manage')) labels.push('Planner');
+    else if (data.scopes.includes('planner')) labels.push('Planner events');
+    for (const scope of ['events', 'care', 'assistant', 'settings']) {
+      if (data.scopes.includes(scope)) labels.push(scope.charAt(0).toUpperCase() + scope.slice(1));
+    }
+    $('#codex-connection-access').textContent = labels.length
+      ? `Access to ${new Intl.ListFormat('en').format(labels)}.` : '';
   } catch (error) {
     if (account === me) $('#codex-settings-feedback').textContent = error.message;
   }

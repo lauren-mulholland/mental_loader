@@ -2,14 +2,16 @@
 
 import base64
 import secrets
+from datetime import timedelta
 from uuid import uuid4
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_accounts import account
-from test_care_mcp import rpc, tools
+from test_care_mcp import call, rpc, tools
 from test_codex_connection import (
     CONNECTION,
     CONSENT,
@@ -26,8 +28,9 @@ from test_conversations import sign_in
 from mental_loader.app import create_app
 from mental_loader.codex_oauth import MCP_PATH, RESOURCE_METADATA
 from mental_loader.config import Settings
+from mental_loader.mcp_scopes import MUSE_SCOPES
 from mental_loader.poppy_oauth import ASSERTION_TYPE, MUSE_CALLBACK, MUSE_CLIENT_ID, MUSE_JWKS
-from mental_loader.storage import Household, digest, now
+from mental_loader.storage import Household, McpConnection, digest, now
 
 ORIGIN = "https://mental-loader.example"
 RESOURCE = ORIGIN + MCP_PATH
@@ -99,11 +102,11 @@ def test_muse_discovery_consent_refresh_and_revocation(muse_context):
     assert discovery["protocol_version"] == "1.0"
     assert discovery["organization"]["domain"] == "mental-loader.example"
     assert discovery["apis"][0]["url"] == RESOURCE
-    assert set(discovery["auth"]["scopes"]) == {"planner"}
+    assert discovery["auth"]["scopes"] == MUSE_SCOPES
     assert client.get("/.well-known/oauth-protected-resource").json() == {
         "resource": ORIGIN,
         "authorization_servers": [ORIGIN],
-        "scopes_supported": ["planner"],
+        "scopes_supported": list(MUSE_SCOPES),
     }
     metadata = client.get("/.well-known/oauth-authorization-server").json()
     assert metadata["protected_resources"] == [ORIGIN, RESOURCE]
@@ -196,3 +199,174 @@ def test_muse_discovery_consent_refresh_and_revocation(muse_context):
             assert rpc(client, MCP_PATH, access, "tools/list").is_success
     assert rpc(client, MCP_PATH, access, "tools/list").status_code == 401
     assert client.get(CONNECTION).json()["connected"] is False
+
+
+def test_muse_section_approvals_and_tools(muse_context):
+    client, access_code, assertion = muse_context
+    sign_in(client, access_code)
+    chat = client.post("/api/conversations", json={"visibility": "household"}).json()["id"]
+    profile_id = str(uuid4())
+    assert client.put(
+        f"/api/care/profiles/{profile_id}",
+        json={"name": "Test pet", "kind": "pet", "species": "cat"},
+    ).is_success
+
+    def consent(scope, granted):
+        assert begin(client, MUSE_CLIENT_ID, redirect_uri=MUSE_CALLBACK, scope=scope).is_redirect
+        pending = client.get(CONSENT).json()
+        assert set(pending["requested_scopes"]) == set(scope.split())
+        choice = {"request_id": pending["request_id"], "allow": True}
+        assert client.post(CONSENT, json={**choice, "scopes": []}).status_code == 422
+        assert client.post(CONSENT, json={**choice, "scopes": ["unrequested"]}).status_code == 422
+        code = decide(client, redirect_uri=MUSE_CALLBACK, origin=ORIGIN, scopes=granted)["code"][0]
+        token = exchange(
+            client,
+            client_id=MUSE_CLIENT_ID,
+            grant_type="authorization_code",
+            code=code,
+            redirect_uri=MUSE_CALLBACK,
+            code_verifier=VERIFIER,
+            resource=RESOURCE,
+            client_assertion_type=ASSERTION_TYPE,
+            client_assertion=assertion(),
+        )
+        assert token.is_success, token.text
+        return token.json()
+
+    original = consent("planner", ["planner"])
+    with client.app.state.sessions.begin() as db:
+        connection = db.scalar(select(McpConnection))
+        connection.scopes = connection.access_scopes = None
+    assert tools(client, MCP_PATH, original["access_token"]) == {
+        "list_planner_event_scopes",
+        "list_planner_events",
+        "create_planner_event",
+        "import_past_appointments",
+    }
+    expansion = refresh(
+        client,
+        MUSE_CLIENT_ID,
+        original["refresh_token"],
+        scope="planner care",
+        resource=RESOURCE,
+        client_assertion_type=ASSERTION_TYPE,
+        client_assertion=assertion(),
+    )
+    assert expansion.json()["error"] == "invalid_scope"
+
+    approved = consent(" ".join(MUSE_SCOPES), list(MUSE_SCOPES))
+    token = approved["access_token"]
+    assert client.get(CONNECTION).json()["scopes"] == list(MUSE_SCOPES)
+    assert set(approved["scope"].split()) == MUSE_SCOPES.keys()
+    assert rpc(client, MCP_PATH, original["access_token"], "tools/list").status_code == 401
+    assert {
+        "save_planner_task",
+        "read_events",
+        "log_completed_care_visit",
+        "read_assistant_messages",
+        "get_app_settings_status",
+    } <= tools(client, MCP_PATH, token)
+
+    reminder_time = (now() + timedelta(days=10)).replace(tzinfo=None, microsecond=0).isoformat()
+    task = call(
+        client,
+        MCP_PATH,
+        token,
+        "save_planner_task",
+        id=str(uuid4()),
+        conversation_id=chat,
+        title="Synthetic private task",
+        reminder_mode="custom",
+        schedule={"id": str(uuid4()), "first_at": reminder_time},
+    )
+    assert not task["isError"], task
+    assert "Synthetic private task" in client.get("/api/planner").text
+    birthday = call(
+        client,
+        MCP_PATH,
+        token,
+        "save_event_birthday",
+        conversation_id=chat,
+        recipient="Synthetic Events person",
+        birthday_id=str(uuid4()),
+        birth_date="2000-05-01",
+    )
+    assert not birthday["isError"], birthday
+    assert "Synthetic Events person" in client.get(f"/api/events/{chat}").text
+    visit = call(
+        client,
+        MCP_PATH,
+        token,
+        "log_completed_care_visit",
+        profile_id=profile_id,
+        request_id=str(uuid4()),
+        category="vet",
+        service="Synthetic visit",
+        completed_on=(now().date() - timedelta(days=1)).isoformat(),
+    )
+    assert not visit["isError"], visit
+    assert "Synthetic visit" in client.get("/api/care").text
+    assert not call(client, MCP_PATH, token, "read_assistant_messages", conversation_id=chat)[
+        "isError"
+    ]
+    assert (
+        call(
+            client,
+            MCP_PATH,
+            token,
+            "read_assistant_messages",
+            conversation_id=str(uuid4()),
+        )["structuredContent"]["status"]
+        == 404
+    )
+    settings = call(client, MCP_PATH, token, "get_app_settings_status")["structuredContent"]
+    assert settings["household"]["role"] == "owner"
+    assert settings["members"][0]["name"] == "Owner"
+
+    narrower = refresh(
+        client,
+        MUSE_CLIENT_ID,
+        approved["refresh_token"],
+        scope="care",
+        resource=RESOURCE,
+        client_assertion_type=ASSERTION_TYPE,
+        client_assertion=assertion(),
+    ).json()
+    assert narrower["scope"] == "care"
+    assert "get_app_settings_status" not in tools(client, MCP_PATH, narrower["access_token"])
+    again = refresh(
+        client,
+        MUSE_CLIENT_ID,
+        narrower["refresh_token"],
+        scope="settings",
+        resource=RESOURCE,
+        client_assertion_type=ASSERTION_TYPE,
+        client_assertion=assertion(),
+    ).json()
+    assert tools(client, MCP_PATH, again["access_token"]) == {"get_app_settings_status"}
+    assert client.get(CONNECTION).json()["scopes"] == list(MUSE_SCOPES)
+
+    limited = consent(" ".join(MUSE_SCOPES), ["care"])
+    limited_tools = tools(client, MCP_PATH, limited["access_token"])
+    assert "log_completed_care_visit" in limited_tools
+    assert (
+        not {
+            "save_planner_task",
+            "list_planner_events",
+            "read_events",
+            "read_assistant_messages",
+            "get_app_settings_status",
+        }
+        & limited_tools
+    )
+    result = rpc(
+        client,
+        MCP_PATH,
+        limited["access_token"],
+        "tools/call",
+        {
+            "name": "get_app_settings_status",
+            "arguments": {},
+        },
+    )
+    assert result.json()["error"]["message"] == "Unknown tool"

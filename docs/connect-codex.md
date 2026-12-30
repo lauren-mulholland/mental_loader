@@ -23,7 +23,7 @@ codex mcp add mental-loader --url 'https://YOUR-APP/mcp/personal'
 
 ## Connect Muse or another MCP client
 
-In Muse, start the connection using the hosted Mental Loader site URL. Muse discovers the Planner MCP server through `/.well-known/poppy.json`. Sign in to Mental Loader, check the household and the **Allow Muse access?** prompt, then allow Planner access or cancel. For a first check, ask Muse to list this week’s Planner events. The Muse connection is Planner-only and uses its published OAuth client and signed assertions. [Poppy Direct Sign-In](https://personalagentprotocol.org/docs/1.0/spec#42-direct-sign-in)
+In Muse, start the connection using the hosted Mental Loader site URL. Muse discovers the personal MCP server through `/.well-known/poppy.json` and requests OAuth permissions for the app sections it needs. Sign in to Mental Loader and check the household on the **Allow Muse access?** screen. Approve the requested sections individually or use **Select all**. Muse can work with Planner, Events, and Care records, read conversations available to your account, and view household and integration status according to the sections you approve. If Muse only requests Planner, ask it to reconnect with the additional permissions you want. An existing grant keeps its previous permissions until you approve a new connection. [Poppy Direct Sign-In](https://personalagentprotocol.org/docs/1.0/spec#42-direct-sign-in)
 
 For a regular MCP client, use the `/mcp/personal` URL as a Streamable HTTP server. The consent screen identifies these connections as **MCP client**.
 
@@ -70,7 +70,7 @@ the new personal MCP endpoint and that your Codex client can reach its URL. For
 a local app, Codex and the app must be able to reach each other on localhost.
 For a hosted app, copy the HTTPS URL shown in Settings.
 
-The connection exposes Planner events and, when enabled, Care. Use the app for
-tasks and reminders. The operator-issued Planner and Care credentials documented
+Regular MCP connections expose Planner events and, when enabled, Care. Muse can
+also manage Planner tasks and reminders with its expanded Planner permission. The operator-issued Planner and Care credentials documented
 in the [MCP application interface](mcp-application-interface.md) support existing
 clients that use bearer tokens.

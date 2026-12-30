@@ -7,6 +7,7 @@ import jwt
 from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 
+from mental_loader.mcp_scopes import MUSE_SCOPES
 from mental_loader.storage import McpClientAssertion, digest, now
 
 MUSE_CLIENT_ID = "https://muse.ai/poppy/agent.json"
@@ -27,10 +28,14 @@ class MuseOAuthClient:
         return {
             "protocol_version": "1.0",
             "organization": {"name": "Mental Loader", "domain": urlsplit(self.issuer).netloc},
-            "auth": {
-                "scopes": {"planner": "Read and add Planner events and private appointments."},
-            },
-            "apis": [{"type": "mcp", "url": resource, "description": "Mental Loader Planner"}],
+            "auth": {"scopes": MUSE_SCOPES},
+            "apis": [
+                {
+                    "type": "mcp",
+                    "url": resource,
+                    "description": "Planner, Events, Care, Assistant history, and Settings status",
+                }
+            ],
             "web": {"disabled": True},
         }
 

@@ -56,7 +56,13 @@ def begin(client, client_id, **overrides):
 
 
 def decide(
-    client, *, allow=True, care=False, redirect_uri=CALLBACK, origin="http://localhost:8000"
+    client,
+    *,
+    allow=True,
+    care=False,
+    scopes=None,
+    redirect_uri=CALLBACK,
+    origin="http://localhost:8000",
 ):
     pending = client.get(CONSENT)
     assert pending.is_success, pending.text
@@ -66,6 +72,7 @@ def decide(
             "request_id": pending.json()["request_id"],
             "allow": allow,
             "care": care,
+            **({"scopes": scopes} if scopes is not None else {}),
         },
     )
     assert choice.is_success, choice.text
@@ -163,6 +170,7 @@ def test_codex_connect_with_optional_care_and_disconnect(secured):
         "care": True,
         "url": origin + MCP_PATH,
         "agent": "MCP client",
+        "scopes": ["planner", "care"],
     }
     sign_in(client, other)
     assert client.get(CONNECTION).json()["connected"] is False

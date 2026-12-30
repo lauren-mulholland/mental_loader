@@ -57,16 +57,45 @@
         <h1 id="codex-consent-heading" tabindex="-1">Review connection request</h1>
         <p id="codex-consent-account" hidden>Signed in as <strong id="codex-consent-user"></strong> in <strong id="codex-consent-household"></strong>.</p>
         <form id="codex-consent-form" method="post" hidden>
-          <p id="codex-consent-started">Continue if you started this connection in your MCP client.</p>
-          <strong>Planner events</strong>
-          <p>Read and add Planner events, including your private appointments.</p>
-          <label id="codex-consent-care-option" class="codex-care-option" hidden>
-            <input id="codex-consent-care" type="checkbox">
-            <span>Also allow Care <small>Read selected calendar bookings and read or add records in your private Care profiles.</small></span>
-          </label>
+          <div id="codex-public-permissions">
+            <p>Continue if you started this connection in your MCP client.</p>
+            <strong>Planner events</strong>
+            <p>Read and add Planner events, including your private appointments.</p>
+            <label id="codex-consent-care-option" class="codex-care-option" hidden>
+              <input id="codex-consent-care" type="checkbox">
+              <span>Also allow Care <small>Read selected calendar bookings and read or add records in your private Care profiles.</small></span>
+            </label>
+          </div>
+          <div id="codex-muse-permissions" hidden>
+            <p>Continue if you started this connection in Muse. Choose what Muse can access.</p>
+            <fieldset class="agent-permissions">
+              <legend>Requested permissions</legend>
+              <button id="codex-select-scopes" type="button" class="secondary">Select all</button>
+              <label class="codex-care-option" data-agent-permission="planner">
+                <input type="checkbox" value="planner">
+                <span>Planner <small id="codex-planner-description">Read and manage calendar events, tasks, and reminders.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="events">
+                <input type="checkbox" value="events">
+                <span>Events <small>Read and update birthdays, gift ideas, and holiday plans.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="care">
+                <input type="checkbox" value="care">
+                <span>Care <small>Read profiles and selected calendar bookings, save medications and tests, and log confirmed visits.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="assistant">
+                <input type="checkbox" value="assistant">
+                <span>Assistant <small>Read conversations you can open in Mental Loader.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="settings">
+                <input type="checkbox" value="settings">
+                <span>Settings <small>Read household members and integration status.</small></span>
+              </label>
+            </fieldset>
+          </div>
           <p id="codex-consent-replacement" hidden>Allowing access will replace your current MCP connection.</p>
           <div class="events-actions codex-consent-actions">
-            <button type="submit" value="allow">Allow access</button>
+            <button id="codex-allow-access" type="submit" value="allow">Allow access</button>
             <button type="submit" class="secondary" value="cancel">Cancel</button>
           </div>
         </form>
