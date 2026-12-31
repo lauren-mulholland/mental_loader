@@ -270,3 +270,27 @@ same conversion at startup.
 Linking appointments that were previously created elsewhere in Planner,
 writing to external calendars, and separate appointment notifications are
 later increments.
+
+### Family overview and care history corrections
+
+The user approved the [family overview](mockups/family-care-overview.html) and
+[care history editor](mockups/edit-care-history.html).
+
+Care opens on **All profiles**. The profile picker replaces the roster and
+opens an individual history, conditions, medications and **Edit profile**.
+**Log care** stays in the header and asks for a profile from the family view.
+Keep **Add profile** in the app header. The family task list and appointment
+agenda show each person or pet by name. The same date groups and reminder
+controls apply. **Mark booked** and **Log dose** are available across the
+family. Suggestions remain available under a collapsible heading. The family
+overview uses existing private task and appointment records.
+
+Each history row keeps its current follow-up action and adds **Edit**. The
+editor supports the service, category and completion date. **Delete entry**
+requires confirmation, cancels any open booking or dose task and its
+reminders, and retains any booked appointment in the diary. Editing a
+completed entry preserves the dates of its linked work. Review schedules
+in the existing follow-up and appointment editors.
+
+Bulk history editing and changing the due date of an existing follow-up
+from the history editor are later increments.

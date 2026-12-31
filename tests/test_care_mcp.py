@@ -9,6 +9,7 @@ from test_accounts import account
 from test_conversations import sign_in
 from test_phase2_security import secured as secured  # noqa: F401
 
+from mental_loader.care import add_months
 from mental_loader.care_mcp_access import enable_private_runtime, issue_token, revoke_token
 from mental_loader.storage import CareAccount, RuntimeBinding, digest, now
 
@@ -166,7 +167,11 @@ def test_personal_care_mcp_capture_is_idempotent_and_isolated(secured):
         "category": "dental",
         "service": "Synthetic checkup",
         "completed_on": today.isoformat(),
+        "booking_follow_up": {"interval": 9, "interval_unit": "months"},
     }
+    invalid = {**dental, "booking_follow_up": {"due_on": future, "interval": 9}}
+    assert call(client, url, token, "log_completed_care_visit", **invalid)["isError"]
+    assert not client.get("/api/care").json()["profiles"][0]["routine_care"]
     saved = call(client, url, token, "log_completed_care_visit", **dental)
     assert not saved["isError"]
     assert call(client, url, token, "log_completed_care_visit", **dental) == saved
@@ -174,6 +179,16 @@ def test_personal_care_mcp_capture_is_idempotent_and_isolated(secured):
     assert updated["revision"] == latest["revision"] + 1
     assert len(updated["routine_care"]) == 1
     assert updated["routine_care"][0]["service"] == dental["service"]
+    booking = saved["structuredContent"]["booking_follow_up"]
+    due = add_months(today, 9)
+    assert booking["status"] == "booking_required"
+    assert booking["due_on"] == due.isoformat()
+    assert booking["reminder_at"].startswith(f"{due - timedelta(weeks=3)}T09:00:00")
+    planner = client.get("/api/planner").json()
+    (task,) = planner["tasks"]
+    assert task["id"] == booking["task_id"]
+    assert task["title"] == "Book synthetic checkup"
+    assert planner["events"] == []
     with app.state.sessions.begin() as db:
         sealed = db.get(CareAccount, (household_id, owner_id))
         assert "Synthetic medication" not in sealed.encrypted_data

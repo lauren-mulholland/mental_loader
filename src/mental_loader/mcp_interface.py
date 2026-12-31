@@ -68,7 +68,10 @@ def care_tools(care, appointments=None):
             AddRoutineVisit,
             care.add_mcp_routine_visit,
             "Log a visit the user confirms took place, in the selected Care profile. "
-            "Calendar bookings alone do not confirm attendance. Reuse request_id on retry.",
+            "Calendar bookings alone do not confirm attendance. To log a visit and create "
+            "an unbooked follow-up, use booking_follow_up with either due_on or interval "
+            "and interval_unit. This creates a booking task and returns its date and reminder. "
+            "Keep scheduling details out of service. Reuse request_id on retry.",
         ),
     }
     if appointments is not None:

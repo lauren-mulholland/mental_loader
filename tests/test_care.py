@@ -604,3 +604,53 @@ def test_startup_converts_magic_history_once_and_retires_routine_timing(secured)
     client.post(path + "/routine", json=entry).raise_for_status()
     tasks = client.get("/api/planner").json()["tasks"]
     assert next(task for task in tasks if task["care_record_id"] == dose_id)["status"] == "done"
+
+
+def test_edit_and_delete_care_history_preserves_linked_work(secured):
+    app, client, households, _ = secured
+    _, owner = account(app, households[0][0])
+    _, other = account(app, households[0][0], "Another member", "member")
+    sign_in(client, owner)
+    today = now().astimezone(ZoneInfo("Australia/Sydney")).date()
+    path = "/api/care/profiles/" + str(uuid4())
+    client.put(path, json={"name": "Me", "kind": "self"}).raise_for_status()
+    entry = {
+        "category": "dental",
+        "service": "Dentist; book again",
+        "completed_on": today.isoformat(),
+    }
+    record = str(uuid4())
+    client.post(path + "/routine", json={**entry, "id": record}).raise_for_status()
+    url = f"{path}/routine/{record}"
+    due = (today + timedelta(days=60)).isoformat()
+    plan = {"kind": "book", "due_on": due, "reminder": "lead"}
+    client.put(url + "/follow-up", json=plan).raise_for_status()
+    (before,) = client.get("/api/planner").json()["tasks"]
+    edit = {**entry, "expected_revision": 1, "service": "Dental cleaning"}
+    assert client.put(url, json={**edit, "completed_on": due}).status_code == 422
+    saved = client.put(url, json=edit).raise_for_status().json()["profiles"][0]["routine_care"][0]
+    assert saved["service"] == "Dental cleaning"
+    assert saved["follow_up"]["task_id"] == before["id"]
+    assert saved["revision"] == 2
+    assert client.get("/api/planner").json()["tasks"] == [before]
+    assert client.delete(url, params={"revision": 1}).status_code == 409
+    sign_in(client, other)
+    assert client.put(url, json=edit).status_code == 404
+    assert client.delete(url, params={"revision": 2}).status_code == 404
+    sign_in(client, owner)
+    deleted = client.delete(url, params={"revision": 2}).raise_for_status().json()
+    assert deleted["profiles"][0]["routine_care"] == []
+    (cancelled,) = client.get("/api/planner").json()["tasks"]
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["reminders"][0]["next_at"] is None
+
+    record = str(uuid4())
+    client.post(path + "/routine", json={**entry, "id": record}).raise_for_status()
+    event = {"id": str(uuid4()), "day": due, "record_id": record}
+    client.put(path + "/appointments", json=event).raise_for_status()
+    saved = (
+        client.delete(f"{path}/routine/{record}", params={"revision": 1}).raise_for_status().json()
+    )
+    assert saved["profiles"][0]["routine_care"] == []
+    assert saved["profiles"][0]["appointments"][0]["record_id"] is None
+    assert client.get("/api/planner").json()["events"][0]["id"] == event["id"]

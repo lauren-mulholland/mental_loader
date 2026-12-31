@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Care</title>
+</head>
+<body>
+<div class="viz-dotted-background">
+  <section id="edit-care-history" aria-labelledby="ech-heading">
+    <header><h1 id="ech-heading">Care history</h1><span>My profile</span></header>
+    <div class="ech-records" data-records></div>
+    <section class="ech-editor" hidden data-editor aria-labelledby="ech-editor-heading">
+      <h2 id="ech-editor-heading"></h2>
+      <div data-fields></div>
+    </section>
+    <p class="ech-feedback" role="status" data-status></p>
+  </section>
+</div>
+<style>
+  #edit-care-history {
+    color-scheme: light dark;
+    --ech-paper: light-dark(#fafcf9, #202b25);
+    --ech-ink: light-dark(#1c3127, #eff7f0);
+    --ech-muted: light-dark(#486055, #b3c8bb);
+    --ech-accent: light-dark(#275c47, #a7d7c1);
+    --ech-on-accent: light-dark(#fff, #17352a);
+    --ech-line: light-dark(#cbd9ce, #42564a);
+    --ech-soft: light-dark(#edf4ee, #273930);
+    --ech-danger: light-dark(#9a3333, #ffb3a8);
+    font: 400 14px/1.5 system-ui, sans-serif;
+    max-width: 660px;
+    margin: 12px auto;
+    padding: clamp(13px, 3vw, 23px);
+    color: var(--ech-ink);
+    background: var(--ech-paper);
+    border: 1px solid var(--ech-line);
+    border-radius: 16px;
+  }
+  #edit-care-history * { box-sizing: border-box; }
+  #edit-care-history h1, #edit-care-history h2, #edit-care-history p { margin: 0; }
+  #edit-care-history h1, #edit-care-history h2 { font: 500 23px/1.2 Georgia, serif; }
+  #edit-care-history [hidden] { display: none !important; }
+  #edit-care-history header, #edit-care-history .ech-record, #edit-care-history .ech-actions {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
+  }
+  #edit-care-history header { padding-bottom: 13px; }
+  #edit-care-history header span, #edit-care-history small, #edit-care-history p { color: var(--ech-muted); }
+  #edit-care-history .ech-record { border-top: 1px solid var(--ech-line); padding: 11px 0; }
+  #edit-care-history .ech-record > div:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  #edit-care-history .ech-record strong, #edit-care-history small { display: block; }
+  #edit-care-history .ech-actions { justify-content: flex-start; }
+  #edit-care-history button, #edit-care-history input, #edit-care-history select {
+    min-height: 44px; max-width: 100%; padding: 7px 11px; font: inherit; color: var(--ech-ink);
+    border: 1px solid var(--ech-line); border-radius: 8px; background: var(--ech-paper);
+  }
+  #edit-care-history button { font-weight: 600; color: var(--ech-accent); }
+  #edit-care-history .ech-primary { color: var(--ech-on-accent); background: var(--ech-accent); border-color: var(--ech-accent); }
+  #edit-care-history .ech-danger { color: var(--ech-danger); }
+  #edit-care-history .ech-editor { display: grid; gap: 13px; background: var(--ech-soft); padding: 14px; border-radius: 10px; margin-top: 7px; scroll-margin-top: 12px; }
+  #edit-care-history form, #edit-care-history label, #edit-care-history [data-fields] { display: grid; gap: 9px; min-width: 0; }
+  #edit-care-history .ech-feedback:not(:empty) { padding-top: 9px; color: var(--ech-accent); }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('edit-care-history');
+  const get = selector => root.querySelector(selector);
+  const records = get('[data-records]');
+  const editor = get('[data-editor]');
+  const fields = get('[data-fields]');
+  const status = get('[data-status]');
+  const today = '2026-12-31';
+  const categories = ['Dental', 'Health checks', 'Vaccinations', 'Eye care', 'Hearing', 'Screening', 'Other'];
+  let visit = {
+    service: 'Dentist 4:00–5:00pm; follow-up booking required, not booked yet; follow-up due 2027-06-02',
+    category: 'Dental', precision: 'date', completed: '2026-09-02', booking: null,
+  };
+  const pretty = date => new Intl.DateTimeFormat('en-NZ', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+  }).format(new Date(date + 'T12:00:00Z'));
+  const node = (tag, value = '', style = '') => {
+    const element = document.createElement(tag);
+    element.className = style;
+    element.textContent = value;
+    return element;
+  };
+  const action = (title, run, appearance = '') => {
+    const element = node('button', title, appearance);
+    element.type = 'button';
+    element.onclick = run;
+    return element;
+  };
+  const labeled = (title, control) => {
+    const label = node('label', title);
+    label.append(control);
+    return label;
+  };
+  const select = (options, selected) => {
+    const field = node('select');
+    field.append(...options.map(option => new Option(option[1], option[0])));
+    field.value = selected;
+    return field;
+  };
+  const input = (type, value, required = true) => Object.assign(node('input'), {type, value, required});
+  const actions = (...items) => {
+    const group = node('div', '', 'ech-actions');
+    group.append(...items);
+    return group;
+  };
+  const focusEdit = () => get('[data-edit]')?.focus({preventScroll: true});
+  function render() {
+    if (!visit) {
+      records.replaceChildren(node('p', 'No completed care recorded.'));
+      return;
+    }
+    const row = node('div', '', 'ech-record');
+    const info = node('div');
+    const completion = visit.precision === 'date' ? pretty(visit.completed) :
+      visit.precision === 'month' ? new Intl.DateTimeFormat('en-NZ', {
+        month: 'long', year: 'numeric', timeZone: 'UTC'
+      }).format(new Date(visit.completed + '-01T12:00:00Z')) + ' (approx.)' : 'Date unknown';
+    info.append(node('strong', visit.service || visit.category),
+      node('small', visit.category + ' · ' + completion));
+    if (visit.booking) info.append(node('small', 'Booking task · Care due ' + pretty(visit.booking)));
+    const edit = action('Edit', editVisit);
+    edit.dataset.edit = '';
+    row.append(info, actions(edit, visit.booking ? action('View follow-up', followUp) :
+      action('Set follow-up', followUp)));
+    records.replaceChildren(row);
+  }
+  function show(title, ...contents) {
+    get('#ech-editor-heading').textContent = title;
+    fields.replaceChildren(...contents);
+    editor.hidden = false;
+    fields.querySelector('input, select, button')?.focus({preventScroll: true});
+    editor.scrollIntoView({block: 'nearest'});
+  }
+  function close(message = '') {
+    editor.hidden = true;
+    fields.replaceChildren();
+    status.textContent = message;
+    render();
+    focusEdit();
+  }
+  function editVisit() {
+    const form = node('form');
+    const service = input('text', visit.service, false);
+    service.maxLength = 100;
+    const category = select(categories.map(label => [label, label]), visit.category);
+    const precision = select([['date', 'Exact date'], ['month', 'Approximate month'], ['unknown', 'Date unknown']], visit.precision);
+    const completed = input(visit.precision === 'month' ? 'month' : 'date', visit.completed);
+    const completedLabel = labeled('Completed on', completed);
+    const update = () => {
+      completedLabel.hidden = completed.disabled = precision.value === 'unknown';
+      completed.type = precision.value === 'month' ? 'month' : 'date';
+      completed.max = completed.type === 'month' ? today.slice(0, 7) : today;
+      service.required = category.value === 'Other';
+    };
+    precision.onchange = category.onchange = update;
+    update();
+    const save = action('Save changes', () => {
+      if (!form.reportValidity()) return;
+      visit = {...visit, service: service.value.trim(), category: category.value,
+        precision: precision.value, completed: completed.disabled ? '' : completed.value};
+      close('Care entry updated.');
+    }, 'ech-primary');
+    service.onkeydown = event => {
+      if (event.key === 'Enter') { event.preventDefault(); save.click(); }
+    };
+    form.append(labeled('What was done?', service), labeled('Category', category),
+      labeled('Date precision', precision), completedLabel);
+    if (visit.booking) form.append(node('small', 'Follow-up due ' + pretty(visit.booking) + '. Manage its schedule from View follow-up.'));
+    form.append(actions(save, action('Cancel', () => close()), action('Delete entry', confirmDelete, 'ech-danger')));
+    show('Edit care entry', form);
+  }
+  function confirmDelete() {
+    show('Delete care entry?', node('p', (visit.service || visit.category) + ' will be removed from Care history.'),
+      ...(visit.booking ? [node('p', 'Its open booking task and reminder will be cancelled.')] : []),
+      actions(action('Keep entry', editVisit), action('Delete entry', () => {
+        const linked = Boolean(visit.booking);
+        visit = null;
+        close(linked ? 'Care entry deleted and booking task cancelled.' : 'Care entry deleted.');
+      }, 'ech-danger')));
+  }
+  function followUp() {
+    if (visit.booking) {
+      show('Booking task', node('p', 'Care due ' + pretty(visit.booking)), actions(action('Close', () => close())));
+      return;
+    }
+    const due = input('date', '2027-06-02');
+    const form = node('form');
+    form.append(labeled('Follow-up due date', due), actions(action('Create booking task', () => {
+      if (!form.reportValidity()) return;
+      visit.booking = due.value;
+      close('Booking task added.');
+    }, 'ech-primary'), action('Cancel', () => close())));
+    show('Set follow-up', form);
+  }
+  editor.onkeydown = event => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); }
+  };
+  render();
+})();
+</script>
+</body>
+</html>

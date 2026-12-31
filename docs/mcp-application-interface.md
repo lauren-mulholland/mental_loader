@@ -70,6 +70,14 @@ receipt. Unknown dates and prescription details can stay blank. A planned
 test or a recorded follow-up appears in Care suggestions. The tool records a
 test as described by the user, including whether they already had it.
 
+`log_completed_care_visit` records a confirmed past visit. To also create a
+booking task for a follow-up the user has yet to book, pass
+`booking_follow_up` with a `due_on` date or an `interval` and `interval_unit`.
+For example, use `{"interval": 9, "interval_unit": "months"}` for nine months
+after the completed visit. The receipt includes the booking task ID, care due
+date and scheduled reminder. The default reminder is three weeks before care
+is due. Use `"reminder": "none"` when the user asks to skip it.
+
 For an external personal assistant that supports Streamable HTTP and bearer
 headers, an operator runs this command against the intended app database:
 

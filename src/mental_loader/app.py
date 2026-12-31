@@ -51,6 +51,7 @@ from mental_loader.care import (
     CareSetting,
     Profile,
     RoutineCare,
+    RoutineEdit,
 )
 from mental_loader.care_locations import countries, country_name, regions
 from mental_loader.care_mcp_access import authenticate as authenticate_personal_mcp
@@ -1114,6 +1115,18 @@ def create_app(settings=None, start_worker=True):
     @app.post("/api/care/profiles/{profile_id}/routine")
     def record_routine_care(profile_id: UUID, body: RoutineCare, tenant=Depends(personal)):
         return care.add_routine(tenant, profile_id, body)
+
+    @app.put("/api/care/profiles/{profile_id}/routine/{record_id}")
+    def edit_routine_care(
+        profile_id: UUID, record_id: UUID, body: RoutineEdit, tenant=Depends(personal)
+    ):
+        return care.change_routine(tenant, profile_id, record_id, body.expected_revision, body)
+
+    @app.delete("/api/care/profiles/{profile_id}/routine/{record_id}")
+    def delete_routine_care(
+        profile_id: UUID, record_id: UUID, revision: int = Query(ge=0), tenant=Depends(personal)
+    ):
+        return care.change_routine(tenant, profile_id, record_id, revision)
 
     @app.put("/api/care/profiles/{profile_id}/routine/{record_id}/follow-up")
     def set_care_follow_up(

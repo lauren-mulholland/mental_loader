@@ -28,7 +28,6 @@ function clearCare() {
   careLoading = false;
   $('#care-workspace').hidden = true;
   syncCareAddAction();
-  $('#care-profiles').replaceChildren();
   $('#care-content').replaceChildren();
   $('#care-status').textContent = '';
   $('#care-dialog').close();
@@ -167,7 +166,12 @@ function routineHistorySection(profile) {
         action = actionButton(record.category === 'parasite' ? 'Schedule next dose' : 'Set follow-up',
           () => editCareFollowUp(profile, record), 'quiet');
       }
-      return routineRow(record, action);
+      const actions = element('div', '', 'care-actions');
+      if (action) actions.append(action);
+      const edit = actionButton('Edit', () => editRoutineCare(profile, {record}), 'quiet');
+      edit.dataset.careHistoryEdit = record.id;
+      actions.append(edit);
+      return routineRow(record, actions);
     }));
     results.replaceChildren(list);
   };
@@ -197,14 +201,28 @@ function routineEvidence(profile, suggestion) {
   return recent ? 'Previously logged · ' + (recent.service || routineLabels[recent.category]) : '';
 }
 
-function editRoutineCare(profile, {suggestion, completes, appointment, dose = false, onDraft} = {}) {
+function editRoutineCare(profile, {suggestion, completes, appointment, record, dose = false, onDraft} = {}) {
   const form = $('#routine-care-template').content.firstElementChild.cloneNode(true);
   const fields = form.elements;
-  const id = crypto.randomUUID();
+  const id = record?.id || crypto.randomUUID();
   const today = inHouseholdDay();
   const allowed = routineCategories(profile.kind);
   fields.category.replaceChildren(...allowed.map(key => new Option(routineLabels[key], key)));
   if (suggestion) fields.category.value = suggestion.category;
+  if (record) {
+    fields.category.value = record.category;
+    fields.service.value = record.service;
+    fields.precision.value = record.completed_on ? 'date' : record.completed_month ? 'month' : 'unknown';
+    fields.completed_on.value = record.completed_on || '';
+    fields.completed_month.value = record.completed_month || '';
+    form.querySelector('button[type="submit"]').textContent = 'Save changes';
+    if (record.follow_up || record.appointment_id) {
+      form.querySelector('.care-actions').before(element('p',
+        'Manage the linked schedule from View follow-up or View appointment.', 'fine'));
+    }
+    form.querySelector('.care-actions').append(actionButton('Delete entry', () =>
+      confirmRoutineDelete(profile, record), 'quiet care-delete-entry'));
+  }
   if (completes || appointment) {
     fields.category.value = completes?.category || appointment.category;
     fields.category.disabled = true;
@@ -214,7 +232,7 @@ function editRoutineCare(profile, {suggestion, completes, appointment, dose = fa
   }
   const saveNext = element('button', dose ? 'Save and schedule next dose' : 'Save and set follow-up', 'quiet');
   saveNext.type = 'submit';
-  if (!onDraft) form.querySelector('.care-actions').append(saveNext);
+  if (!onDraft && !record) form.querySelector('.care-actions').append(saveNext);
   if (dose) {
     form.querySelector('button[type="submit"]').textContent = 'Save dose';
     fields.completed_on.closest('label').firstChild.textContent = 'Given on';
@@ -252,6 +270,16 @@ function editRoutineCare(profile, {suggestion, completes, appointment, dose = fa
       completed_month: fields.completed_month.disabled ? null : fields.completed_month.value,
       suggestion_id: suggestion?.category === fields.category.value ? suggestion.id : null,
       completes_record_id: completes?.id || null, completes_appointment_id: appointment?.id || null};
+    if (record) {
+      const {category, completed_on, completed_month} = entry;
+      changeCare(event.submitter, routinePath(profile, record), 'PUT', {
+        category, service, completed_on, completed_month, expected_revision: record.revision || 0,
+      }, board => {
+        if (routineFilters.get(profile.id)) routineFilters.set(profile.id, category);
+        finishRoutineChange(board, 'Care entry updated.', record.id);
+      }, form.querySelector('[data-feedback]'));
+      return;
+    }
     if (onDraft) {
       onDraft(entry);
       dialog.close();
@@ -269,8 +297,39 @@ function editRoutineCare(profile, {suggestion, completes, appointment, dose = fa
         void loadPlanner().catch(error => notice(error.message));
       }, form.querySelector('[data-feedback]'));
   };
-  careDialog(dose ? 'Log dose' : 'Log completed care', form);
-  (fields.category.disabled ? fields.completed_on : fields.category).focus();
+  careDialog(record ? 'Edit care entry' : dose ? 'Log dose' : 'Log completed care', form);
+  (record ? fields.service : fields.category.disabled ? fields.completed_on : fields.category).focus();
+}
+
+function routinePath(profile, record) {
+  return careProfilePath(profile) + '/routine/' + record.id;
+}
+
+function finishRoutineChange(board, message, recordId = '') {
+  $('#care-dialog').close();
+  renderCare(board, message);
+  const focus = recordId && $('[data-care-history-edit="' + recordId + '"]');
+  (focus || $('#care-log-routine'))?.focus({preventScroll: true});
+  void loadPlanner().catch(error => notice(error.message));
+}
+
+function confirmRoutineDelete(profile, record) {
+  const feedback = element('p', '', 'fine');
+  feedback.setAttribute('role', 'status');
+  const confirm = actionButton('Delete entry', () =>
+    changeCare(confirm, routinePath(profile, record) + '?revision=' + (record.revision || 0), 'DELETE', null,
+      board => finishRoutineChange(board, 'Care entry deleted.'), feedback), 'care-delete-entry');
+  const keep = actionButton('Keep entry', () => editRoutineCare(profile, {record}), 'quiet');
+  const actions = element('div', '', 'care-actions');
+  actions.append(keep, confirm);
+  const effects = [];
+  if (record.follow_up && !record.appointment_id && !record.follow_up_completed) {
+    effects.push(element('p', 'Any open follow-up task and its reminders will be cancelled.'));
+  }
+  if (record.appointment_id) effects.push(element('p', 'The booked appointment stays in your diary.'));
+  careDialog('Delete care entry?', element('p', (record.service || routineLabels[record.category]) +
+    ' will be removed from Care history.'), ...effects, actions, feedback);
+  keep.focus();
 }
 
 function careProfilePath(profile) {
@@ -483,7 +542,7 @@ function openCareAppointment(profile, appointment) {
     element('p', appointment.completed_on ? 'Care logged · Only me' : 'Only me', 'fine'), actions);
 }
 
-function careAppointmentsSection(profile, laterOpen) {
+function careAppointmentsSection(profiles, laterOpen, showNames) {
   const section = element('section', '', 'care-appointments');
   const header = element('div', '', 'care-heading');
   header.append(element('h3', 'Appointments'), actionButton('Open diary', () => {
@@ -491,15 +550,19 @@ function careAppointmentsSection(profile, laterOpen) {
     setView('planner', true);
   }, 'quiet'));
   section.append(header);
-  const events = (profile.appointments || []).filter(event => !event.completed_on);
+  const events = profiles.flatMap(profile => (profile.appointments || [])
+    .filter(event => !event.completed_on).map(event => ({...event, profile})))
+    .sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || '')));
+
   const today = inHouseholdDay();
   const horizon = plannerShift(today, 7);
   const groups = [
     ['Past and today', events.filter(event => event.day <= today)],
     ['Next 7 days', events.filter(event => event.day > today && event.day <= horizon)],
   ];
-  const rows = list => list.map(event => careRow(event.title, appointmentSummary(event),
-    actionButton('Open', () => openCareAppointment(profile, event), 'quiet')));
+  const rows = list => list.map(event => careRow(event.title,
+    [showNames && event.profile.name, appointmentSummary(event)].filter(Boolean).join(' · '),
+    actionButton('Open', () => openCareAppointment(event.profile, event), 'quiet')));
   for (const [title, events] of groups) {
     if (events.length) section.append(careSection(title, rows(events), ''));
   }
@@ -557,91 +620,72 @@ function openCareTask(profile, record, task = plannerTask(record.follow_up.task_
       plannerWhen(reminder.next_at, true), 'fine')] : []), actions);
 }
 
-function openCarePlannerTask(task, logDose = false) {
+function openCarePlannerTask(task, action = '') {
   const profile = careBoard?.profiles.find(item => item.id === task.profile_id);
   const record = profile?.routine_care.find(item => item.id === task.care_record_id);
   if (!record?.follow_up) return false;
-  openCareTask(profile, record, task, logDose);
+  if (action === 'book') {
+    careDialog('Mark booked', element('p', profile.name + ' · ' + task.title, 'fine'),
+      careAppointmentForm(profile, {record}));
+  } else openCareTask(profile, record, task, action === 'dose');
   return true;
 }
 
-function renderCare(board, message = '') {
-  careBoard = board;
-  $('#care-workspace').hidden = false;
-  $('#care-status').textContent = message;
-  const host = $('#care-content');
-  const plannerView = $('#care-planner')?.dataset.careView;
-  const previousProfile = $('#care-planner')?.dataset.profile;
-  const laterAppointmentsOpen = previousProfile === careProfile &&
-    Boolean(host.querySelector('.care-appointments details[open]'));
-  const openTaskGroups = [...host.querySelectorAll('#care-planner details[open][data-task-group]')]
-    .map(group => group.dataset.taskGroup);
-  host.replaceChildren();
-  syncCareAddAction();
-  $('.care-roster').hidden = !board.profiles.length;
-  const profile = board.profiles.find(item => item.id === careProfile) || board.profiles[0];
-  careProfile = profile?.id || null;
-  const ageGroups = {adult: 'Adult', child: 'Child'};
-  $('#care-profiles').replaceChildren(...board.profiles.map(item => {
-    const button = actionButton(item.name, () => {
-      careProfile = item.id;
-      renderCare(careBoard);
-      $('#care-profiles [aria-pressed="true"]').focus();
-    }, 'care-person');
-    button.setAttribute('aria-pressed', String(item.id === careProfile));
-    const label = item.kind === 'self' ? 'You'
-      : item.kind === 'pet' ? (item.species || 'Pet')
-      : (ageGroups[item.age_group] || 'Family member');
-    button.append(element('small', label, 'fine'));
-    return button;
-  }));
-  if (!profile) {
-    host.append(
-      element('h2', 'Who would you like to keep track of?'),
-      element('p', 'Add yourself, a family member, or a pet. You can start with just a name.', 'muted'),
-      actionButton('Add profile', () => editCareProfile(), 'care-first-add'),
-    );
+function chooseCareProfile(title, callback) {
+  if (!careBoard?.profiles.length) return;
+  if (careBoard.profiles.length === 1) {
+    callback(careBoard.profiles[0]);
     return;
   }
-  const header = element('div', '', 'care-heading');
-  const details = element('div', '');
-  details.append(element('h2', profile.name));
-  const demographics = [profile.age !== null ? profile.age + ' years' : '',
-    profile.birth_date ? 'Born ' + careDate(profile.birth_date) : '',
-    profile.region_name, profile.country_name].filter(Boolean);
-  if (demographics.length) details.append(element('p', demographics.join(' · '), 'fine'));
-  const profileActions = element('div', '', 'care-actions');
-  const log = actionButton('Log care', () => editRoutineCare(profile), '');
-  log.id = 'care-log-routine';
-  profileActions.append(actionButton('Edit profile', () => editCareProfile(profile), 'quiet'), log);
-  header.append(details, profileActions);
+  const body = element('div', '', 'record-form care-fields');
+  const field = plannerField(body, 'Profile', 'select', '', [
+    ['', 'Choose a profile'], ...careBoard.profiles.map(profile => [profile.id, profile.name]),
+  ]);
+  const next = actionButton('Continue', () => {
+    const profile = careBoard.profiles.find(item => item.id === field.value);
+    if (profile) callback(profile);
+  }, '');
+  next.disabled = true;
+  field.onchange = () => { next.disabled = !field.value; };
+  body.append(next);
+  careDialog(title, body);
+}
 
-  const coverage = element('div', '', 'care-coverage');
-  const copy = element('div', '');
-  copy.append(
-    element('h3', board.enabled ? 'All relevant checks on' : 'Preventive suggestions are off'),
-    element('p', board.enabled ? 'Applies across family profiles.'
-      : 'Use your private family profiles to check all applicable preventive guidance.', 'fine'),
-  );
-  const toggle = actionButton(board.enabled ? 'Pause' : 'Enable checks', () => {
-    changeCare(toggle, '/api/care/settings', 'PUT', {enabled: !board.enabled},
-      updated => {
-        renderCare(updated, updated.enabled ? 'Preventive checks enabled.' : 'Preventive checks paused.');
-        $('#care-coverage-toggle').focus();
-      }, $('#care-status'));
-  });
-  toggle.id = 'care-coverage-toggle';
-  coverage.append(copy, toggle);
-
-  const suggestions = profile.suggestions.map(item => {
+function careSuggestions(board, profiles, profile, expanded) {
+  const rows = profiles.flatMap(owner => owner.suggestions.map(item => {
     const actions = element('div', '', 'care-actions');
-    actions.append(actionButton('Review', () => reviewCareSuggestion(profile, item), 'quiet'));
-    const routine = routineSuggestionAction(profile, item);
+    actions.append(actionButton('Review', () => reviewCareSuggestion(owner, item), 'quiet'));
+    const routine = routineSuggestionAction(owner, item);
     if (routine) actions.append(routine);
     const due = item.due_on ? careDate(item.due_on) : item.due_month ? 'Around ' + routineMonth(item.due_month) : '';
-    return careRow(item.title, item.match ? 'Possible calendar match · ' + careDate(item.match.day)
-      : [routineEvidence(profile, item) || item.source, due].filter(Boolean).join(' · '), actions);
-  });
+    const source = item.match ? 'Possible calendar match · ' + careDate(item.match.day) :
+      routineEvidence(owner, item) || item.source;
+    return careRow(item.title, [!profile && owner.name, source, !item.match && due].filter(Boolean).join(' · '), actions);
+  }));
+  const needsBasics = profile && profile.kind !== 'pet' &&
+    ((!profile.birth_date && profile.age === null) || !profile.country);
+  const empty = board.enabled && needsBasics
+    ? 'Add an age or date of birth and country to check the relevant guidance.'
+    : 'No suggestions to review.';
+  const section = careSection('Suggestions', rows, empty);
+  const refresh = actionButton('Refresh', () => void loadCare('#care-refresh', true), 'quiet');
+  refresh.id = 'care-refresh';
+  const header = element('div', '', 'care-heading');
+  if (profile) {
+    header.append(section.firstElementChild, refresh);
+    section.prepend(header);
+    return section;
+  }
+  section.firstElementChild.remove();
+  const disclosure = element('details', '', 'care-family-suggestions');
+  disclosure.open = expanded;
+  disclosure.append(element('summary', rows.length ? 'Suggestions · ' + rows.length : 'Suggestions'),
+    refresh, ...section.children);
+  section.append(disclosure);
+  return section;
+}
+
+function careProfileDetails(profile, host) {
   const conditions = profile.conditions.map(item => careRow(item.name, [
     item.instructions, item.review_day && 'Review ' + careDate(item.review_day),
   ].filter(Boolean).join(' · ')));
@@ -666,44 +710,105 @@ function renderCare(board, message = '') {
     return row;
   });
   const empty = status => ({none: 'None recorded.', unknown: 'Not sure yet.'}[status] || 'No details added.');
-  const missingBasics = profile.kind !== 'pet' && !profile.birth_date && profile.age === null;
-  const noCountry = profile.kind !== 'pet' && !profile.country;
-  const emptySuggestions = board.enabled && (missingBasics || noCountry)
-    ? 'Add an age or date of birth and country to check the relevant guidance.'
-    : 'No suggestions to review.';
-  const plannerHost = element('div');
-  plannerHost.id = 'care-planner';
-  plannerHost.dataset.profile = profile.id;
-  if (previousProfile === profile.id) {
-    if (plannerView) plannerHost.dataset.careView = plannerView;
-    plannerHost.dataset.openTaskGroups = JSON.stringify(openTaskGroups);
-  }
-  const suggested = careSection('Suggestions', suggestions, emptySuggestions);
-  const suggestionHeader = element('div', '', 'care-heading');
-  const refresh = actionButton('Refresh', () => void loadCare('#care-refresh', true), 'quiet');
-  refresh.id = 'care-refresh';
-  suggestionHeader.append(suggested.firstElementChild, refresh);
-  suggested.prepend(suggestionHeader);
-  const work = element('div', '', 'care-work-grid');
-  const agenda = element('div', '', 'care-agenda');
-  agenda.append(careAppointmentsSection(profile, laterAppointmentsOpen), suggested);
-  work.append(plannerHost, agenda);
-  host.append(header, coverage,
-    work, routineHistorySection(profile),
+  host.append(routineHistorySection(profile),
     careSection('Conditions', conditions, empty(profile.condition_status)),
     careSection('Medications', medications, empty(profile.medication_status)));
-  renderCarePlanner();
-  if (profile.reminders.length) {
-    host.append(careSection('Reminders set', profile.reminders.map(
-      item => careRow(item.title, careDate(item.day),
-        actionButton('Mark handled', () => reviewCareSuggestion(profile, item, true), 'quiet')),
-    )));
+}
+
+function renderCare(board, message = '') {
+  careBoard = board;
+  $('#care-workspace').hidden = false;
+  $('#care-status').textContent = message;
+  const host = $('#care-content');
+  const formerPlanner = $('#care-planner');
+  const formerFilter = formerPlanner?.dataset.profile;
+  const plannerView = formerPlanner?.dataset.careView;
+  const openTaskGroups = [...host.querySelectorAll('#care-planner details[open][data-task-group]')]
+    .map(group => group.dataset.taskGroup);
+  const appointmentsOpen = Boolean(host.querySelector('.care-appointments details[open]'));
+  const suggestionsOpen = Boolean(host.querySelector('.care-family-suggestions[open]'));
+  host.replaceChildren();
+  syncCareAddAction();
+  if (!board.profiles.length) {
+    careProfile = null;
+    host.append(
+      element('h2', 'Who would you like to keep track of?'),
+      element('p', 'Add yourself, a family member, or a pet. You can start with just a name.', 'muted'),
+      actionButton('Add profile', () => editCareProfile(), 'care-first-add'),
+    );
+    return;
   }
+
+  const profile = board.profiles.find(item => item.id === careProfile);
+  careProfile = profile?.id || null;
+  const profiles = profile ? [profile] : board.profiles;
+  const filterKey = careProfile || '';
+  const header = element('div', '', 'care-heading');
+  const details = element('div');
+  details.append(element('h2', profile?.name || 'Family care'));
+  const demographics = profile && [profile.age !== null ? profile.age + ' years' : '',
+    profile.birth_date ? 'Born ' + careDate(profile.birth_date) : '',
+    profile.region_name, profile.country_name].filter(Boolean);
+  if (demographics?.length) details.append(element('p', demographics.join(' · '), 'fine'));
+  const profileActions = element('div', '', 'care-actions care-profile-actions');
+  const filter = plannerField(profileActions, 'Profile', 'select', filterKey, [
+    ['', 'All profiles'], ...board.profiles.map(item => [item.id, item.name]),
+  ]);
+  filter.id = 'care-profile-filter';
+  filter.onchange = () => {
+    careProfile = filter.value || null;
+    renderCare(careBoard);
+    $('#care-profile-filter').focus({preventScroll: true});
+  };
+  if (profile) profileActions.append(actionButton('Edit profile', () => editCareProfile(profile), 'quiet'));
+  const log = actionButton('Log care', () => {
+    if (profile) editRoutineCare(profile);
+    else chooseCareProfile('Log care', owner => editRoutineCare(owner));
+  }, '');
+  log.id = 'care-log-routine';
+  profileActions.append(log);
+  header.append(details, profileActions);
+
+  const coverage = element('div', '', 'care-coverage');
+  const copy = element('div');
+  copy.append(
+    element('h3', board.enabled ? 'All relevant checks on' : 'Preventive suggestions are off'),
+    element('p', board.enabled ? 'Applies across family profiles.'
+      : 'Use your private family profiles to check applicable preventive guidance.', 'fine'),
+  );
+  const toggle = actionButton(board.enabled ? 'Pause' : 'Enable checks', () => {
+    changeCare(toggle, '/api/care/settings', 'PUT', {enabled: !board.enabled}, updated => {
+      renderCare(updated, updated.enabled ? 'Preventive checks enabled.' : 'Preventive checks paused.');
+      $('#care-coverage-toggle').focus();
+    }, $('#care-status'));
+  });
+  toggle.id = 'care-coverage-toggle';
+  coverage.append(copy, toggle);
+
+  const plannerHost = element('div');
+  plannerHost.id = 'care-planner';
+  plannerHost.dataset.profile = filterKey;
+  if (plannerView) plannerHost.dataset.careView = plannerView;
+  if (formerFilter === filterKey) plannerHost.dataset.openTaskGroups = JSON.stringify(openTaskGroups);
+  const work = element('div', '', 'care-work-grid');
+  const agenda = element('div', '', 'care-agenda');
+  agenda.append(careAppointmentsSection(profiles, formerFilter === filterKey && appointmentsOpen, !profile),
+    careSuggestions(board, profiles, profile, suggestionsOpen));
+  work.append(plannerHost, agenda);
+  host.append(header, work);
+  if (profile) careProfileDetails(profile, host);
+  const reminders = profiles.flatMap(owner => owner.reminders.map(item =>
+    careRow(item.title, [!profile && owner.name, careDate(item.day)].filter(Boolean).join(' · '),
+      actionButton('Mark handled', () => reviewCareSuggestion(owner, item, true), 'quiet'))));
+  if (reminders.length) host.append(careSection('Reminders set', reminders, ''));
+  host.append(coverage);
+  renderCarePlanner();
 }
 
 function renderCarePlanner() {
-  const profile = careBoard?.profiles.find(item => item.id === careProfile);
-  if (profile) plannerWorkPanel($('#care-planner'), {section: 'care', profile});
+  if (!careBoard?.profiles.length) return;
+  const profile = careBoard.profiles.find(item => item.id === careProfile);
+  plannerWorkPanel($('#care-planner'), {section: 'care', profile});
 }
 
 function openCareFollowUpTask(profile, {title, due, suggestionId, focus}) {

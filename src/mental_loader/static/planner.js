@@ -563,7 +563,8 @@ function plannerTaskButton(task, title, ...details) {
 
 function plannerReminderButton(task, reminder) {
   const {title, occasion} = plannerTaskLabel(task);
-  const timing = [task.list_name, ...plannerReminderTiming(task, reminder),
+  const owner = currentView === 'care' && careBoard?.profiles.find(item => item.id === task.profile_id)?.name;
+  const timing = [owner, task.list_name, ...plannerReminderTiming(task, reminder),
     occasion, plannerGiftBudget(task)].filter(Boolean).join(' · ');
   return plannerTaskButton(task, title, element('span', timing, 'fine'));
 }
@@ -585,6 +586,7 @@ function plannerTaskRow(task) {
 function plannerTaskCard(task, today, next) {
   const {title, occasion} = plannerTaskLabel(task);
   const person = task.conversation_id === conversation && eventBoard?.people.find(item => item.id === task.person_id);
+  const owner = currentView === 'care' && careBoard?.profiles.find(item => item.id === task.profile_id)?.name;
   const overdue = task.status === 'open' && task.due_on && task.due_on < today;
   const otherYear = day => day.slice(0, 4) !== today.slice(0, 4);
   const timing = [
@@ -598,14 +600,15 @@ function plannerTaskCard(task, today, next) {
   const details = [];
   if (timing) details.push(element('span', timing, 'fine planner-task-timing' + (overdue ? ' overdue' : '')));
   details.push(element('span', [
-    task.list_name, plannerVisibility(task), person?.name, occasion, plannerGiftBudget(task),
+    owner || person?.name, task.list_name, plannerVisibility(task), occasion, plannerGiftBudget(task),
     task.checklist.length && task.checklist.filter(item => !item.done).length + ' checklist items left',
   ].filter(Boolean).join(' · '), 'fine'));
   const button = plannerTaskButton(task, title, ...details);
   button.classList.add('planner-task-card');
-  if (currentView === 'care' && task.care_follow_up_kind === 'dose' && task.status === 'open') {
-    const row = element('div', '', 'care-dose-task');
-    row.append(button, actionButton('Log dose', () => openCarePlannerTask(task, true), 'quiet'));
+  if (currentView === 'care' && task.status === 'open' && ['dose', 'book'].includes(task.care_follow_up_kind)) {
+    const row = element('div', '', 'care-quick-task');
+    row.append(button, actionButton(task.care_follow_up_kind === 'dose' ? 'Log dose' : 'Mark booked',
+      () => openCarePlannerTask(task, task.care_follow_up_kind), 'quiet'));
     return row;
   }
   return button;
@@ -678,13 +681,13 @@ function plannerTaskGroups(pane, open, closed, expanded) {
   }
 }
 
-function plannerAddReminder(tasks, options) {
+function plannerAddReminder(tasks, options, addTask = () => openPlannerTaskEditor(options)) {
   const open = tasks.filter(task => !task.legacy);
-  if (!open.length) { openPlannerTaskEditor(options); return; }
+  if (!open.length) { addTask(); return; }
   const {form, finish} = plannerForm('Set schedule', () => openPlannerReminder(plannerTask(task.value)));
   const task = plannerField(form, 'Task to remind you about', 'select', open[0].id, open.map(item => [item.id, item.title]));
   finish();
-  form.append(actionButton('Create a task instead', () => openPlannerTaskEditor(options)));
+  form.append(actionButton('Create a task instead', addTask));
   plannerDialog('Add reminder', form);
 }
 
@@ -706,10 +709,21 @@ function plannerWorkPanel(host, {view = 'tasks', section = '', profile = null} =
   const grouped = (!contextual || section === 'care') && activeView === 'tasks';
   const heading = element('div', '', 'panel-heading');
   const options = {section: list?.section || section, list: list?.id, conversation: list?.conversation_id, profile};
+  const addTask = () => {
+    if (section !== 'care' || profile) {
+      openPlannerTaskEditor(options);
+      return;
+    }
+    $('#planner-dialog').close();
+    chooseCareProfile('Add care task', owner => {
+      $('#care-dialog').close();
+      openPlannerTaskEditor({...options, profile: owner});
+    });
+  };
   const name = contextual ? (section === 'care' ? 'Care tasks and reminders' : 'Tasks and reminders') :
     (activeView === 'tasks' ? 'Tasks' : 'Reminders');
   heading.append(element('h2', name), actionButton(activeView === 'tasks' ? 'Add task' : 'Add reminder',
-    () => activeView === 'tasks' ? openPlannerTaskEditor(options) : plannerAddReminder(open, options), ''));
+    () => activeView === 'tasks' ? addTask() : plannerAddReminder(open, options, addTask), ''));
   pane.append(heading);
   const actions = element('div', '', 'planner-actions planner-tools');
   if (contextual) {

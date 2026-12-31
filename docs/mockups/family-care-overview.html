@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Care</title>
+</head>
+<body>
+<section id="family-care-overview" aria-labelledby="fco-title">
+  <header class="fco-top">Care</header>
+  <main>
+    <div class="fco-heading">
+      <h1 id="fco-title">Family care</h1>
+      <label>Profile <select data-profile aria-label="Profile"></select></label>
+    </div>
+    <div class="fco-overview">
+      <section class="fco-panel" aria-labelledby="fco-tasks">
+        <h2 id="fco-tasks">Tasks and reminders</h2>
+        <div class="fco-tabs" role="group" aria-label="Care task view">
+          <button type="button" data-view="tasks" aria-pressed="true">Tasks</button>
+          <button type="button" data-view="reminders" aria-pressed="false">Reminders</button>
+        </div>
+        <div data-work></div>
+      </section>
+      <div class="fco-side">
+        <section class="fco-panel" aria-labelledby="fco-appointments">
+          <h2 id="fco-appointments">Appointments</h2>
+          <div data-appointments></div>
+        </section>
+        <section class="fco-panel" data-suggestions aria-label="Suggestions"></section>
+      </div>
+    </div>
+    <section class="fco-panel fco-history" hidden data-history aria-labelledby="fco-history">
+      <h2 id="fco-history">Care history</h2>
+      <div data-records></div>
+    </section>
+    <p role="status" data-status></p>
+  </main>
+</section>
+
+<style>
+  #family-care-overview {
+    color-scheme: light dark;
+    --fco-base: light-dark(#f2f6f2, #181f1b);
+    --fco-card: light-dark(#fcfdfb, #202d26);
+    --fco-ink: light-dark(#1e3027, #edf6ef);
+    --fco-muted: light-dark(#486155, #b9cdc0);
+    --fco-border: light-dark(#ccd9cf, #415449);
+    --fco-accent: light-dark(#285d49, #a6d8c0);
+    --fco-on: light-dark(#ffffff, #173429);
+    --fco-active: light-dark(#e8f3ea, #2b4537);
+    background: var(--fco-base);
+    color: var(--fco-ink);
+    border: 1px solid var(--fco-border);
+    border-radius: 16px;
+    overflow: clip;
+    font: 400 14px/1.48 system-ui, sans-serif;
+  }
+  #family-care-overview * { box-sizing: border-box; }
+  #family-care-overview h1, #family-care-overview h2, #family-care-overview h3, #family-care-overview p { margin: 0; }
+  #family-care-overview h1, #family-care-overview h2 { font: 500 24px/1.2 Georgia, serif; }
+  #family-care-overview h1 { font-size: 30px; }
+  #family-care-overview h3 { font-size: 13px; color: var(--fco-muted); }
+  #family-care-overview main { padding: clamp(12px, 3vw, 23px); }
+  #family-care-overview .fco-top { color: var(--fco-accent); background: var(--fco-card); border-bottom: 1px solid var(--fco-border); padding: 11px clamp(12px, 3vw, 23px); font-weight: 650; }
+  #family-care-overview .fco-heading, #family-care-overview .fco-row, #family-care-overview .fco-tabs, #family-care-overview .fco-actions {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px;
+  }
+  #family-care-overview .fco-heading { margin-bottom: 12px; }
+  #family-care-overview .fco-overview { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+  #family-care-overview .fco-side { display: grid; gap: 12px; min-width: 0; }
+  #family-care-overview .fco-panel { min-width: 0; background: var(--fco-card); border: 1px solid var(--fco-border); border-radius: 13px; padding: clamp(12px,2vw,16px); }
+  #family-care-overview .fco-panel h2 { margin-bottom: 9px; }
+  #family-care-overview .fco-tabs, #family-care-overview .fco-actions { justify-content: flex-start; }
+  #family-care-overview .fco-group { margin-top: 12px; }
+  #family-care-overview .fco-row { border-top: 1px solid var(--fco-border); padding: 8px 0; }
+  #family-care-overview .fco-row > div:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+  #family-care-overview .fco-row strong, #family-care-overview small { display: block; }
+  #family-care-overview small, #family-care-overview p { color: var(--fco-muted); }
+  #family-care-overview button, #family-care-overview input, #family-care-overview select {
+    min-height: 44px; max-width: 100%; background: var(--fco-card); color: var(--fco-ink);
+    border: 1px solid var(--fco-border); border-radius: 8px; padding: 7px 10px; font: inherit;
+  }
+  #family-care-overview button { font-weight: 600; color: var(--fco-accent); }
+  #family-care-overview button[aria-pressed="true"] { background: var(--fco-active); border-color: var(--fco-accent); color: var(--fco-ink); }
+  #family-care-overview button.fco-primary { background: var(--fco-accent); color: var(--fco-on); border-color: var(--fco-accent); }
+  #family-care-overview details { border-top: 1px solid var(--fco-border); margin-top: 6px; }
+  #family-care-overview summary { color: var(--fco-accent); font-weight: 620; min-height: 44px; padding: 11px 2px; }
+  #family-care-overview [data-suggestions] details { border: 0; margin: 0; }
+  #family-care-overview .fco-edit { display: grid; gap: 8px; padding: 10px; margin: 5px 0; border-radius: 8px; background: var(--fco-active); scroll-margin-top: 10px; }
+  #family-care-overview .fco-edit label { display: grid; gap: 5px; }
+  #family-care-overview .fco-history, #family-care-overview [data-status]:not(:empty) { margin-top: 12px; }
+  #family-care-overview [hidden] { display: none !important; }
+  @media (max-width: 570px) { #family-care-overview .fco-overview { grid-template-columns: minmax(0,1fr); } }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('family-care-overview');
+  const get = selector => root.querySelector(selector);
+  const today = '2026-12-31';
+  const horizon = '2027-01-07';
+  const names = { me: 'You', sophie: 'Sophie', oliver: 'Oliver', magic: 'Magic' };
+  const tasks = [
+    {id: 'eye', who: 'sophie', title: 'Book eye exam', kind: 'book', due: '2027-01-15', remind: '2026-12-30'},
+    {id: 'dose', who: 'magic', title: 'Give NexGard', kind: 'dose', due: '2027-01-02'},
+    {id: 'dance', who: 'oliver', title: 'Book dental check-up', kind: 'book', due: '2027-01-25', remind: '2027-01-04'},
+    {id: 'dental', who: 'me', title: 'Book dental cleaning', kind: 'book', due: '2027-06-02', remind: '2027-05-12'},
+    {id: 'vet', who: 'magic', title: 'Book annual vet check', kind: 'book', due: '2027-11-02', remind: '2027-10-12'},
+  ];
+  const appointments = [
+    {id: 'ortho', who: 'oliver', title: 'Orthodontist', day: '2027-01-06', time: '15:30'},
+  ];
+  const history = [
+    {who: 'me', title: 'Dental cleaning', day: '2026-09-02'},
+    {who: 'sophie', title: 'Eye exam', day: '2026-01-15'},
+    {who: 'oliver', title: 'Dental check-up', day: '2026-07-25'},
+    {who: 'magic', title: 'NexGard dose', day: '2026-12-02'},
+    {who: 'magic', title: 'Annual vet check', day: '2026-11-02'},
+  ];
+  const suggestions = [
+    {who: 'sophie', title: 'Check the next dental visit', note: 'No follow-up date recorded'},
+  ];
+  const profile = get('[data-profile]');
+  profile.append(new Option('All profiles', ''), ...Object.entries(names).map(([id, label]) => new Option(label, id)));
+  let view = 'tasks';
+  const expanded = new Set();
+  const matches = item => !profile.value || item.who === profile.value;
+  const date = day => new Intl.DateTimeFormat('en-NZ', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(day + 'T12:00:00Z'));
+  const make = (tag, value = '', cls = '') => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.textContent = value;
+    return node;
+  };
+  const action = (label, run, cls = '') => {
+    const button = make('button', label, cls);
+    button.type = 'button';
+    button.onclick = run;
+    return button;
+  };
+  function row(item, detail, ...buttons) {
+    const host = make('div', '', 'fco-row');
+    const info = make('div');
+    info.append(make('strong', item.title), make('small', [names[item.who], detail].filter(Boolean).join(' · ')));
+    host.append(info, ...buttons);
+    return host;
+  }
+  function disclosure(label, key, children) {
+    const details = make('details');
+    details.open = expanded.has(key);
+    details.ontoggle = () => details.open ? expanded.add(key) : expanded.delete(key);
+    details.append(make('summary', label), ...children);
+    return details;
+  }
+  function finish(message) {
+    render();
+    get('[data-status]').textContent = message;
+    root.querySelector('[data-view][aria-pressed="true"]').focus({preventScroll: true});
+  }
+  function editor(anchor, box) {
+    root.querySelector('.fco-edit')?.remove();
+    anchor.after(box);
+    box.querySelector('input, button')?.focus({preventScroll: true});
+    box.scrollIntoView({block: 'nearest'});
+  }
+  function markBooked(task, anchor) {
+    const box = make('div', '', 'fco-edit');
+    const day = document.createElement('input');
+    day.type = 'date';
+    day.min = today;
+    day.required = true;
+    const time = document.createElement('input');
+    time.type = 'time';
+    const label = (text, input) => {
+      const node = make('label', text);
+      node.append(input);
+      return node;
+    };
+    const buttons = make('div', '', 'fco-actions');
+    buttons.append(action('Add appointment to Planner', () => {
+      if (!day.reportValidity()) return;
+      task.closed = true;
+      task.remind = '';
+      appointments.push({id: task.id, who: task.who, title: task.title.replace(/^Book /, ''), day: day.value, time: time.value});
+      finish('Appointment added for ' + names[task.who] + '.');
+    }, 'fco-primary'), action('Cancel', () => {
+      box.remove();
+      anchor.querySelector('button')?.focus({preventScroll: true});
+    }));
+    box.append(make('h3', 'Mark booked · ' + names[task.who]), label('Appointment date', day), label('Time · optional', time), buttons);
+    editor(anchor, box);
+  }
+  function drawTask(item) {
+    const timing = view === 'reminders' ? 'Remind ' + date(item.remind) + ' at 9 am'
+      : (item.kind === 'dose' ? 'Give on ' : 'Care due ') + date(item.due)
+        + (item.remind ? ' · Remind to book ' + date(item.remind) : '');
+    const open = action(item.kind === 'dose' ? 'Log dose' : 'Mark booked', () => {
+      if (item.kind === 'book') {
+        markBooked(item, card);
+        return;
+      }
+      const box = make('div', '', 'fco-edit');
+      const day = document.createElement('input');
+      day.type = 'date';
+      day.value = today;
+      day.max = today;
+      day.required = true;
+      const label = make('label', 'Given on');
+      label.append(day);
+      const buttons = make('div', '', 'fco-actions');
+      buttons.append(action('Save dose', () => {
+        if (!day.reportValidity()) return;
+        item.closed = true;
+        history.push({who: item.who, title: 'NexGard dose', day: day.value});
+        finish('Dose logged for ' + names[item.who] + '.');
+      }, 'fco-primary'), action('Cancel', () => {
+        box.remove();
+        card.querySelector('button')?.focus({preventScroll: true});
+      }));
+      box.append(make('h3', 'Log dose · ' + names[item.who]), label, buttons);
+      editor(card, box);
+    });
+    const card = row(item, timing, open);
+    return card;
+  }
+  function drawGroups(host, items, key, dateFor, draw, empty, pastLabel) {
+    const groups = [
+      [pastLabel, items.filter(item => dateFor(item) <= today)],
+      ['Next 7 days', items.filter(item => dateFor(item) > today && dateFor(item) <= horizon)],
+    ];
+    host.replaceChildren();
+    for (const [title, matching] of groups) {
+      if (!matching.length) continue;
+      const section = make('section', '', 'fco-group');
+      section.append(make('h3', title), ...matching.map(draw));
+      host.append(section);
+    }
+    const later = items.filter(item => dateFor(item) > horizon);
+    if (later.length) host.append(disclosure('Later · ' + later.length, key, later.map(draw)));
+    if (!host.children.length) host.append(make('p', empty));
+  }
+  function render() {
+    root.querySelectorAll('[data-view]').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.view === view)));
+    const dateFor = item => view === 'reminders' ? item.remind : [item.due, item.remind].filter(Boolean).sort()[0];
+    const open = tasks.filter(item => matches(item) && !item.closed && (view === 'tasks' || item.remind))
+      .sort((a, b) => dateFor(a).localeCompare(dateFor(b)));
+    drawGroups(get('[data-work]'), open, view, dateFor, drawTask,
+      view === 'tasks' ? 'No open tasks.' : 'No reminders scheduled.', 'Today & overdue');
+    drawGroups(get('[data-appointments]'), appointments.filter(matches).sort((a, b) => a.day.localeCompare(b.day)),
+      'appointments', item => item.day, item => row(item, [date(item.day), item.time].filter(Boolean).join(' · ')),
+      'No appointments booked.', 'Past and today');
+    const hints = suggestions.filter(matches);
+    get('[data-suggestions]').replaceChildren(disclosure('Suggestions' + (hints.length ? ' · ' + hints.length : ''),
+      'suggestions', hints.length ? hints.map(item => row(item, item.note)) : [make('p', 'No suggestions to review.')]));
+    get('[data-history]').hidden = !profile.value;
+    get('[data-records]').replaceChildren(...history.filter(matches).sort((a, b) => b.day.localeCompare(a.day))
+      .map(item => row(item, date(item.day))));
+  }
+  profile.onchange = render;
+  root.querySelectorAll('[data-view]').forEach(button => {
+    button.onclick = () => { view = button.dataset.view; render(); };
+  });
+  render();
+})();
+</script>
+</body>
+</html>

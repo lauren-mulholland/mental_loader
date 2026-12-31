@@ -120,12 +120,19 @@ ROUTINE_LABELS = {
 }
 
 
-class RoutineCare(CareInput):
-    id: UUID
+class RoutineDetails(CareInput):
     category: RoutineCategory
     service: str = Field(default="", max_length=100)
     completed_on: date | None = None
     completed_month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+
+
+class RoutineEdit(RoutineDetails):
+    expected_revision: int = Field(ge=0)
+
+
+class RoutineCare(RoutineDetails):
+    id: UUID
     suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     completes_record_id: UUID | None = None
     completes_appointment_id: UUID | None = None
@@ -150,10 +157,20 @@ class CareAppointment(CareInput):
     suggestion_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
+class VisitBookingFollowUp(CareFollowUp):
+    kind: Literal["book"] = "book"
+    reminder: Literal["none", "lead", "date"] = "lead"
+
+
 class AddRoutineVisit(CareCapture):
     category: RoutineCategory
-    service: str = Field(default="", max_length=100)
+    service: str = Field(default="", max_length=100, description="Name of the completed care only.")
     completed_on: date
+    booking_follow_up: VisitBookingFollowUp | None = Field(
+        default=None,
+        description="An unbooked follow-up the user asked to arrange. Give the due date or an "
+        "interval from the completed visit. Defaults to a reminder three weeks before care is due.",
+    )
 
 
 class Profile(CareInput):
@@ -753,21 +770,26 @@ class Care:
             row, data, vault, scope = self.load(db, tenant)
             profile = self.find_profile(data, profile_id)
             entry = self.find_routine(profile, record_id)
-            signature = body.model_dump(mode="json")
-            if existing := entry.get("follow_up"):
-                if existing.get("request") == signature:
-                    return self.board(db, tenant, data)
-                raise ApplicationError(409, "This care entry already has a follow-up.")
-            if entry.get("appointment_id") or entry.get("follow_up_completed"):
-                raise ApplicationError(409, "This care entry already has a follow-up.")
-            if (body.kind == "dose") != (entry["category"] == "parasite"):
-                raise ApplicationError(422, "Choose the follow-up for this care entry.")
-            due, month = self.follow_up_date(entry, body)
-            reminder = self.follow_up_reminder(tenant, body, due)
-            self.write_follow_up(db, tenant, profile, entry, body.kind, due, month, reminder)
-            entry["follow_up"]["request"] = signature
-            self.save(db, tenant, row, data, vault, scope)
+            if self.record_follow_up(db, tenant, profile, entry, body):
+                self.save(db, tenant, row, data, vault, scope)
             return self.board(db, tenant, data)
+
+    def record_follow_up(self, db, tenant, profile, entry, body):
+        signature = body.model_dump(mode="json")
+        if existing := entry.get("follow_up"):
+            if existing.get("request") == signature:
+                return False
+            raise ApplicationError(409, "This care entry already has a follow-up.")
+        if entry.get("appointment_id") or entry.get("follow_up_completed"):
+            raise ApplicationError(409, "This care entry already has a follow-up.")
+        if (body.kind == "dose") != (entry["category"] == "parasite"):
+            raise ApplicationError(422, "Choose the follow-up for this care entry.")
+        due, month = self.follow_up_date(entry, body)
+        reminder = self.follow_up_reminder(tenant, body, due)
+        self.write_follow_up(db, tenant, profile, entry, body.kind, due, month, reminder)
+        entry["follow_up"]["request"] = signature
+        entry["revision"] = entry.get("revision", 0) + 1
+        return True
 
     @staticmethod
     def follow_up_date(entry, body):
@@ -857,6 +879,7 @@ class Care:
                 category = entry["category"]
                 self.finish_follow_up(db, tenant, entry)
                 entry["appointment_id"] = event_id
+                entry["revision"] = entry.get("revision", 0) + 1
             else:
                 suggestion = next(
                     (
@@ -961,7 +984,9 @@ class Care:
             service=body.service,
             completed_on=body.completed_on,
         )
-        return self.save_routine(tenant, body.profile_id, visit, receipt=True)
+        return self.save_routine(
+            tenant, body.profile_id, visit, booking=body.booking_follow_up, receipt=True
+        )
 
     def capture_mcp_record(self, tenant, body, collection, value, capacity):
         request = str(body.request_id)
@@ -1295,6 +1320,20 @@ class Care:
                         409, "This care entry was already saved with different details."
                     )
                 return False
+        self.validate_routine_details(tenant, profile, body)
+        if body.suggestion_id:
+            suggestion = next(
+                (item for item in suggestions if item["id"] == body.suggestion_id), None
+            )
+            if not suggestion or suggestion.get("category") != body.category:
+                raise ApplicationError(
+                    409, "This care suggestion has changed. Reopen it to log care."
+                )
+        self.reconcile_routine(db, tenant, profile, entry, body)
+        records.append(entry)
+        return True
+
+    def validate_routine_details(self, tenant, profile, body):
         today = self.today(tenant)
         pet_only = {"vet", "parasite"}
         human_only = {"gp", "vision", "hearing", "screening"}
@@ -1308,17 +1347,50 @@ class Care:
             body.completed_month and not "0001-01" <= body.completed_month <= today.isoformat()[:7]
         ):
             raise ApplicationError(422, "Enter a completion date on or before today.")
-        if body.suggestion_id:
-            suggestion = next(
-                (item for item in suggestions if item["id"] == body.suggestion_id), None
-            )
-            if not suggestion or suggestion.get("category") != body.category:
-                raise ApplicationError(
-                    409, "This care suggestion has changed. Reopen it to log care."
-                )
-        self.reconcile_routine(db, tenant, profile, entry, body)
-        records.append(entry)
-        return True
+
+    def change_routine(self, tenant, profile_id, record_id, revision, details=None):
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            profile = self.find_profile(data, profile_id)
+            entry = self.find_routine(profile, record_id)
+            if entry.get("revision", 0) != revision:
+                raise ApplicationError(409, "This care entry changed. Refresh Care and reopen it.")
+            if details is None:
+                self.remove_routine_entry(db, tenant, profile, entry)
+            else:
+                self.validate_routine_details(tenant, profile, details)
+                plan = entry.get("follow_up")
+                pending_dose = plan and plan["kind"] == "dose" and details.category != "parasite"
+                into_dose = (plan or entry.get("appointment_id")) and details.category == "parasite"
+                if pending_dose or (into_dose and (not plan or plan["kind"] != "dose")):
+                    raise ApplicationError(
+                        422, "The linked follow-up requires the current care type."
+                    )
+                if details.category != entry["category"]:
+                    entry["suggestion_id"] = None
+                entry.update(details.model_dump(mode="json", exclude={"expected_revision"}))
+                entry["revision"] = revision + 1
+            profile["revision"] = profile.get("revision", 0) + 1
+            self.save(db, tenant, row, data, vault, scope)
+            return self.board(db, tenant, data)
+
+    def remove_routine_entry(self, db, tenant, profile, entry):
+        if plan := entry.get("follow_up"):
+            task, task_list, chat = self.planner.get_task(db, tenant, plan["task_id"], True)
+            if task.status == "open":
+                self.planner.finish_task(db, tenant, task, task_list, chat, "cancelled")
+        for detail in profile.get("care_appointments", {}).values():
+            if detail.get("record_id") == entry["id"]:
+                detail["record_id"] = None
+            if detail.get("completion_record_id") == entry["id"]:
+                detail.pop("completion_record_id")
+                detail.pop("completed_on", None)
+        for record in profile["routine_care"]:
+            if record.get("follow_up_completed") == entry["id"]:
+                record.pop("follow_up_completed")
+                record["revision"] = record.get("revision", 0) + 1
+        profile["routine_care"].remove(entry)
 
     def reconcile_routine(self, db, tenant, profile, entry, body):
         stamp = entry["completed_on"] or entry["completed_month"]
@@ -1331,6 +1403,7 @@ class Care:
             if detail.get("completed_on") or detail["category"] != entry["category"]:
                 raise ApplicationError(409, "This appointment cannot be completed by this entry.")
             detail["completed_on"] = stamp or self.today(tenant).isoformat()
+            detail["completion_record_id"] = entry["id"]
             return
         service = words(entry["service"])
         if not body.completes_record_id and service and entry["completed_on"]:
@@ -1348,6 +1421,7 @@ class Care:
                     matching_events.append(detail)
             if len(matching_events) == 1:
                 matching_events[0]["completed_on"] = entry["completed_on"]
+                matching_events[0]["completion_record_id"] = entry["id"]
                 return
         if body.completes_record_id:
             matched = self.find_routine(profile, body.completes_record_id)
@@ -1381,11 +1455,12 @@ class Care:
             (matched,) = matching
         self.finish_follow_up(db, tenant, matched)
         matched["follow_up_completed"] = entry["id"]
+        matched["revision"] = matched.get("revision", 0) + 1
 
     def add_routine(self, tenant, profile_id, body):
         return self.save_routine(tenant, profile_id, body)
 
-    def save_routine(self, tenant, profile_id, body, *, receipt=False):
+    def save_routine(self, tenant, profile_id, body, *, booking=None, receipt=False):
         with self.sessions.begin() as db:
             account_lock(db, tenant)
             row, data, vault, scope = self.load(db, tenant)
@@ -1397,14 +1472,37 @@ class Care:
                     for item in self.board(db, tenant, data)["profiles"]
                     if item["id"] == profile["id"]
                 )
-            if self.record_routine(db, tenant, profile, body, suggestions):
+            changed = self.record_routine(db, tenant, profile, body, suggestions)
+            if booking:
+                entry = self.find_routine(profile, body.id)
+                if not changed and entry.get("follow_up", {}).get("request") != booking.model_dump(
+                    mode="json"
+                ):
+                    raise ApplicationError(409, "This request ID has already been used.")
+                self.record_follow_up(db, tenant, profile, entry, booking)
+            if changed:
                 profile["revision"] = profile.get("revision", 0) + 1
                 self.save(db, tenant, row, data, vault, scope)
             if receipt:
+                follow_up = {}
+                if booking:
+                    plan = entry["follow_up"]
+                    schedules = self.planner.reminders(db, plan["task_id"])
+                    follow_up["booking_follow_up"] = {
+                        "status": "booking_required",
+                        "task_id": plan["task_id"],
+                        "due_on": plan["due_on"],
+                        "reminder_at": as_utc(schedules[0].first_at)
+                        .astimezone(ZoneInfo(schedules[0].timezone))
+                        .isoformat()
+                        if schedules
+                        else None,
+                    }
                 return {
                     "profile": {"id": profile["id"], "name": profile["name"]},
                     "record": body.model_dump(mode="json"),
                     "care_url": self.settings.public_origin.rstrip("/") + "/?view=care",
+                    **follow_up,
                 }
             return self.board(db, tenant, data)
 
