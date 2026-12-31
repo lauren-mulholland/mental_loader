@@ -701,9 +701,11 @@ function careAISettings(profile) {
     }, feedback);
   if (ai.provider) {
     details.append(
-      element('p', 'Care sends this profile’s age, species, region and relevant care records and follow-ups to ' +
-        ai.provider + '. The profile name and full birth date fields stay in Care.'),
-      element('p', 'Suggestions refresh automatically when relevant information changes. You decide what to do with them.'),
+      element('p', 'By enabling AI suggestions for this profile, you agree to let Care send relevant information to ' +
+        ai.provider + ' for automatic reviews. This can include health details from care history, conditions, medications, tests and follow-ups. ' +
+        'The profile name and full date of birth fields stay in Care.'),
+      element('p', 'AI suggestions can be incomplete or wrong. Confirm care and timing with your healthcare provider or vet. ' +
+        'You can turn off future reviews in AI settings.'),
     );
     if (!ai.enabled || ai.status === 'unavailable') {
       const enable = actionButton('Enable AI suggestions', () => save(enable, true));

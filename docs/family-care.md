@@ -238,9 +238,12 @@ increments. Manual follow-ups work across all Care profiles.
 The user approved the [AI suggestions refresh mockup](mockups/care-ai-refresh.html)
 on 31 December 2026. **Enable AI suggestions** is in the selected profile’s
 Suggestions section. It opens a consent dialog naming the configured model
-provider and the types of information Care sends. After enabling, **AI settings**
-in the profile header lets the user turn it off. Built-in preventive checks
-apply to profiles without AI suggestions enabled.
+provider and the health information Care may send. The **Enable AI suggestions**
+button is the opt-in for automatic reviews on that profile. The dialog explains
+that model suggestions can be incomplete or wrong and asks the user to confirm
+care and timing with a provider. After enabling, **AI settings** in the profile
+header lets the user turn off future reviews. Built-in preventive checks apply
+to profiles without AI suggestions enabled.
 
 **Refresh** stays in Suggestions and can request a fresh AI review. Care also
 queues a review when relevant profile details, Care history, tests, Care
