@@ -495,6 +495,7 @@ class PlannerReminder(Base):
     repeat: Mapped[str] = mapped_column(String(10))
     end_on: Mapped[date | None] = mapped_column(Date)
     on_due: Mapped[bool] = mapped_column(default=False)
+    due_only: Mapped[bool] = mapped_column(default=False)
     next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     snoozed: Mapped[bool] = mapped_column(default=False)
     stopped: Mapped[bool] = mapped_column(default=False)

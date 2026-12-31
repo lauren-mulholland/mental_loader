@@ -565,7 +565,7 @@ def test_startup_converts_magic_history_once_and_retires_routine_timing(secured)
         connection.exec_driver_sql(
             "ALTER TABLE care_accounts DROP COLUMN routine_follow_ups_migrated"
         )
-        connection.exec_driver_sql("DELETE FROM schema_revisions WHERE version = '022'")
+        connection.exec_driver_sql("DELETE FROM schema_revisions WHERE version >= '022'")
     for _ in range(2):
         restarted = create_app(settings, start_worker=False)
         restarted.state.sessions.kw["bind"].dispose()

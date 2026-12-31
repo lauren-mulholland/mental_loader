@@ -429,7 +429,7 @@ function careFollowUpForm(profile, record) {
       due_on: date.disabled ? null : date.value,
       interval: amount.disabled ? null : amount.valueAsNumber,
       interval_unit: unit.value,
-      ...(booking?.request() || {}),
+      ...(booking?.request() || doseReminder()),
     }, feedback, dose ? 'Dose added to Tasks.' : 'Booking task added to Tasks.'));
   const intervalLabel = 'After the last ' + (dose ? 'dose' : 'visit');
   const mode = plannerField(form, dose ? 'When is the next dose due?' : 'When is the follow-up due?',
@@ -449,6 +449,17 @@ function careFollowUpForm(profile, record) {
   form.append(interval, duePreview);
 
   const booking = dose ? null : careBookingReminder(form);
+  let exactDue = '';
+  const doseHost = element('div', '', 'planner-form-fields');
+  const doseTiming = dose ? plannerDueSchedule(doseHost, () => exactDue) : null;
+  if (dose) form.append(doseHost);
+  const doseReminder = () => {
+    const {onDue, earlier, time} = doseTiming.settings();
+    return {
+      reminder: earlier ? 'date' : onDue ? 'due' : 'none',
+      reminder_on: earlier || null, remind_on_due: onDue, reminder_time: time,
+    };
+  };
   const update = () => {
     const relative = mode.value === 'interval';
     date.closest('label').hidden = date.disabled = relative;
@@ -461,6 +472,11 @@ function careFollowUpForm(profile, record) {
     duePreview.textContent = relative && due ? (dose ? 'Next dose ' : 'Care due ') +
       (approximate ? 'around ' + routineMonth(due.slice(0, 7)) : careDate(due)) : '';
     booking?.update(due, approximate);
+    exactDue = approximate ? '' : due;
+    if (doseTiming) {
+      doseHost.hidden = !exactDue || exactDue < inHouseholdDay();
+      doseTiming.update(!doseHost.hidden);
+    }
   };
   form.addEventListener('input', update);
   form.addEventListener('change', update);

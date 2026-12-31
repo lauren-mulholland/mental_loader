@@ -143,9 +143,11 @@ class CareFollowUp(CareInput):
     due_on: date | None = None
     interval: int | None = Field(default=None, ge=1, le=120)
     interval_unit: Literal["days", "weeks", "months"] = "months"
-    reminder: Literal["none", "lead", "date"] = "none"
+    reminder: Literal["none", "lead", "date", "due"] = "none"
     reminder_weeks: int = Field(default=3, ge=1, le=12)
     reminder_on: date | None = None
+    reminder_time: ClockTime = ClockTime(9)
+    remind_on_due: bool = False
 
 
 class CareAppointment(CareInput):
@@ -159,7 +161,7 @@ class CareAppointment(CareInput):
 
 class VisitBookingFollowUp(CareFollowUp):
     kind: Literal["book"] = "book"
-    reminder: Literal["none", "lead", "date"] = "lead"
+    reminder: Literal["none", "lead", "date", "due"] = "lead"
 
 
 class AddRoutineVisit(CareCapture):
@@ -602,8 +604,8 @@ class Care:
             raise ApplicationError(404, "Routine care entry not found.")
         return record
 
-    def write_follow_up(self, db, tenant, profile, entry, kind, due, month, reminder_at=None):
-        from mental_loader.planner import Schedule, TaskInput
+    def write_follow_up(self, db, tenant, profile, entry, kind, due, month, schedule=None):
+        from mental_loader.planner import TaskInput
 
         title = entry["service"] or ROUTINE_LABELS[entry["category"]].lower()
         prefix = {"book": "Book ", "dose": "Give ", "check": "Confirm timing for "}[kind]
@@ -620,8 +622,8 @@ class Care:
                 profile_id=profile["id"],
                 title=prefix + title[:1].lower() + title[1:],
                 due_on=due,
-                reminder_mode="custom" if reminder_at else "none",
-                schedule=Schedule(first_at=reminder_at) if reminder_at else None,
+                reminder_mode="custom" if schedule else "none",
+                schedule=schedule,
             ),
         )
         task = db.get(PlannerTask, str(task_id))
@@ -684,7 +686,7 @@ class Care:
             row.routine_follow_ups_migrated = True
 
     def migrate_routine_entry(self, db, tenant, data, profile, entry, latest):
-        from mental_loader.planner import cancel_deliveries
+        from mental_loader.planner import Schedule, cancel_deliveries
 
         old_kind = entry.get("next_kind")
         if not old_kind:
@@ -753,7 +755,8 @@ class Care:
                     self.link_follow_up(previous_task, chat.id, details, entry, kind, due, month)
                     previous_task.revision += 1
         if not entry.get("follow_up"):
-            self.write_follow_up(db, tenant, profile, entry, kind, due, month, reminder)
+            schedule = Schedule(first_at=reminder) if reminder else None
+            self.write_follow_up(db, tenant, profile, entry, kind, due, month, schedule)
             disposition = decision.get("action")
             if disposition in {"handled", "dismiss"} or (legacy and legacy.status == "done"):
                 task, task_list, chat = self.planner.get_task(
@@ -776,8 +779,8 @@ class Care:
 
     def record_follow_up(self, db, tenant, profile, entry, body):
         signature = body.model_dump(mode="json")
-        if existing := entry.get("follow_up"):
-            if existing.get("request") == signature:
+        if entry.get("follow_up"):
+            if self.same_follow_up(entry, body):
                 return False
             raise ApplicationError(409, "This care entry already has a follow-up.")
         if entry.get("appointment_id") or entry.get("follow_up_completed"):
@@ -790,6 +793,13 @@ class Care:
         entry["follow_up"]["request"] = signature
         entry["revision"] = entry.get("revision", 0) + 1
         return True
+
+    @staticmethod
+    def same_follow_up(entry, body):
+        saved = entry.get("follow_up", {}).get("request")
+        return saved is not None and CareFollowUp.model_validate(
+            saved
+        ) == CareFollowUp.model_validate(body.model_dump())
 
     @staticmethod
     def follow_up_date(entry, body):
@@ -817,14 +827,23 @@ class Care:
 
     @staticmethod
     def follow_up_reminder(tenant, body, due):
+        from mental_loader.planner import Schedule
+
         if body.reminder == "none":
             return None
+        if body.reminder_time.tzinfo:
+            raise ApplicationError(422, "Enter a reminder time in the household timezone.")
+        on_due = body.remind_on_due or body.reminder == "due"
+        if on_due and not due:
+            raise ApplicationError(422, "Choose a specific care due date for a due-date reminder.")
         tz = ZoneInfo(tenant.timezone)
         clock = now().astimezone(tz)
-        earliest = clock.date() + timedelta(days=clock.time() >= ClockTime(9))
-        if body.reminder == "date":
+        earliest = clock.date() + timedelta(days=clock.time() >= body.reminder_time)
+        if body.reminder == "due":
+            day = due
+        elif body.reminder == "date":
             if not body.reminder_on or body.reminder_on < earliest:
-                raise ApplicationError(422, "Choose a future day for the 9 am reminder.")
+                raise ApplicationError(422, "Choose a future reminder date and time.")
             day = body.reminder_on
         else:
             if not due or body.kind != "book":
@@ -832,7 +851,11 @@ class Care:
                     422, "Choose a specific care due date for a booking reminder."
                 )
             day = max(earliest, due - timedelta(weeks=body.reminder_weeks))
-        return datetime.combine(day, ClockTime(9))
+        return Schedule(
+            first_at=datetime.combine(day, body.reminder_time),
+            on_due=on_due,
+            due_only=body.reminder == "due",
+        )
 
     def finish_follow_up(self, db, tenant, entry):
         if plan := entry.get("follow_up"):
@@ -1475,9 +1498,7 @@ class Care:
             changed = self.record_routine(db, tenant, profile, body, suggestions)
             if booking:
                 entry = self.find_routine(profile, body.id)
-                if not changed and entry.get("follow_up", {}).get("request") != booking.model_dump(
-                    mode="json"
-                ):
+                if not changed and not self.same_follow_up(entry, booking):
                     raise ApplicationError(409, "This request ID has already been used.")
                 self.record_follow_up(db, tenant, profile, entry, booking)
             if changed:

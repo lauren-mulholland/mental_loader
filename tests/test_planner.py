@@ -380,3 +380,65 @@ def test_task_and_schedule_creation_can_retry(context):
     assert client.post(path, json=schedule).json() == saved.json()
     tasks = client.get("/api/planner").json()["tasks"]
     assert len(tasks) == len(tasks[0]["reminders"]) == 1
+
+
+def test_due_date_reminder_follows_due_date_and_can_be_stopped(context):
+    _, client, households, _ = context
+    sign_in(client, households[0][1])
+    chat = open_chat(client)
+    today = now().astimezone(ZONE).date()
+    original = today + timedelta(days=15)
+    replacement = today + timedelta(days=10)
+    task = (
+        create_task(
+            client,
+            chat,
+            due_on=original.isoformat(),
+            reminder_mode="custom",
+            schedule={"first_at": f"{original}T09:00:00", "on_due": True, "due_only": True},
+        )
+        .raise_for_status()
+        .json()
+    )
+    (reminder,) = task["reminders"]
+    assert reminder["due_only"]
+    assert datetime.fromisoformat(reminder["next_at"]).astimezone(ZONE).date() == original
+    values = {"id": task["id"], "conversation_id": chat, "title": task["title"]}
+    for due in (None, replacement):
+        task = (
+            client.put(
+                "/api/planner/tasks",
+                json={
+                    **values,
+                    "revision": task["revision"],
+                    "due_on": due.isoformat() if due else None,
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        (reminder,) = task["reminders"]
+        if due is None:
+            assert reminder["next_at"] is None
+        else:
+            assert datetime.fromisoformat(reminder["next_at"]).astimezone(ZONE).date() == due
+    endpoint = f"/api/planner/tasks/{task['id']}/reminders/{reminder['id']}/action"
+    stopped = client.post(endpoint, json={"action": "stop"}).raise_for_status().json()
+    assert stopped["stopped"]
+    assert stopped["next_at"] is None
+
+
+def test_one_advance_reminder_can_also_run_on_due_date():
+    from types import SimpleNamespace
+
+    from mental_loader.planner import advance
+
+    early = datetime(2027, 1, 1, 9, tzinfo=ZONE)
+    due = early + timedelta(days=1)
+    reminder = SimpleNamespace(
+        first_at=early, timezone=ZONE.key, repeat="once", end_on=None, on_due=True, due_only=False
+    )
+    task = SimpleNamespace(due_on=due.date())
+    assert advance(reminder, task, early - timedelta(minutes=1)) == early
+    assert advance(reminder, task, early) == due
+    assert advance(reminder, task, due) is None

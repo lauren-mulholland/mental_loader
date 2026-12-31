@@ -195,6 +195,94 @@ function plannerSchedule(host, selected, due) {
   })};
 }
 
+function plannerDueSchedule(host, due, selected = null) {
+  const today = inHouseholdDay();
+  const savedDay = selected?.first_at.slice(0, 10);
+  const anchored = !selected || selected.on_due || savedDay === due();
+  const hasEarlier = savedDay && !selected.due_only && savedDay < due() &&
+    selected.first_at.slice(0, 16) > plannerLocal(new Date());
+  const onDue = plannerField(host, 'Remind me on the due date', 'checkbox', anchored);
+  const earlier = plannerField(host, 'Remind me before the due date', 'checkbox', Boolean(hasEarlier));
+  const earlyDay = plannerField(host, 'Earlier reminder date', 'date', earlier.checked ? savedDay : '');
+  const time = plannerField(host, 'Remind me at', 'time', selected?.first_at.slice(11, 16) || '09:00');
+  let timeChosen = Boolean(selected);
+  time.addEventListener('input', () => { timeChosen = true; });
+  const preview = element('p', '', 'fine');
+  preview.setAttribute('aria-live', 'polite');
+  host.append(preview);
+
+  const settings = () => ({
+    onDue: !onDue.disabled && onDue.checked,
+    earlier: !earlyDay.disabled ? earlyDay.value : '',
+    time: time.value,
+  });
+  const update = (enabled = true) => {
+    const day = due();
+    const available = enabled && Boolean(day) && day >= today;
+    onDue.disabled = !available;
+    earlier.disabled = !available || day <= today;
+    earlyDay.disabled = earlyDay.parentElement.hidden = earlier.disabled || !earlier.checked;
+    earlyDay.required = !earlyDay.disabled;
+    earlyDay.min = today;
+    earlyDay.max = day ? plannerShift(day, -1) : '';
+    if (!timeChosen) {
+      const next = plannerLocal(new Date(Date.now() + 60000));
+      const nextTime = next.slice(11, 16);
+      time.value = day === today && next.slice(0, 10) === today && nextTime > '09:00' ? nextTime : '09:00';
+    }
+    const choices = settings();
+    time.disabled = !available || (!choices.onDue && (earlier.disabled || !earlier.checked));
+    time.required = !time.disabled;
+    const dates = [choices.earlier, choices.onDue ? day : ''].filter(Boolean);
+    preview.textContent = !enabled ? '' : !day ? 'Set a task due date to schedule a reminder.' :
+      time.disabled ? 'No reminders scheduled.' : dates.length && time.value ?
+        dates.map(value => dateLabel(value, {day: 'numeric', month: 'short', year: 'numeric'}) + ' at ' + time.value).join(' · ') :
+        'Choose a date and time for the reminder.';
+  };
+  host.addEventListener('input', () => update());
+  host.addEventListener('change', () => update());
+  return {update, settings, value: () => {
+    const {onDue, earlier: day, time: clock} = settings();
+    if (!onDue && !day) return null;
+    return {
+      first_at: (day || due()) + 'T' + clock, repeat: 'once', on_due: onDue,
+      due_only: onDue && !day,
+    };
+  }};
+}
+
+function useDueReminderEditor(task, reminder) {
+  if (task.legacy || !task.due_on || task.due_on < inHouseholdDay()) return false;
+  return !reminder || reminder.due_only ||
+    (reminder.repeat === 'once' && reminder.first_at.slice(0, 10) <= task.due_on);
+}
+
+function openPlannerDueReminder(task, reminder) {
+  const request = reminder ? null : crypto.randomUUID();
+  const path = reminderPath(task, reminder);
+  const {form, finish} = plannerForm('Save reminder', feedback => {
+    const schedule = timing.value();
+    if (!schedule && !reminder) {
+      $('#planner-dialog').close();
+      openPlannerTask(task.id);
+      return;
+    }
+    return plannerMutation(schedule ? path : path + '/action', schedule && reminder ? 'PUT' : 'POST',
+      schedule ? {...schedule, id: request} : {action: 'stop'}, feedback, () => {
+        $('#planner-dialog').close();
+        openPlannerTask(task.id);
+      });
+  });
+  form.append(element('p', task.title + ' · Due ' + dateLabel(task.due_on, {
+    day: 'numeric', month: 'short', year: 'numeric',
+  }), 'fine'));
+  const timing = plannerDueSchedule(form, () => task.due_on, reminder);
+  timing.update();
+  finish();
+  form.append(actionButton('Custom schedule', () => openPlannerReminder(task, reminder, true), 'quiet'));
+  plannerDialog(reminder ? 'Edit reminder' : 'Add reminder', form);
+}
+
 function openPlannerTaskEditor(options = {}) {
   if (!plannerData) return;
   const {existing, profile, parent, step, onSave} = options;
@@ -218,6 +306,8 @@ function openPlannerTaskEditor(options = {}) {
     const selected = choices.find(item => item.id === list.value);
     if (!selected) { feedback.textContent = 'Choose a list.'; return; }
     const dueOn = due.value || null;
+    const dueReminder = mode?.value === 'due' ? dueTiming.value() : null;
+    const reminderMode = mode?.value === 'due' ? (dueReminder ? 'custom' : 'none') : mode?.value || 'none';
     const value = {
       id, conversation_id: owner, title: title.value, section: selected.section,
       list_id: selected.id.length === 36 ? selected.id : null, due_on: dueOn,
@@ -228,8 +318,8 @@ function openPlannerTaskEditor(options = {}) {
       event_id: existing?.event_id || options.eventId || parent?.event_id || null,
       event_day: existing?.event_day || options.eventDay || parent?.event_day || null,
       private: options.private || false,
-      reminder_mode: mode?.value || 'none',
-      schedule: mode?.value === 'custom' ? schedule.value() : null,
+      reminder_mode: reminderMode,
+      schedule: mode?.value === 'custom' ? schedule.value() : dueReminder,
       reminder_date: mode?.value === 'default' && !dueOn ? schedule.first.value.slice(0, 10) || null : null,
       care_suggestion_id: options.careSuggestion || null,
       appointment_suggestion_id: options.appointmentSuggestion || null,
@@ -250,18 +340,28 @@ function openPlannerTaskEditor(options = {}) {
   const due = plannerField(form, 'Task due date · optional', 'date', existing?.due_on || options.due);
   if (profile) form.append(element('p', profile.name + ' · Only me', 'fine'));
   if (options.recheckMonth) form.append(element('p', 'Vet recheck month · ' + options.recheckMonth, 'fine'));
+  let suggestReminderMode = !options.schedule;
   const mode = existing ? null : plannerField(form, 'Reminder', 'select', options.schedule ? 'custom' : 'default',
-    [['default', 'Use list default'], ['custom', 'Custom schedule'], ['none', 'No reminder']]);
+    [['due', 'Due date reminders'], ['default', 'Use list default'], ['custom', 'Custom schedule'], ['none', 'No reminder']]);
   const scheduleHost = element('div', '', 'planner-form-fields');
   const help = element('p', '', 'fine');
   scheduleHost.append(help);
   const schedule = mode && plannerSchedule(scheduleHost, options.schedule, () => due.value);
-  if (mode) form.append(scheduleHost);
+  const dueHost = element('div', '', 'planner-form-fields');
+  const dueTiming = mode && plannerDueSchedule(dueHost, () => due.value);
+  if (mode) form.append(dueHost, scheduleHost);
   const sync = () => {
     const selected = choices.find(item => item.id === list.value);
     person.disabled = person.parentElement.hidden = !!(selected?.section === 'care' || options.private ||
       existing?.private || parent?.private || selected?.conversation_id && selected.conversation_id !== conversation);
     if (!mode) return;
+    const hasDue = Boolean(due.value && due.value >= inHouseholdDay());
+    mode.options[0].disabled = !hasDue;
+    if (suggestReminderMode || (!hasDue && mode.value === 'due')) {
+      mode.value = hasDue ? 'due' : due.value ? 'none' : 'default';
+    }
+    dueHost.hidden = mode.value !== 'due';
+    dueTiming.update(!dueHost.hidden);
     const defaults = selected?.defaults;
     const automatic = mode.value === 'default';
     const visible = mode.value === 'custom' || automatic && defaults?.anchor !== 'none';
@@ -278,9 +378,13 @@ function openPlannerTaskEditor(options = {}) {
   };
   list.onchange = due.onchange = sync;
   if (mode) {
-    mode.onchange = sync;
+    mode.onchange = () => { suggestReminderMode = false; sync(); };
     for (const input of [schedule.first, schedule.repeat, schedule.end, schedule.onDue]) {
-      input.addEventListener('input', () => { if (mode.value === 'default') mode.value = 'custom'; sync(); });
+      input.addEventListener('input', () => {
+        suggestReminderMode = false;
+        if (mode.value === 'default') mode.value = 'custom';
+        sync();
+      });
     }
   }
   sync();
@@ -334,7 +438,11 @@ function reminderPath(task, reminder) {
   return reminder ? root + '/' + reminder.id : root;
 }
 
-function openPlannerReminder(task, reminder) {
+function openPlannerReminder(task, reminder, custom = false) {
+  if (!custom && useDueReminderEditor(task, reminder)) {
+    openPlannerDueReminder(task, reminder);
+    return;
+  }
   const action = task.legacy ? 'snooze' : null;
   const request = reminder ? null : crypto.randomUUID();
   const path = reminderPath(task, reminder);
@@ -349,6 +457,9 @@ function openPlannerReminder(task, reminder) {
   const schedule = plannerSchedule(form, (action && reminder) ? {first_at: plannerLocal(reminder.next_at)} : reminder || fallback, () => task.due_on);
   if (action) schedule.repeat.parentElement.hidden = true;
   finish();
+  if (custom && useDueReminderEditor(task, reminder)) {
+    form.append(actionButton('Due date reminders', () => openPlannerDueReminder(task, reminder), 'quiet'));
+  }
   plannerDialog(reminder ? 'Edit reminder' : 'Add reminder', form);
 }
 
@@ -405,7 +516,8 @@ function plannerTaskLabel(task) {
 }
 
 function plannerReminderTiming(task, reminder) {
-  return [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' : plannerRepeats[reminder.repeat],
+  return [plannerWhen(reminder.next_at), reminder.snoozed ? 'Snoozed' :
+    reminder.due_only ? 'On due date' : plannerRepeats[reminder.repeat],
     plannerVisibility(task)];
 }
 

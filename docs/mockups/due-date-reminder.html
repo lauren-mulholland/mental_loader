@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Due-date reminder</title>
+</head>
+<body>
+<div class="viz-dotted-background">
+  <section id="due-date-reminder" aria-labelledby="ddr-title">
+    <header>
+      <h1 id="ddr-title">Add reminder</h1>
+      <p>Give NexGard · Magic</p>
+    </header>
+    <form>
+      <div class="ddr-due">
+        <div><label class="ddr-check"><input data-due type="checkbox" checked> <strong>Remind me on the due date</strong></label><p>2 January 2027</p></div>
+        <label>Remind me at <input data-time type="time" value="09:00" required></label>
+      </div>
+      <label class="ddr-check">
+        <input data-early type="checkbox"> <span>Remind me before the due date</span>
+      </label>
+      <label data-early-field hidden>
+        Earlier reminder date
+        <input data-early-date type="date" min="2026-12-31" max="2027-01-01" value="2027-01-01" disabled>
+      </label>
+      <div class="ddr-preview" aria-live="polite">
+        <strong>Notifications</strong>
+        <ul data-preview></ul>
+      </div>
+      <button class="ddr-save" type="button">Save reminder</button>
+      <p role="status" data-status></p>
+    </form>
+  </section>
+</div>
+<style>
+  #due-date-reminder {
+    color-scheme: light dark;
+    --ddr-bg: light-dark(#fcfdfb, #202d26);
+    --ddr-ink: light-dark(#1e3027, #edf6ef);
+    --ddr-muted: light-dark(#466154, #b7cec0);
+    --ddr-border: light-dark(#cad7ce, #42564a);
+    --ddr-soft: light-dark(#edf4ee, #2a4034);
+    --ddr-accent: light-dark(#285d49, #a6d8c0);
+    --ddr-on: light-dark(#fff, #19382c);
+    max-width: 450px;
+    margin: 12px auto;
+    padding: clamp(12px, 3vw, 22px);
+    background: var(--ddr-bg);
+    color: var(--ddr-ink);
+    border: 1px solid var(--ddr-border);
+    border-radius: 15px;
+    font: 400 14px/1.44 system-ui, sans-serif;
+  }
+  #due-date-reminder * { box-sizing: border-box; }
+  #due-date-reminder [hidden] { display: none !important; }
+  #due-date-reminder h1, #due-date-reminder p, #due-date-reminder ul { margin: 0; }
+  #due-date-reminder h1 { font: 500 25px/1.2 Georgia, serif; margin-bottom: 6px; }
+  #due-date-reminder p { color: var(--ddr-muted); }
+  #due-date-reminder form { display: grid; gap: 12px; margin-top: 15px; min-width: 0; }
+  #due-date-reminder .ddr-due { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; padding-block: 10px; border-block: 1px solid var(--ddr-border); }
+  #due-date-reminder label { display: grid; gap: 4px; min-width: 0; }
+  #due-date-reminder .ddr-check { display: flex; align-items: center; min-height: 44px; gap: 8px; }
+  #due-date-reminder input { color: var(--ddr-ink); accent-color: var(--ddr-accent); }
+  #due-date-reminder input:not([type=checkbox]), #due-date-reminder button {
+    min-height: 44px; max-width: 100%; border: 1px solid var(--ddr-border); border-radius: 8px;
+    padding: 7px 10px; background: var(--ddr-bg); font: inherit;
+  }
+  #due-date-reminder button { justify-self: start; background: var(--ddr-accent); color: var(--ddr-on); border-color: var(--ddr-accent); font-weight: 630; }
+  #due-date-reminder .ddr-preview { background: var(--ddr-soft); padding: 9px 11px; border-radius: 8px; }
+  #due-date-reminder ul { padding-left: 20px; }
+  #due-date-reminder [data-status]:empty { display: none; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('due-date-reminder');
+  const get = selector => root.querySelector(selector);
+  const form = get('form');
+  const time = get('[data-time]');
+  const onDue = get('[data-due]');
+  const early = get('[data-early]');
+  const earlyDate = get('[data-early-date]');
+  const field = get('[data-early-field]');
+  const preview = get('[data-preview]');
+  const status = get('[data-status]');
+  const due = '2027-01-02';
+  function label(day, at) {
+    const value = new Date(day + 'T' + at + 'Z');
+    const date = new Intl.DateTimeFormat('en-NZ', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+    const clock = new Intl.DateTimeFormat('en-NZ', {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'});
+    const item = document.createElement('li');
+    item.textContent = date.format(value) + ' at ' + clock.format(value);
+    return item;
+  }
+  function update() {
+    field.hidden = earlyDate.disabled = !early.checked;
+    earlyDate.required = early.checked;
+    status.textContent = '';
+    const days = [
+      early.checked && earlyDate.validity.valid ? earlyDate.value : '',
+      onDue.checked ? due : '',
+    ].filter(Boolean);
+    time.disabled = !early.checked && !onDue.checked;
+    preview.replaceChildren(...(time.value ? days.map(day => label(day, time.value)) : []));
+    if (time.disabled) {
+      const item = document.createElement('li');
+      item.textContent = 'No reminders';
+      preview.append(item);
+    }
+  }
+  function save() {
+    if (form.reportValidity()) status.textContent = time.disabled ? 'Reminders off.' : 'Reminder settings saved.';
+  }
+  form.oninput = update;
+  form.onchange = update;
+  form.onsubmit = event => { event.preventDefault(); save(); };
+  form.onkeydown = event => {
+    if (event.key === 'Enter' && event.target.matches('input')) { event.preventDefault(); save(); }
+  };
+  get('.ddr-save').onclick = save;
+  update();
+})();
+</script>
+</body>
+</html>

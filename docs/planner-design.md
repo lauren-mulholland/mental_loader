@@ -186,3 +186,19 @@ Chrome checks at 1440px, 390px, and 320px covered month navigation, switching
 to Agenda, the calendar action row, and opening the event editor. The task
 checks covered overdue and undated work, a reminder in the seven-day window,
 collapsed future months, list filtering, and completing a task from its row.
+
+### Due-date reminders
+
+The user approved the [due-date reminder mockup](mockups/due-date-reminder.html)
+with two independent checkboxes. **Remind me on the due date** is on by
+default for new dated tasks and dose plans. **Remind me before the due date**
+opens an earlier date when selected. The editor previews the notification
+dates. Turning both off saves the task without a notification or stops an
+existing reminder. The due-date notification follows changes to the task date.
+
+**Add reminder** and **Edit reminder** use this control for dated tasks.
+The task editor defaults to due-date reminders when a future date is entered.
+List defaults and custom recurring schedules remain available in the
+reminder mode picker. Undated tasks and existing schedules retain their
+saved behaviour. Booking reminders still use the booking lead-time editor.
+Custom schedules cover recurring alerts and dates after the task is due.

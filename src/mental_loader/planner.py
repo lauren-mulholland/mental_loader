@@ -95,6 +95,7 @@ class Schedule(Input):
     repeat: Repeat = "once"
     end_on: date | None = None
     on_due: bool = False
+    due_only: bool = False
 
     @model_validator(mode="after")
     def validate_dates(self):
@@ -102,6 +103,8 @@ class Schedule(Input):
             raise ValueError("Enter a date and time in the household timezone")
         if self.end_on and self.end_on < self.first_at.date():
             raise ValueError("The last reminder day must be on or after the first")
+        if self.due_only and (not self.on_due or self.repeat != "once" or self.end_on):
+            raise ValueError("A due-date-only reminder must run once on the task due date")
         return self
 
 
@@ -231,6 +234,14 @@ def next_occurrence(first, timezone, repeat, end_on, due_on, after):
 
 
 def advance(reminder, task, after):
+    if reminder.due_only and not task.due_on:
+        return None
+    if reminder.on_due and reminder.repeat == "once" and task.due_on:
+        zone = ZoneInfo(reminder.timezone)
+        first = as_utc(reminder.first_at).astimezone(zone)
+        if reminder.due_only or first.date() >= task.due_on:
+            candidate = datetime.combine(task.due_on, first.time(), zone).astimezone(UTC)
+            return candidate if candidate > after else None
     return next_occurrence(
         reminder.first_at,
         reminder.timezone,
@@ -250,6 +261,7 @@ def schedule_payload(row):
         "next_at": as_utc(row.next_at) if row.next_at else None,
         "end_on": row.end_on,
         "on_due": row.on_due,
+        "due_only": row.due_only,
         "snoozed": row.snoozed,
         "stopped": row.stopped,
     }
@@ -691,9 +703,11 @@ class Planner(HouseholdOperations):
             event_day=body.event_day.isoformat() if body.event_day else None,
         )
         if not creating and body.due_on != row.due_on:
+            row.due_on = body.due_on
             for reminder in self.reminders(db, row.id, lock=True):
                 if reminder.on_due and not reminder.stopped and not reminder.snoozed:
-                    row.due_on = body.due_on
+                    if reminder.repeat == "once":
+                        cancel_occurrences(db, [reminder.id])
                     reminder.next_at = advance(reminder, row, now())
         row.due_on = body.due_on
         row.content = self.encode(chat.id, detail, private)
@@ -778,6 +792,7 @@ class Planner(HouseholdOperations):
             db.add(reminder)
         reminder.first_at, reminder.timezone = first, tenant.timezone
         reminder.repeat, reminder.end_on, reminder.on_due = body.repeat, body.end_on, body.on_due
+        reminder.due_only = body.due_only
         reminder.stopped = reminder.snoozed = False
         reminder.next_at = advance(reminder, task, clock)
         if reminder.next_at is None:
@@ -798,7 +813,7 @@ class Planner(HouseholdOperations):
                 fields = schedule_payload(already_saved)
                 if already_saved.task_id != task.id or any(
                     fields[key] != getattr(body, key)
-                    for key in ("first_at", "repeat", "end_on", "on_due")
+                    for key in ("first_at", "repeat", "end_on", "on_due", "due_only")
                 ):
                     raise ApplicationError(409, "This reminder request already exists")
                 return fields
