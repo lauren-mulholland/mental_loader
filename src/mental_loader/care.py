@@ -395,8 +395,9 @@ def childhood_immunisation(profile, today, age, records):
     window = timedelta(days=45)
     vaccinations = [entry for entry in records if entry["category"] == "vaccination"]
     linked_ages = {
-        digest(f"{profile['id']}:child-immunisation:{country}:{label}"): label
+        digest(f"{profile['id']}:{prefix}child-immunisation:{country}:{label}"): label
         for _, label in schedule
+        for prefix in ("", "ai:")
     }
     completed_appointments = {
         entry.get("completion_record_id"): entry.get("suggestion_id")
@@ -450,7 +451,12 @@ def childhood_immunisation(profile, today, age, records):
                 url,
                 terms=VACCINE_TERMS,
                 category="vaccination",
-            ) | {"service": service, "recent_care": recent["id"], "milestone": label}
+            ) | {
+                "service": service,
+                "recent_care": recent["id"],
+                "milestone": label,
+                "milestone_on": day.isoformat() if day else None,
+            }
             return
 
     # Unmatched entries and elapsed milestones call for a record review, not a catch-up plan.
@@ -1326,7 +1332,7 @@ class Care:
             records = routine_history(profile)
             ai_view = self.reviews.settings_view(data, profile["id"])
             if ai_view["enabled"]:
-                if ai_view["status"] == "ready":
+                if ai_view["status"] in {"ready", "failed"}:
                     options.extend(data["ai_reviews"][profile["id"]]["suggestions"])
             elif data["enabled"]:
                 guidance = list(preventive(profile, today, records))
@@ -1383,6 +1389,8 @@ class Care:
                     ),
                     None,
                 )
+                if match and item["key"].startswith("ai:child-immunisation:"):
+                    continue
                 recent = item.get(
                     "recent_care", last_vaccine if item["category"] == "vaccination" else None
                 )

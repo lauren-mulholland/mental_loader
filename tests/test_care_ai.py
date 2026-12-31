@@ -21,9 +21,10 @@ def dental_suggestion():
     return {
         "key": "dental-review",
         "category": "dental",
-        "title": "Confirm dental follow-up timing",
-        "reason": "Ask when to return after the recorded dental visit.",
+        "title": "Book the requested dental recheck",
+        "reason": "The last dental visit records a requested recheck.",
         "record": "visit-1",
+        "evidence": "Dental recheck requested",
         "for_record": True,
     }
 
@@ -43,7 +44,7 @@ def review_profile(secured, monkeypatch):
     entry = {
         "id": str(uuid4()),
         "category": "dental",
-        "service": "SampleName Dental exam",
+        "service": "SampleName Dental recheck requested",
         "completed_on": "2026-12-07",
     }
     client.put(
@@ -105,7 +106,7 @@ def test_consented_model_review_refreshes_after_a_recorded_follow_up(review_prof
     assert inputs[0]["profile"]["age"] == {"years": 7}
     assert inputs[0]["profile"]["species"] == "cat"
     assert inputs[0]["profile"]["region"] == "Greater Wellington"
-    assert inputs[0]["visits"][0]["service"] == "[profile detail] Dental exam"
+    assert inputs[0]["visits"][0]["service"] == "[profile detail] Dental recheck requested"
     profile = client.get("/api/care").raise_for_status().json()["profiles"][0]
     (suggestion,) = profile["suggestions"]
     assert suggestion["ai"] and suggestion["routine_record_id"] == entry["id"]
@@ -179,6 +180,7 @@ def test_in_flight_review_cannot_replace_newer_data_and_manual_refresh_recovers(
     reviews.process()
     ready = client.get("/api/care").raise_for_status().json()["profiles"][0]
     assert ready["ai_suggestions"]["status"] == "ready"
+    assert ready["suggestions"] == []
     assert len(inputs) == 3
     client.post(path + "/ai-review").raise_for_status()
     client.put(path + "/ai-suggestions", json={"enabled": False}).raise_for_status()
@@ -207,3 +209,128 @@ def test_restoring_care_does_not_resume_model_reviews(
             assert private["profiles"][path.split("/")[-1]]["routine_care"][0]["id"] == entry["id"]
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("country", "birth", "milestone", "due_month", "source"),
+    [
+        ("NZ", "2025-09-03", "15-month", "2026-12", care_ai.NZ_IMMUNISATION),
+        ("AU", "2025-08-20", "18-month", "2027-02", care_ai.NIP),
+    ],
+)
+def test_review_surfaces_concrete_child_vaccine_booking_until_planned(
+    review_profile, monkeypatch, country, birth, milestone, due_month, source
+):
+    app, client, _, _, *_ = review_profile
+    profile_id = str(uuid4())
+    path = "/api/care/profiles/" + profile_id
+    entry_id = str(uuid4())
+    client.put(
+        path,
+        json={
+            "name": "Sample child",
+            "kind": "family",
+            "birth_date": birth,
+            "country": country,
+            "routine_care": [
+                {
+                    "id": entry_id,
+                    "category": "vaccination",
+                    "service": "1 Year Vaccinations",
+                    "completed_on": "2026-09-03",
+                }
+            ],
+        },
+    ).raise_for_status()
+    client.put(path + "/ai-suggestions", json={"enabled": True}).raise_for_status()
+
+    def respond(_, payload):
+        assert "vaccination" not in payload["categories"]
+        return care_ai.ModelReview(suggestions=[])
+
+    def saved():
+        return next(
+            item for item in client.get("/api/care").json()["profiles"] if item["id"] == profile_id
+        )
+
+    monkeypatch.setattr(care_ai, "request_review", respond)
+    app.state.care.reviews.process()
+    (item,) = saved()["suggestions"]
+    assert item["title"] == f"Book the {milestone} vaccination visit"
+    assert item["source_url"] == source
+    assert item["due_month"] == due_month
+    assert item["recent_care"] == entry_id
+    assert item["due_on"] is None
+    client.put(
+        path + "/appointments",
+        json={
+            "id": str(uuid4()),
+            "day": "2027-01-15",
+            "suggestion_id": item["id"],
+        },
+    ).raise_for_status()
+    app.state.care.reviews.process()
+    assert not saved()["suggestions"]
+
+
+def test_review_drops_work_already_planned_and_unsupported_record_checks():
+    visits = [
+        {
+            "ref": "booster",
+            "service": "Vaccine booster, recheck requested",
+            "category": "vaccination",
+            "follow_up": {"kind": "book", "due": "2027-11-20"},
+            "appointment_booked": False,
+        },
+        {
+            "ref": "dental",
+            "service": "Dental",
+            "category": "dental",
+            "follow_up": None,
+            "appointment_booked": False,
+        },
+        {
+            "ref": "vet",
+            "service": "Fluoxetine dose review requested",
+            "category": "vet",
+            "follow_up": None,
+            "appointment_booked": False,
+        },
+    ]
+    payload = {
+        "visits": visits,
+        "appointments": [],
+        "categories": ["vaccination", "dental", "vet", "other"],
+        "plans": [{"title": "Review for fluoxetine dose", "due": None}],
+        "medications": [{"name": "Fluoxetine"}],
+    }
+    refs = {visit["ref"]: {"id": visit["ref"], "category": visit["category"]} for visit in visits}
+    result = care_ai.ModelReview(
+        suggestions=[
+            {
+                "key": "boost",
+                "title": "Arrange a booster recheck",
+                "reason": "Recheck requested.",
+                "category": "other",
+                "record": "booster",
+                "evidence": "recheck requested",
+            },
+            {
+                "key": "medication",
+                "title": "Schedule a fluoxetine review",
+                "reason": "Scope the dose review.",
+                "category": "vet",
+                "record": "vet",
+                "evidence": "dose review requested",
+            },
+            {
+                "key": "dental",
+                "title": "Book a routine dental visit",
+                "reason": "The last visit was logged.",
+                "category": "dental",
+                "record": "dental",
+                "evidence": "Dental",
+            },
+        ]
+    )
+    assert care_ai.suggestions_from_review(result, payload, refs, {}, {"booster"}, None) == []

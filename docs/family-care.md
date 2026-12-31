@@ -254,6 +254,17 @@ snapshot and consent. When a review finds nothing new, Suggestions confirms
 that the AI review completed and found no new suggestions based on the Care
 records. A failed review offers **Refresh** to retry.
 
+Suggestions focus on care the user can act on. Care compares named childhood
+vaccination visits against the supported national schedule, then offers a
+booking suggestion with approximate timing when the next milestone is close
+and there is no matching plan. An applicable public schedule supplies the
+timing. A recorded provider date still takes priority. An empty review is a
+successful outcome. The model only adds an action when the visit text supports
+an outstanding next step with a concrete benefit and there is no existing plan.
+Generic reminders to research timing, speculative reviews and medication
+review suggestions are omitted. Existing bookings, tasks and provider
+follow-ups cover the matching work.
+
 **Review** opens the suggested next step and its evidence. **Set follow-up**
 stays on eligible history rows and is also available in Review when the model
 suggests a follow-up on a specific record. Following the evidence, recording
