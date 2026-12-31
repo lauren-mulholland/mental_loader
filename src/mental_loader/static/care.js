@@ -2,6 +2,7 @@
 let careBoard = null;
 let careProfile = null;
 let careLoading = false;
+let careReviewPoll;
 const routineFilters = new Map();
 const routineLabels = {
   vaccination: 'Vaccinations', dental: 'Dental', vet: 'Vet checks', parasite: 'Parasite prevention',
@@ -23,6 +24,7 @@ function focusCareAddAction() {
 }
 
 function clearCare() {
+  clearTimeout(careReviewPoll);
   careBoard = careProfile = null;
   routineFilters.clear();
   careLoading = false;
@@ -64,6 +66,21 @@ async function refreshCareBoard() {
   const board = await api('/api/care');
   if (actor !== me || currentView !== 'care' || previous !== careBoard || careLoading || $('#care-dialog').open) return;
   if (JSON.stringify(previous) !== JSON.stringify(board)) renderCare(board);
+}
+
+function pollCareReviews() {
+  clearTimeout(careReviewPoll);
+  if (!careBoard?.profiles.some(profile => profile.ai_suggestions?.status === 'reviewing')) return;
+  careReviewPoll = setTimeout(async () => {
+    if (currentView !== 'care' || !me?.user_id) return;
+    try {
+      await refreshCareBoard();
+    } catch {
+      // The next poll can recover a transient connection error.
+    } finally {
+      pollCareReviews();
+    }
+  }, 2500);
 }
 
 async function changeCare(button, path, method, body, onSuccess, feedback) {
@@ -208,7 +225,10 @@ function editRoutineCare(profile, {suggestion, completes, appointment, record, d
   const today = inHouseholdDay();
   const allowed = routineCategories(profile.kind);
   fields.category.replaceChildren(...allowed.map(key => new Option(routineLabels[key], key)));
-  if (suggestion) fields.category.value = suggestion.category;
+  if (suggestion) {
+    fields.category.value = suggestion.category;
+    fields.service.value = suggestion.service || '';
+  }
   if (record) {
     fields.category.value = record.category;
     fields.service.value = record.service;
@@ -667,11 +687,43 @@ function chooseCareProfile(title, callback) {
   careDialog(title, body);
 }
 
+function careAISettings(profile) {
+  const ai = profile.ai_suggestions;
+  const details = element('div', '', 'record-form');
+  const feedback = element('p', '', 'fine');
+  feedback.setAttribute('role', 'status');
+  const buttons = element('div', '', 'care-actions');
+  const save = (button, enabled) => changeCare(
+    button, careProfilePath(profile) + '/ai-suggestions', 'PUT', {enabled}, board => {
+      $('#care-dialog').close();
+      renderCare(board);
+      $('#care-ai-settings')?.focus({preventScroll: true});
+    }, feedback);
+  if (ai.provider) {
+    details.append(
+      element('p', 'Care sends this profile’s age, species, region and relevant care records and follow-ups to ' +
+        ai.provider + '. The profile name and full birth date fields stay in Care.'),
+      element('p', 'Suggestions refresh automatically when relevant information changes. You decide what to do with them.'),
+    );
+    if (!ai.enabled || ai.status === 'unavailable') {
+      const enable = actionButton('Enable AI suggestions', () => save(enable, true));
+      buttons.append(enable);
+    }
+  } else {
+    details.append(element('p', 'A model connection for Care suggestions is unavailable.'));
+  }
+  if (ai.enabled) {
+    const stop = actionButton('Turn off AI suggestions', () => save(stop, false), 'quiet');
+    buttons.append(stop);
+  }
+  careDialog('AI suggestions for this profile', details, buttons, feedback);
+}
+
 function careSuggestions(board, profiles, profile, expanded) {
   const rows = profiles.flatMap(owner => owner.suggestions.map(item => {
     const actions = element('div', '', 'care-actions');
     actions.append(actionButton('Review', () => reviewCareSuggestion(owner, item), 'quiet'));
-    const routine = routineSuggestionAction(owner, item);
+    const routine = item.ai ? null : routineSuggestionAction(owner, item);
     if (routine) actions.append(routine);
     const due = item.due_on ? careDate(item.due_on) : item.due_month ? 'Around ' + routineMonth(item.due_month) : '';
     const source = item.match ? 'Possible calendar match · ' + careDate(item.match.day) :
@@ -680,23 +732,67 @@ function careSuggestions(board, profiles, profile, expanded) {
   }));
   const needsBasics = profile && profile.kind !== 'pet' &&
     ((!profile.birth_date && profile.age === null) || !profile.country);
-  const empty = board.enabled && needsBasics
+  const ai = profile?.ai_suggestions;
+  const empty = board.enabled && needsBasics && !ai?.enabled
     ? 'Add an age or date of birth and country to check the relevant guidance.'
     : 'No suggestions to review.';
   const section = careSection('Suggestions', rows, empty);
-  const refresh = actionButton('Refresh', () => void loadCare('#care-refresh', true), 'quiet');
+  const reviewStatuses = profiles.filter(owner => owner.ai_suggestions?.enabled)
+    .map(owner => owner.ai_suggestions.status);
+  const reviewing = reviewStatuses.includes('reviewing');
+  const reviewComplete = reviewStatuses.length > 0 && reviewStatuses.every(status => status === 'ready');
+  const hasAISuggestions = profiles.some(owner => owner.suggestions.some(item => item.ai));
+  const canReview = profiles.some(owner => owner.ai_suggestions?.enabled &&
+    owner.ai_suggestions.status !== 'unavailable');
+  const refresh = actionButton('Refresh', () => {
+    if (!canReview) {
+      void loadCare('#care-refresh', true);
+      return;
+    }
+    const path = profile ? careProfilePath(profile) + '/ai-review' : '/api/care/ai-review';
+    void changeCare(refresh, path, 'POST', null, updated => {
+      renderCare(updated);
+      $('#care-refresh')?.focus({preventScroll: true});
+      void loadPlanner().catch(() => {});
+    }, $('#care-status'));
+  }, 'quiet');
   refresh.id = 'care-refresh';
+  if (profile && reviewing) refresh.disabled = true;
+  let statusText = '';
+  if (reviewing) statusText = 'Reviewing the latest Care information…';
+  else if (reviewStatuses.includes('failed')) {
+    statusText = 'Couldn’t refresh AI suggestions. Use Refresh to try again.';
+  } else if (reviewStatuses.includes('unavailable')) {
+    statusText = 'AI suggestions need a model connection. Check AI settings.';
+  } else if (reviewComplete) {
+    statusText = hasAISuggestions ? 'AI review complete.'
+      : 'AI review complete. No new suggestions based on your Care records.';
+  } else if (profile) statusText = 'AI suggestions are off.';
+  if (!rows.length && reviewStatuses.length) section.lastChild.remove();
+  const status = element('p', statusText, 'fine');
+  status.setAttribute('role', 'status');
   const header = element('div', '', 'care-heading');
   if (profile) {
-    header.append(section.firstElementChild, refresh);
+    const heading = section.firstElementChild;
+    const actions = element('div', '', 'care-actions');
+    if (ai?.enabled) actions.append(refresh);
+    else {
+      const enable = actionButton('Enable AI suggestions', () => careAISettings(profile));
+      enable.id = 'care-ai-settings';
+      actions.append(enable, refresh);
+    }
+    header.append(heading, actions);
+    if (statusText) section.prepend(status);
     section.prepend(header);
     return section;
   }
   section.firstElementChild.remove();
   const disclosure = element('details', '', 'care-family-suggestions');
   disclosure.open = expanded;
-  disclosure.append(element('summary', rows.length ? 'Suggestions · ' + rows.length : 'Suggestions'),
-    refresh, ...section.children);
+  const summary = rows.length ? 'Suggestions · ' + rows.length
+    : reviewComplete ? 'Suggestions · Nothing new from AI' : 'Suggestions';
+  disclosure.append(element('summary', summary),
+    refresh, ...(statusText ? [status] : []), ...section.children);
   section.append(disclosure);
   return section;
 }
@@ -777,6 +873,11 @@ function renderCare(board, message = '') {
     $('#care-profile-filter').focus({preventScroll: true});
   };
   if (profile) profileActions.append(actionButton('Edit profile', () => editCareProfile(profile), 'quiet'));
+  if (profile?.ai_suggestions?.enabled) {
+    const settings = actionButton('AI settings', () => careAISettings(profile), 'quiet');
+    settings.id = 'care-ai-settings';
+    profileActions.append(settings);
+  }
   const log = actionButton('Log care', () => {
     if (profile) editRoutineCare(profile);
     else chooseCareProfile('Log care', owner => editRoutineCare(owner));
@@ -788,9 +889,8 @@ function renderCare(board, message = '') {
   const coverage = element('div', '', 'care-coverage');
   const copy = element('div');
   copy.append(
-    element('h3', board.enabled ? 'All relevant checks on' : 'Preventive suggestions are off'),
-    element('p', board.enabled ? 'Applies across family profiles.'
-      : 'Use your private family profiles to check applicable preventive guidance.', 'fine'),
+    element('h3', board.enabled ? 'Built-in preventive checks are on' : 'Built-in preventive checks are off'),
+    element('p', 'Applies to profiles without AI suggestions enabled.', 'fine'),
   );
   const toggle = actionButton(board.enabled ? 'Pause' : 'Enable checks', () => {
     changeCare(toggle, '/api/care/settings', 'PUT', {enabled: !board.enabled}, updated => {
@@ -819,6 +919,7 @@ function renderCare(board, message = '') {
   if (reminders.length) host.append(careSection('Reminders set', reminders, ''));
   host.append(coverage);
   renderCarePlanner();
+  pollCareReviews();
 }
 
 function renderCarePlanner() {
@@ -949,7 +1050,8 @@ function selectCareLocations(form, previous) {
       : code === 'AU' ? 'State or territory' : 'State, province or territory';
     const guidanceMessage = code === 'AU'
       ? 'Care uses Australian guidance. Your state or territory is saved for future local guidance.'
-      : code === 'CA' ? 'You can save Canada as your preference. Canadian guidance is not yet available.'
+      : code === 'NZ' ? 'Care uses the New Zealand national schedule for childhood immunisation.'
+        : code === 'CA' ? 'You can save Canada as your preference. Canadian guidance is not yet available.'
         : code ? 'You can save this preference. Guidance for this country is not yet available.'
         : 'Choose which country’s guidance you want Care to use.';
     guidance.textContent = guidanceMessage;

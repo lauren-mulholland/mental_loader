@@ -2,6 +2,7 @@
 
 import calendar
 import json
+import re
 from collections import Counter
 from datetime import date, datetime, timedelta
 from datetime import time as ClockTime
@@ -38,12 +39,54 @@ BREAST = HEALTH + "/our-work/breastscreen-australia-program/having-a-breast-scre
 BOWEL = HEALTH + "/our-work/national-bowel-cancer-screening-program"
 NIP = HEALTH + "/childhood-immunisation/immunisation-schedule"
 IMMUNISATION = HEALTH + "/our-work/national-immunisation-program"
+NZ_IMMUNISATION = (
+    "https://www.healthnz.govt.nz/health-topics/immunisations/national-immunisation-schedule"
+)
 SKIN = (
     "https://www.racgp.org.au/clinical-resources/clinical-guidelines/key-racgp-guidelines/"
     "view-all-racgp-guidelines/preventive-activities-in-general-practice/cancer/skin-cancer"
 )
 CVD = "https://www.cvdcheck.org.au/identifying-people-for-assessment"
 VET = "https://wsava.org/Global-Guidelines/Vaccination-Guidelines/"
+CHILDHOOD_SCHEDULES = {
+    "AU": (
+        "National Immunisation Program",
+        NIP,
+        (
+            (0, "Birth"),
+            (2, "2 months"),
+            (4, "4 months"),
+            (6, "6 months"),
+            (12, "12 months"),
+            (18, "18 months"),
+            (48, "4 years"),
+        ),
+    ),
+    "NZ": (
+        "Health New Zealand National Immunisation Schedule",
+        NZ_IMMUNISATION,
+        (
+            (0, "6 weeks"),
+            (3, "3 months"),
+            (5, "5 months"),
+            (12, "12 months"),
+            (15, "15 months"),
+            (48, "4 years"),
+        ),
+    ),
+}
+VACCINE_TERMS = ("vaccin", "immunis", "immuniz")
+PET_SPECIES = {"dog", "cat", "puppy", "kitten", "canine", "feline"}
+VET_WELLNESS_TERMS = (
+    "annual vet check",
+    "routine vet visit",
+    "routine vet check",
+    "vet checkup",
+    "vet check up",
+    "wellness exam",
+    "wellness visit",
+    "health check",
+)
 Label = Annotated[str, Field(min_length=1, max_length=80)]
 
 
@@ -317,55 +360,194 @@ def proposal(
     }
 
 
-def preventive(profile, today):
-    age = age_in_years(profile, today)
-    if profile["kind"] == "pet":
-        if words(profile["species"]) in {"dog", "cat", "puppy", "kitten", "canine", "feline"}:
+def vaccination_age(label):
+    """Read an explicitly named visit milestone without inferring coverage from a date."""
+    label = words(label)
+    match = re.fullmatch(
+        r"(birth|[0-9]{1,2} (?:weeks?|months?|years?))(?: old)? "
+        r"(?:vaccines|vaccinations|immuni[sz]ations|(?:vaccination|immuni[sz]ation) visit)",
+        label,
+    )
+    if not match:
+        return None
+    age = match[1]
+    if age == "birth":
+        return age
+    number, unit = age.split()
+    if unit.startswith("year") and int(number) == 1:
+        return "12 months"
+    if unit.startswith("month") and int(number) == 48:
+        return "4 years"
+    return f"{number} {unit.rstrip('s')}s"
+
+
+def has_care_plan(profile, entry):
+    if appointment_id := entry.get("appointment_id"):
+        appointment = profile.get("care_appointments", {}).get(appointment_id, {})
+        return not appointment.get("completed_on")
+    return bool(entry.get("follow_up") and not entry.get("follow_up_completed"))
+
+
+def childhood_immunisation(profile, today, age, records):
+    country = profile["country"]
+    source, url, schedule = CHILDHOOD_SCHEDULES[country]
+    birthday = date.fromisoformat(profile["birth_date"]) if profile["birth_date"] else None
+    window = timedelta(days=45)
+    vaccinations = [entry for entry in records if entry["category"] == "vaccination"]
+    linked_ages = {
+        digest(f"{profile['id']}:child-immunisation:{country}:{label}"): label
+        for _, label in schedule
+    }
+    completed_appointments = {
+        entry.get("completion_record_id"): entry.get("suggestion_id")
+        for entry in profile.get("care_appointments", {}).values()
+        if entry.get("completion_record_id")
+    }
+    by_age = {}
+    for entry in vaccinations:
+        label = (
+            vaccination_age(entry["service"])
+            or linked_ages.get(entry.get("suggestion_id"))
+            or linked_ages.get(completed_appointments.get(entry["id"]))
+        )
+        if label:
+            by_age.setdefault(label, entry)
+
+    milestones = [
+        (
+            label,
+            birthday + timedelta(weeks=6) if label == "6 weeks" else add_months(birthday, months),
+        )
+        if birthday
+        else (label, None)
+        for months, label in schedule
+    ]
+    completed = [
+        index
+        for index, (label, day) in enumerate(milestones)
+        if label in by_age and (day <= today + window if day else schedule[index][0] // 12 <= age)
+    ]
+    next_index = max(completed, default=-1) + 1
+    if next_index == len(milestones):
+        return
+    recent = by_age[milestones[next_index - 1][0]] if completed else None
+    if recent and has_care_plan(profile, recent):
+        return
+
+    if completed:
+        label, day = milestones[next_index]
+        months = schedule[next_index][0]
+        if (day and day >= today - window) or (day is None and months >= age * 12):
+            service = label.replace(" months", "-month").replace(" years", "-year")
+            service += " vaccinations"
             yield proposal(
-                "vet",
+                f"child-immunisation:{country}:{label}",
+                f"Check timing for {service}",
+                f"Your care history includes the {milestones[next_index - 1][0]} visit. "
+                f"The next routine milestone on this schedule is {label}. "
+                "Check the timing with your vaccinator.",
+                source,
+                url,
+                terms=VACCINE_TERMS,
+                category="vaccination",
+            ) | {"service": service, "recent_care": recent["id"], "milestone": label}
+            return
+
+    # Unmatched entries and elapsed milestones call for a record review, not a catch-up plan.
+    if birthday:
+        closest, day = min(milestones, key=lambda item: abs(today - item[1]))
+        if abs(today - day) > window and not completed:
+            return
+    else:
+        closest = f"age-{age}"
+    yield proposal(
+        f"child-immunisation:{country}:review:{closest}",
+        "Check the childhood immunisation record",
+        "Compare the recorded vaccinations with the routine schedule and ask the vaccinator "
+        "which visit applies next.",
+        source,
+        url,
+        terms=VACCINE_TERMS,
+        category="vaccination",
+    ) | ({"recent_care": recent["id"]} if recent else {})
+
+
+def pet_preventive(profile, today, age, records):
+    if words(profile["species"]) not in PET_SPECIES:
+        return
+    vet_visits = [
+        entry
+        for entry in records
+        if entry["category"] == "vet"
+        and any(term in words(entry["service"]) for term in VET_WELLNESS_TERMS)
+    ]
+    vaccines = [
+        entry
+        for entry in records
+        if entry["category"] == "vaccination"
+        or (
+            entry["category"] == "vet"
+            and any(term in words(entry["service"]) for term in VACCINE_TERMS)
+        )
+    ]
+    young = age == 0 or (age is None and words(profile["species"]) in {"puppy", "kitten"})
+    last_visit = vet_visits[0] if vet_visits else None
+    last_vaccine = vaccines[0] if vaccines else None
+    last_day = last_visit and (
+        last_visit["completed_on"]
+        or (last_visit["completed_month"] and last_visit["completed_month"] + "-01")
+    )
+    booked_suggestions = {
+        item["category"]
+        for item in profile.get("care_appointments", {}).values()
+        if item.get("suggestion_id") and not item.get("completed_on")
+    }
+    vet_planned = "vet" in booked_suggestions or any(
+        has_care_plan(profile, entry) for entry in vet_visits
+    )
+    if not vet_planned and (
+        not last_day or add_months(date.fromisoformat(last_day), 12) <= today + timedelta(days=30)
+    ):
+        yield (
+            proposal(
+                f"vet:{last_visit['id']}" if last_visit else "vet",
                 "Check the next routine vet visit",
-                "Ask the vet to review vaccines, dental care and prevention based on age, "
-                "lifestyle and the last visit. Use the dates the vet recommends.",
+                "Use the last visit and your pet’s age and lifestyle to review dental care, "
+                "parasite prevention, vaccines and when to return with your vet.",
                 "WSAVA vaccination guidelines",
                 VET,
                 terms=("vet",),
                 category="vet",
-                services=("routine vet visit", "vet checkup", "wellness exam"),
             )
-            yield proposal(
-                "pet-vaccination",
-                "Check routine vaccinations with your vet",
-                "Review the vaccine record with your vet and confirm the next date.",
-                "WSAVA vaccination guidelines",
-                VET,
-                terms=("vaccine", "vaccination"),
-                category="vaccination",
-            )
+            | {"service": "Routine vet visit"}
+            | ({"recent_care": last_visit["id"]} if last_visit else {})
+        )
+    vaccine_planned = "vaccination" in booked_suggestions or any(
+        has_care_plan(profile, entry) for entry in vaccines
+    )
+    if not (vet_planned or vaccine_planned) and (not last_vaccine or young):
+        yield proposal(
+            "pet-vaccination:young" if young else "pet-vaccination",
+            "Check routine vaccinations with your vet",
+            "Ask your vet to review the recorded doses and timing of the puppy or kitten series."
+            if young
+            else "Ask your vet to review the vaccine record, lifestyle and local risks.",
+            "WSAVA vaccination guidelines",
+            VET,
+            terms=VACCINE_TERMS,
+            category="vaccination",
+        ) | ({"recent_care": last_vaccine["id"]} if last_vaccine else {})
+
+
+def preventive(profile, today, records):
+    age = age_in_years(profile, today)
+    if profile["kind"] == "pet":
+        yield from pet_preventive(profile, today, age, records)
         return
+    if age is not None and age <= 4 and profile["country"] in CHILDHOOD_SCHEDULES:
+        yield from childhood_immunisation(profile, today, age, records)
     if age is None or profile["country"] != "AU":
         return
-    if age <= 4:
-        birth = profile["birth_date"]
-        milestone = None
-        if birth:
-            birthday = date.fromisoformat(birth)
-            closest = min(
-                (0, 2, 4, 6, 12, 18, 48),
-                key=lambda month: abs(today - add_months(birthday, month)),
-            )
-            if abs(today - add_months(birthday, closest)) <= timedelta(days=45):
-                milestone = closest
-        if milestone is not None or not birth:
-            yield proposal(
-                f"child-immunisation:{milestone if birth else 'age-' + str(age)}",
-                "Check the childhood immunisation record",
-                "Compare the recorded vaccinations with the routine schedule or ask the provider "
-                "which visit applies next.",
-                "National Immunisation Program",
-                NIP,
-                terms=("vaccine", "vaccination", "immunisation"),
-                category="vaccination",
-            )
     if age < 18:
         if 12 <= age <= 13:
             yield proposal(
@@ -523,27 +705,49 @@ def previous_follow_up_target(record):
     return None, None
 
 
-def routine_follow_ups(profile_id, records, guidance):
-    by_id = {digest(f"{profile_id}:{item['key']}"): item for item in guidance if item["source_url"]}
+def routine_follow_ups(profile, today, records, guidance):
+    by_id = {
+        digest(f"{profile['id']}:{item['key']}"): item for item in guidance if item["source_url"]
+    }
     by_service = {
         (item["category"], service): item for item in by_id.values() for service in item["services"]
     }
     seen = set()
+    uses_vet_guidance = profile["kind"] == "pet" and words(profile["species"]) in PET_SPECIES
     for record in records:
         category = record["category"]
+        if category == "vaccination" or (category == "vet" and uses_vet_guidance):
+            continue
         service = record["service"]
         key = (category, words(service))
-        if key in seen:
+        guide = by_id.get(record.get("suggestion_id")) or by_service.get(key)
+        series = guide["key"] if guide and guide["interval"] else key
+        if series in seen:
             continue
-        seen.add(key)
+        seen.add(series)
         if (
             record.get("follow_up")
             or record.get("appointment_id")
             or record.get("follow_up_completed")
         ):
             continue
+        if guide and guide["interval"]:
+            horizon = today + timedelta(days=30)
+            if (
+                record["completed_on"]
+                and add_months(date.fromisoformat(record["completed_on"]), guide["interval"])
+                > horizon
+            ):
+                continue
+            if (
+                record["completed_month"]
+                and add_months(
+                    date.fromisoformat(record["completed_month"] + "-01"), guide["interval"]
+                ).isoformat()[:7]
+                > horizon.isoformat()[:7]
+            ):
+                continue
         label = service or ROUTINE_LABELS[category].lower()
-        guide = by_id.get(record.get("suggestion_id")) or by_service.get(key)
         yield proposal(
             f"routine:{record['id']}:None:None",
             f"Confirm next date for {label}",
@@ -560,8 +764,11 @@ class Care:
     planner = None
 
     def __init__(self, sessions, settings):
+        from mental_loader.care_ai import CareReviews
+
         self.sessions = sessions
         self.settings = settings
+        self.reviews = CareReviews(self)
 
     def load(self, db, tenant):
         from mental_loader.security import Vault
@@ -575,8 +782,9 @@ class Care:
             raise ApplicationError(503, "Private profile storage is unavailable.") from error
         return row, data or {"enabled": False, "profiles": {}, "decisions": {}}, vault, scope
 
-    @staticmethod
-    def save(db, tenant, row, data, vault, scope):
+    def save(self, db, tenant, row, data, vault, scope):
+        if data.get("ai_reviews") or (row and row.ai_review_due_at):
+            self.reviews.sync(db, tenant, row, data)
         sealed = vault.seal(data, scope)
         if row:
             row.encrypted_data = sealed
@@ -592,7 +800,20 @@ class Care:
     def read(self, tenant):
         with self.sessions() as db:
             _, data, _, _ = self.load(db, tenant)
+            if not self.reviews.needs_sync(db, tenant, data):
+                return self.board(db, tenant, data)
+        with self.sessions.begin() as db:
+            account_lock(db, tenant)
+            row, data, vault, scope = self.load(db, tenant)
+            self.save(db, tenant, row, data, vault, scope)
             return self.board(db, tenant, data)
+
+    def refresh_review_input(self, db, tenant):
+        if not self.reviews.provider:
+            return
+        row, data, vault, scope = self.load(db, tenant)
+        if self.reviews.needs_sync(db, tenant, data):
+            self.save(db, tenant, row, data, vault, scope)
 
     @staticmethod
     def find_routine(profile, record_id):
@@ -888,6 +1109,7 @@ class Care:
                 )
                 event.day = body.day
                 event.content = self.planner.encode(planner_scope, details, True)
+                self.save(db, tenant, row, data, vault, scope)
                 return self.board(db, tenant, data)
             if event or bool(entry) == bool(body.suggestion_id):
                 raise ApplicationError(
@@ -1102,30 +1324,14 @@ class Care:
                     medication_options[item["key"]] = {**item, "medication_id": medication["id"]}
             options = list(tracked(profile, medication_options.values()))
             records = routine_history(profile)
-            guidance = list(preventive(profile, today)) if data["enabled"] else []
-            latest = {}
-            for entry in records:
-                latest.setdefault(entry["category"], entry)
-            covered = {"vet", "vaccination"} if profile["kind"] == "pet" else set()
-            planned = {
-                entry["category"]
-                for entry in records
-                if (entry.get("follow_up") or entry.get("appointment_id"))
-                and not entry.get("follow_up_completed")
-            }
-            if any(
-                entry["category"] == "vet"
-                and ("vaccin" in entry["service"].casefold())
-                and (entry.get("follow_up") or entry.get("appointment_id"))
-                and not entry.get("follow_up_completed")
-                for entry in records
-            ):
-                planned.add("vaccination")
-            options.extend(
-                item for item in guidance if item["category"] not in (covered & latest.keys())
-            )
-            if data["enabled"]:
-                options.extend(routine_follow_ups(profile["id"], records, guidance))
+            ai_view = self.reviews.settings_view(data, profile["id"])
+            if ai_view["enabled"]:
+                if ai_view["status"] == "ready":
+                    options.extend(data["ai_reviews"][profile["id"]]["suggestions"])
+            elif data["enabled"]:
+                guidance = list(preventive(profile, today, records))
+                options.extend(guidance)
+                options.extend(routine_follow_ups(profile, today, records, guidance))
             linked = {entry["suggestion_id"] for entry in records}
             services = {
                 (entry["category"], words(entry["service"]))
@@ -1133,17 +1339,11 @@ class Care:
                 if entry["service"]
             }
             names = {words(profile["name"]), words(profile["alias"])}
-            recent_by_category = {}
-            for entry in records:
-                recent_by_category.setdefault(entry["category"], entry)
+            last_vaccine = next(
+                (entry["id"] for entry in records if entry["category"] == "vaccination"), None
+            )
             for item in options:
                 key = digest(f"{profile['id']}:{item['key']}")
-                if item.get("routine_record_id") and item["category"] in covered & planned:
-                    source = next(
-                        entry for entry in records if entry["id"] == item["routine_record_id"]
-                    )
-                    if source is not latest[item["category"]] or item["category"] == "vaccination":
-                        continue
                 decision = data["decisions"].get(key)
                 interval = item["interval"]
                 due = item["due_on"]
@@ -1169,13 +1369,22 @@ class Care:
                             name and f" {name} " in f" {words(event['title'])} " for name in names
                         )
                         and any(term in words(event["title"]) for term in item["terms"])
+                        and (
+                            "milestone" not in item
+                            or any(
+                                name
+                                and vaccination_age(
+                                    f" {words(event['title'])} ".replace(f" {name} ", " ", 1)
+                                )
+                                == item["milestone"]
+                                for name in names
+                            )
+                        )
                     ),
                     None,
                 )
-                recent = (
-                    recent_by_category.get(item["category"])
-                    if "routine_record_id" not in item and item["category"] == "vaccination"
-                    else None
+                recent = item.get(
+                    "recent_care", last_vaccine if item["category"] == "vaccination" else None
                 )
                 suggestions.append(
                     {
@@ -1184,6 +1393,7 @@ class Care:
                         "reason": item["reason"],
                         "source": item["source"],
                         "source_url": item["source_url"],
+                        **({"ai": True} if item["key"].startswith("ai:") else {}),
                         "due_on": due,
                         "match": {"title": match["title"], "day": match["day"]} if match else None,
                         "can_book": bool(
@@ -1196,7 +1406,9 @@ class Care:
                             .removeprefix("Follow up on ")
                             .removeprefix("Confirm timing for ")
                             if item["key"].startswith("test:")
-                            else ROUTINE_LABELS.get(item["category"], item["title"])
+                            else item.get(
+                                "service", ROUTINE_LABELS.get(item["category"], item["title"])
+                            )
                         ),
                         **(
                             {"medication_id": item["medication_id"]}
@@ -1204,7 +1416,8 @@ class Care:
                             else {}
                         ),
                         **({"category": item["category"]} if item["category"] else {}),
-                        **({"recent_care": recent["id"]} if recent else {}),
+                        **({"recent_care": recent} if recent else {}),
+                        **({"service": item["service"]} if "service" in item else {}),
                         **({"due_month": item["due_month"]} if item.get("due_month") else {}),
                         **(
                             {"routine_record_id": item["routine_record_id"]}
@@ -1249,6 +1462,7 @@ class Care:
                         care_appointments, key=lambda event: (event["day"], event["time"] or "")
                     ),
                     "suggestions": suggestions,
+                    "ai_suggestions": ai_view,
                     "reminders": reminders,
                 }
             )

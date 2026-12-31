@@ -205,6 +205,76 @@ care entry, adding a missing visit date to a saved interval, and rescheduling a
 reminder. Complex care needs its own workflow for ongoing conditions,
 multi-visit plans, tests and results, referrals, and provider-directed follow-ups.
 
+### Suggestions based on completed care
+
+The user approved the [vaccination follow-up mockup](mockups/care-vaccination-follow-ups.html)
+on 31 December 2026. Care uses the child's age, saved guidance country and
+recognisable completed vaccination milestones to show one next routine milestone
+from the Australian or New Zealand national schedule. An open plan on the matched
+visit takes priority. If timing or history needs clarification, Care can offer a
+record review. A review links to the source and asks the user to confirm timing
+before booking. Care uses the recorded visit as evidence for the next milestone.
+
+**Review**, **Already done**, **Add private task**, **Already booked** and
+**Dismiss** use their existing locations in Suggestions. **Already done** fills
+in the recognised milestone name when opening the log form. **Set follow-up**
+and **Edit** stay on the original Care history rows. The mockup's sample country
+selector demonstrates the two schedules. The live setting stays in **Edit profile**.
+
+For dogs and cats, suggestions use age, recorded wellness visits, vaccine
+history and active plans. A young pet can get a single review of its vaccine
+series. A routine vet check can resurface around the next annual review when
+there is a dated wellness visit and no open plan. For supported Australian
+screening programs, a recent dated screen can defer the timing suggestion until
+the next routine review window. Unrelated screenings and provider-led care can
+still be shown independently.
+
+Subdivision-specific schedules, other countries and species, school-age New
+Zealand milestones, seasonal programmes and catch-up planning are later
+increments. Manual follow-ups work across all Care profiles.
+
+### AI suggestions and automatic refresh
+
+The user approved the [AI suggestions refresh mockup](mockups/care-ai-refresh.html)
+on 31 December 2026. **Enable AI suggestions** is in the selected profile’s
+Suggestions section. It opens a consent dialog naming the configured model
+provider and the types of information Care sends. After enabling, **AI settings**
+in the profile header lets the user turn it off. Built-in preventive checks
+apply to profiles without AI suggestions enabled.
+
+**Refresh** stays in Suggestions and can request a fresh AI review. Care also
+queues a review when relevant profile details, Care history, tests, Care
+appointments or profile-linked follow-up plans change. A queue entry is saved
+with the Care change, so the app can run it after the user leaves the screen.
+Short bursts of changes are combined. Results are accepted only for the current
+snapshot and consent. When a review finds nothing new, Suggestions confirms
+that the AI review completed and found no new suggestions based on the Care
+records. A failed review offers **Refresh** to retry.
+
+**Review** opens the suggested next step and its evidence. **Set follow-up**
+stays on eligible history rows and is also available in Review when the model
+suggests a follow-up on a specific record. Following the evidence, recording
+care, scheduling and dismissing still use the existing app actions.
+Provider dates, reminders and tracked medication, test and condition prompts
+continue to come from app records.
+
+AI suggestions use a dedicated Chat Completions endpoint configured with
+`CARE_AI_BASE_URL`, `CARE_AI_API_KEY` and `CARE_AI_MODEL`. The default URL is
+`https://api.openai.com/v1`. The endpoint must support JSON object responses.
+The app requests no provider-side storage using `store: false`. Provider
+retention is governed by the configured service. The request omits account IDs,
+profile-name and birth-date fields, clinician instructions, medication dosages
+and calendar locations. It includes relevant clinical record labels and
+dates, so provider access requires the profile opt-in. The review has no tools
+and runs outside the Assistant’s chat history. Cached suggestions and review
+metadata are held in encrypted Care storage. Restored backups require the user
+to enable AI suggestions again before a review can run.
+
+This increment covers saved Care data, including the linked plans and
+appointments the user recorded in the app. Using unreviewed external calendar
+entries, live research across more regional sources and scheduled reviews
+based solely on elapsed time are later increments.
+
 ### Assistant access and future appointment check-ins
 
 The personal Assistant can use [Care MCP](mcp-application-interface.md#care-mcp)

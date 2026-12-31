@@ -26,6 +26,7 @@ from mental_loader.migrations import (
     v021_mcp_grant_scopes,
     v022_routine_follow_ups,
     v023_due_only_reminders,
+    v024_care_ai_review,
 )
 
 REVISIONS = (
@@ -52,6 +53,7 @@ REVISIONS = (
     ("021", v021_mcp_grant_scopes.upgrade),
     ("022", v022_routine_follow_ups.upgrade),
     ("023", v023_due_only_reminders.upgrade),
+    ("024", v024_care_ai_review.upgrade),
 )
 
 

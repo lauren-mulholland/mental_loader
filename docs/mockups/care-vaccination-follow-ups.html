@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Care vaccination follow-ups</title>
+  <style>html { color-scheme: light dark; } body { margin: 0; background: Canvas; }</style>
+</head>
+<body>
+<div id="care-vaccine-preview" class="viz-dotted-background">
+  <section class="sample-app" aria-label="Care profile preview">
+    <header><strong>Care</strong><span>Only you</span></header>
+    <main>
+      <div class="profile-heading">
+        <div><h2>Sample child</h2><p class="subtle">Child · 1 year old</p></div>
+        <label>Guidance country
+          <select id="sample-country">
+            <option value="AU">Australia</option>
+            <option value="NZ">New Zealand</option>
+          </select>
+        </label>
+      </div>
+      <section class="suggestions" aria-labelledby="vaccine-preview-suggestions">
+        <h3 id="vaccine-preview-suggestions">Suggestions</h3>
+        <div id="vaccine-preview-card" class="suggestion-content" aria-live="polite">
+          <strong id="vaccine-preview-title"></strong>
+          <p id="vaccine-preview-context" class="subtle"></p>
+          <div class="actions">
+            <button type="button" data-action="review">Review</button>
+            <button type="button" data-action="done">Already done</button>
+          </div>
+        </div>
+        <p id="vaccine-preview-status" role="status" hidden></p>
+      </section>
+      <section aria-labelledby="vaccine-preview-history">
+        <h3 id="vaccine-preview-history">Care history</h3>
+        <ul id="vaccine-preview-records"></ul>
+      </section>
+    </main>
+    <dialog id="vaccine-preview-dialog" aria-labelledby="vaccine-preview-dialog-title">
+      <div class="dialog-heading">
+        <h3 id="vaccine-preview-dialog-title"></h3>
+        <button type="button" data-action="close">Close</button>
+      </div>
+      <div id="vaccine-preview-review" hidden>
+        <p id="vaccine-preview-reason"></p>
+        <p>Check the timing with your vaccinator before making a booking.</p>
+        <p><a id="vaccine-preview-source" target="_blank" rel="noopener noreferrer">View the official schedule</a></p>
+        <div class="actions">
+          <button type="button" data-action="task">Add private task</button>
+          <button type="button" data-action="booked">Already booked</button>
+          <button type="button" data-action="done">Already done</button>
+          <button type="button" data-action="dismiss">Dismiss</button>
+        </div>
+      </div>
+      <form id="vaccine-preview-form" hidden>
+        <label><span id="vaccine-preview-date-label"></span><input type="date" name="day"></label>
+        <button type="submit">Save</button>
+      </form>
+    </dialog>
+  </section>
+</div>
+<style>
+  #care-vaccine-preview { padding: clamp(8px, 3vw, 24px); }
+  #care-vaccine-preview .sample-app {
+    --care-page: light-dark(#f2f6f2, #19231e);
+    --care-panel: light-dark(#fff, #202b24);
+    --care-text: light-dark(#1d2d24, #edf5ef);
+    --care-muted: light-dark(#475c50, #b9c9be);
+    --care-border: light-dark(#c6d3ca, #485a4f);
+    --care-accent: light-dark(#275644, #b7dac7);
+    max-width: 660px; margin: auto; background: var(--care-page); color: var(--care-text);
+    border: 1px solid var(--care-border); border-radius: 18px;
+    font: 400 15px/1.45 system-ui, sans-serif;
+  }
+  #care-vaccine-preview * { box-sizing: border-box; }
+  #care-vaccine-preview header {
+    display: flex; justify-content: space-between; padding: 13px 18px;
+    border-bottom: 1px solid var(--care-border);
+  }
+  #care-vaccine-preview header span, #care-vaccine-preview .subtle { color: var(--care-muted); font-size: 0.88em; }
+  #care-vaccine-preview main { display: grid; gap: 16px; padding: clamp(12px, 3vw, 20px); }
+  #care-vaccine-preview h2 { font-size: 1.28em; }
+  #care-vaccine-preview h3 { font-size: 1.06em; }
+  #care-vaccine-preview h2, #care-vaccine-preview h3, #care-vaccine-preview p { margin: 0; }
+  #care-vaccine-preview .profile-heading, #care-vaccine-preview .dialog-heading {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  }
+  #care-vaccine-preview label { display: grid; gap: 3px; font-size: 0.88em; }
+  #care-vaccine-preview .suggestions {
+    padding: 12px; background: var(--care-panel); border: 1px solid var(--care-border); border-radius: 12px;
+  }
+  #care-vaccine-preview .suggestion-content, #care-vaccine-preview #vaccine-preview-status {
+    margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--care-border);
+  }
+  #care-vaccine-preview button, #care-vaccine-preview select, #care-vaccine-preview input {
+    min-height: 44px; padding: 5px 9px; font: inherit; color: inherit;
+    background: var(--care-panel); border: 1px solid var(--care-border); border-radius: 7px;
+  }
+  #care-vaccine-preview button { color: var(--care-accent); font-weight: 600; }
+  #care-vaccine-preview button:hover, #care-vaccine-preview button:focus-visible {
+    background: var(--care-page);
+  }
+  #care-vaccine-preview .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  #care-vaccine-preview ul { list-style: none; margin: 6px 0 0; padding: 0; }
+  #care-vaccine-preview li {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--care-border);
+  }
+  #care-vaccine-preview li button { background: transparent; border-color: transparent; }
+  #care-vaccine-preview dialog {
+    width: min(430px, calc(100% - 26px)); max-height: calc(100% - 16px); padding: 16px;
+    background: var(--care-panel); color: var(--care-text); border: 1px solid var(--care-border); border-radius: 12px;
+  }
+  #care-vaccine-preview dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  #care-vaccine-preview dialog p, #care-vaccine-preview form { margin-top: 10px; }
+  #care-vaccine-preview form button { margin-top: 8px; }
+  #care-vaccine-preview a { color: var(--care-accent); }
+  #care-vaccine-preview [hidden] { display: none !important; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('care-vaccine-preview');
+  const get = id => document.getElementById(id);
+  const country = get('sample-country');
+  const dialog = get('vaccine-preview-dialog');
+  const form = get('vaccine-preview-form');
+  const review = get('vaccine-preview-review');
+  const schedule = {
+    AU: {next: '18 months', later: '4 years', earlier: ['4-month vaccinations', '6-month vaccinations'],
+      name: 'Australian childhood immunisation schedule',
+      url: 'https://www.health.gov.au/childhood-immunisation/immunisation-schedule'},
+    NZ: {next: '15 months', later: '4 years', earlier: ['3-month vaccinations', '5-month vaccinations'],
+      name: 'Health New Zealand National Immunisation Schedule',
+      url: 'https://www.healthnz.govt.nz/health-topics/immunisations/national-immunisation-schedule'},
+  };
+  const states = Object.fromEntries(Object.entries(schedule).map(([code, entry]) => [code, {
+    done: [], status: '',
+    history: [{name: '12-month vaccinations', date: '3 Sep 2026'},
+      ...entry.earlier.slice().reverse().map(name => ({name, date: ''}))],
+  }]));
+  let action;
+  let historyRecord;
+  const current = () => schedule[country.value];
+  const state = () => states[country.value];
+  const milestone = () => state().done.length ? current().later : current().next;
+  const visit = age => age.replace(' months', '-month').replace(' years', '-year') + ' vaccinations';
+  const title = () => 'Check timing for ' + visit(milestone());
+
+  function render() {
+    const data = state();
+    get('vaccine-preview-title').textContent = title();
+    const records = [...data.done, ...data.history];
+    const latest = records[0].name;
+    get('vaccine-preview-context').textContent = 'Latest logged visit · ' + latest;
+    get('vaccine-preview-reason').textContent =
+      'Care matched your recorded ' + latest + ' to the schedule for the country on this profile.';
+    get('vaccine-preview-card').hidden = Boolean(data.status);
+    const status = get('vaccine-preview-status');
+    status.textContent = data.status;
+    status.hidden = !data.status;
+    get('vaccine-preview-records').replaceChildren(...records.map(record => {
+      const row = document.createElement('li');
+      const label = document.createElement('div');
+      const name = document.createElement('strong');
+      const date = document.createElement('p');
+      name.textContent = record.name;
+      date.className = 'subtle';
+      date.textContent = ['Vaccinations', record.date, record.followUp].filter(Boolean).join(' · ');
+      label.append(name, date);
+      const followUp = document.createElement('button');
+      followUp.type = 'button';
+      followUp.textContent = 'Set follow-up';
+      followUp.addEventListener('click', () => open('history', record));
+      row.append(label, followUp);
+      return row;
+    }));
+  }
+
+  function open(nextAction, record = null) {
+    action = nextAction;
+    historyRecord = record;
+    const reviewing = action === 'review';
+    review.hidden = !reviewing;
+    form.hidden = reviewing;
+    get('vaccine-preview-dialog-title').textContent = {
+      review: title(), done: 'Log ' + visit(milestone()), task: 'Add private task',
+      booked: 'Record booked appointment', history: 'Set follow-up for ' + record?.name,
+    }[action];
+    const link = get('vaccine-preview-source');
+    link.href = current().url;
+    link.textContent = current().name;
+    get('vaccine-preview-date-label').textContent = {
+      done: 'Date completed, if known', task: 'Task due date, optional',
+      booked: 'Appointment date', history: 'Follow-up date',
+    }[action] || '';
+    form.reset();
+    form.elements.day.required = action === 'booked' || action === 'history';
+    if (!dialog.open) dialog.showModal();
+    if (!reviewing) form.elements.day.focus();
+  }
+
+  root.addEventListener('click', event => {
+    const next = event.target.closest('[data-action]')?.dataset.action;
+    if (!next) return;
+    if (next === 'close') dialog.close();
+    else if (next === 'dismiss') {
+      state().status = 'Suggestion dismissed.';
+      dialog.close();
+      render();
+    } else open(next);
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const day = form.elements.day.value;
+    const date = day ? new Intl.DateTimeFormat('en-NZ', {dateStyle: 'medium', timeZone: 'UTC'})
+      .format(new Date(day + 'T00:00:00Z')) : '';
+    if (action === 'done') {
+      const name = visit(milestone());
+      state().done.unshift({name, date});
+      if (name === visit(current().later)) state().status = 'No suggestions to review.';
+    } else if (action === 'history') {
+      historyRecord.followUp = 'Follow-up ' + date;
+    } else {
+      state().status = action === 'booked' ? 'Appointment recorded for ' + date + '.' : 'Private task added.';
+    }
+    dialog.close();
+    render();
+  });
+  country.addEventListener('change', render);
+  render();
+})();
+</script>
+</body>
+</html>

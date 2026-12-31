@@ -745,6 +745,8 @@ class Planner(HouseholdOperations):
                     "medication_id"
                 ]
             self.care.save(db, tenant, record, data, vault, vault_scope)
+        elif task_list.section == "care" and private and chat.owner_id == tenant.user_id:
+            self.care.refresh_review_input(db, tenant)
         if appointment:
             resolutions = dict(appointment.data.get("resolutions", {}))
             resolutions[body.appointment_suggestion_id] = {
@@ -951,6 +953,8 @@ class Planner(HouseholdOperations):
                 if detail.get("care_suggestion_id"):
                     raise ApplicationError(403, "Care permission is required for this record.")
             self.finish_task(db, tenant, task, task_list, chat, body.status)
+            if task_list.section == "care" and chat.owner_id == tenant.user_id:
+                self.care.refresh_review_input(db, tenant)
             return {"ok": True}
 
     def cancel_profile(self, db, tenant, profile_id):

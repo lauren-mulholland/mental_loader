@@ -118,9 +118,8 @@ def export_runtime_home(manifest_path, destination):
 
 
 def restore_backup(settings, source, target_url, homes_output):
-    payload = Vault(settings.secret_key_path).open(
-        Path(source).read_text(), "mental-loader-backup:v1"
-    )
+    vault = Vault(settings.secret_key_path)
+    payload = vault.open(Path(source).read_text(), "mental-loader-backup:v1")
     revisions = [key for key, _ in REVISIONS]
     archive_revisions = payload.get("revisions")
     planner_index = revisions.index("013")
@@ -192,6 +191,13 @@ def restore_backup(settings, source, target_url, homes_output):
                 for row in rows:
                     if table.name == "care_accounts" and "022" not in archive_revisions:
                         row["routine_follow_ups_migrated"] = False
+                    if table.name == "care_accounts" and "024" in archive_revisions:
+                        # Do not resume sending private snapshots from a restored backup.
+                        scope = f"care:{row['household_id']}:{row['user_id']}"
+                        care = vault.open(row["encrypted_data"], scope)
+                        if care.pop("ai_reviews", None):
+                            row["encrypted_data"] = vault.seal(care, scope)
+                        row["ai_review_due_at"] = None
                     if table.name in ("care_mcp_access", "planner_mcp_access"):
                         # Preserve access metadata without reviving bearer credentials.
                         row.update(token_hash=None, expires_at=None)

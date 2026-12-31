@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         # PaaS URLs omit the driver; this project installs psycopg 3, not psycopg2.
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
-                return "postgresql+psycopg://" + value[len(prefix):]
+                return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
     public_origin: str = "http://localhost:8000"
@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     hermes_api_key: str = Field(default="", repr=False)
     hermes_household_id: str = ""
     ai_daily_call_limit: int = 20
+    care_ai_base_url: str = "https://api.openai.com/v1"
+    care_ai_api_key: str = Field(default="", repr=False)
+    care_ai_model: str = ""
     vapid_private_key_path: Path = Path(".local/vapid-private.pem")
     vapid_public_key: str = ""
     vapid_subject: str = "mailto:replace-me@example.com"

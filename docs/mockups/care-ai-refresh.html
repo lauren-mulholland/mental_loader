@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Care AI suggestions refresh</title>
+  <style>html { color-scheme: light dark; } body { margin: 0; background: Canvas; }</style>
+</head>
+<body>
+<div id="care-ai-preview" class="viz-dotted-background">
+  <article aria-label="Care profile preview">
+    <header><strong>Care</strong><span>Only you</span></header>
+    <main>
+      <div class="heading">
+        <div><h2>Milo</h2><p class="muted">Dog · 7 years old · New Zealand</p></div>
+        <button type="button" data-action="settings" hidden>AI settings</button>
+      </div>
+      <section class="suggestions" aria-labelledby="care-ai-suggestions">
+        <div class="heading">
+          <h3 id="care-ai-suggestions">Suggestions</h3>
+          <button type="button" data-action="refresh" hidden>Refresh</button>
+        </div>
+        <p id="care-ai-status" class="muted" role="status"></p>
+        <button type="button" data-action="enable">Enable AI suggestions</button>
+        <div id="care-ai-suggestion" class="row" hidden>
+          <div><strong>Confirm when Milo’s teeth should be rechecked</strong>
+            <p class="muted">Based on the last dental visit</p></div>
+          <button type="button" data-action="review">Review</button>
+        </div>
+      </section>
+      <section aria-labelledby="care-ai-history">
+        <h3 id="care-ai-history">Care history</h3>
+        <div class="row">
+          <div><strong>Dental visit</strong><p class="muted">Dental · 18 Dec 2026</p>
+            <p id="care-ai-plan" class="muted" hidden></p></div>
+          <button type="button" data-action="follow-up">Set follow-up</button>
+        </div>
+      </section>
+    </main>
+    <dialog aria-labelledby="care-ai-dialog-title">
+      <div class="heading">
+        <h3 id="care-ai-dialog-title"></h3>
+        <button type="button" data-action="close">Close</button>
+      </div>
+      <section data-dialog="settings" hidden>
+        <p>Care sends Milo’s age, species, region and relevant records and follow-ups to your configured AI provider. Care leaves out the profile name and full birth date.</p>
+        <p>Suggestions refresh when you save relevant changes. You decide what to do with each suggestion.</p>
+        <button type="button" data-action="toggle"></button>
+      </section>
+      <section data-dialog="review" hidden>
+        <p>Milo’s dental visit is logged. Check when the vet wants to see him again and record the timing if they gave you a plan.</p>
+        <p class="muted">From Care history · Dental visit, 18 Dec 2026</p>
+        <div class="actions">
+          <button type="button" data-action="follow-up">Set follow-up</button>
+          <button type="button" data-action="dismiss">Dismiss</button>
+        </div>
+      </section>
+      <form data-dialog="follow-up" hidden>
+        <label>Follow-up due date
+          <input type="date" name="due" min="2026-12-18" required>
+        </label>
+        <button type="submit">Save follow-up</button>
+      </form>
+    </dialog>
+  </article>
+</div>
+<style>
+  #care-ai-preview { padding: clamp(8px, 3vw, 24px); }
+  #care-ai-preview article {
+    --care-bg: light-dark(#f2f6f2, #19231e);
+    --care-panel: light-dark(#fff, #202b24);
+    --care-text: light-dark(#1d2d24, #edf5ef);
+    --care-muted: light-dark(#475c50, #b9c9be);
+    --care-border: light-dark(#c6d3ca, #485a4f);
+    --care-accent: light-dark(#275644, #b7dac7);
+    max-width: 640px; margin: auto; background: var(--care-bg); color: var(--care-text);
+    border: 1px solid var(--care-border); border-radius: 16px;
+    font: 400 15px/1.5 system-ui, sans-serif;
+  }
+  #care-ai-preview * { box-sizing: border-box; }
+  #care-ai-preview header, #care-ai-preview .heading, #care-ai-preview .row {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px;
+  }
+  #care-ai-preview header { padding: 11px 16px; border-bottom: 1px solid var(--care-border); }
+  #care-ai-preview header span, #care-ai-preview .muted { color: var(--care-muted); font-size: 0.87em; }
+  #care-ai-preview main { display: grid; gap: 16px; padding: clamp(12px, 3vw, 20px); }
+  #care-ai-preview h2, #care-ai-preview h3, #care-ai-preview p { margin: 0; }
+  #care-ai-preview h2 { font-size: 1.3em; }
+  #care-ai-preview h3 { font-size: 1.05em; }
+  #care-ai-preview .suggestions {
+    padding: 12px; background: var(--care-panel); border: 1px solid var(--care-border); border-radius: 12px;
+  }
+  #care-ai-preview .row {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--care-border);
+  }
+  #care-ai-preview #care-ai-status { margin-block: 4px; }
+  #care-ai-preview button, #care-ai-preview input {
+    min-height: 44px; max-width: 100%; padding: 5px 9px; font: inherit; color: inherit;
+    background: var(--care-panel); border: 1px solid var(--care-border); border-radius: 7px;
+  }
+  #care-ai-preview button { color: var(--care-accent); font-weight: 600; }
+  #care-ai-preview button:disabled { opacity: 0.65; }
+  #care-ai-preview dialog {
+    width: min(450px, calc(100% - 26px)); max-height: calc(100% - 16px); padding: 16px;
+    background: var(--care-panel); color: var(--care-text); border: 1px solid var(--care-border);
+    border-radius: 12px;
+  }
+  #care-ai-preview dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  #care-ai-preview dialog p, #care-ai-preview form, #care-ai-preview [data-action="toggle"] { margin-top: 9px; }
+  #care-ai-preview form label { display: grid; gap: 4px; }
+  #care-ai-preview form button, #care-ai-preview .actions { margin-top: 9px; }
+  #care-ai-preview .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  #care-ai-preview [hidden] { display: none !important; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('care-ai-preview');
+  const select = selector => root.querySelector(selector);
+  const dialog = select('dialog');
+  const form = select('form');
+  const titles = {
+    settings: 'AI suggestions for this profile',
+    review: 'Confirm when Milo’s teeth should be rechecked',
+    'follow-up': 'Dental follow-up',
+  };
+  let enabled = false;
+  let refreshing = false;
+  let dismissed = false;
+  let scheduled = '';
+  let timer;
+
+  function render() {
+    select('[data-action="settings"]').hidden = !enabled;
+    select('[data-action="enable"]').hidden = enabled;
+    const refresh = select('[data-action="refresh"]');
+    refresh.hidden = !enabled;
+    refresh.disabled = refreshing;
+    select('#care-ai-status').textContent = !enabled ? 'AI suggestions are off.'
+      : refreshing ? 'Reviewing the latest Care information…'
+      : scheduled ? 'AI review complete. No new suggestions based on your Care records.'
+      : dismissed ? 'Suggestion dismissed.'
+      : 'AI review complete.';
+    select('#care-ai-suggestion').hidden = !enabled || refreshing || dismissed || Boolean(scheduled);
+    const plan = select('#care-ai-plan');
+    plan.hidden = !scheduled;
+    const historyButton = select('main [data-action="follow-up"]');
+    historyButton.textContent = scheduled ? 'Edit follow-up' : 'Set follow-up';
+    if (scheduled) {
+      const date = new Intl.DateTimeFormat('en-NZ', {dateStyle: 'medium', timeZone: 'UTC'})
+        .format(new Date(scheduled + 'T00:00:00Z'));
+      plan.textContent = 'Follow-up planned · ' + date;
+    }
+  }
+
+  function updateSuggestions() {
+    clearTimeout(timer);
+    refreshing = true;
+    render();
+    timer = setTimeout(() => {
+      refreshing = false;
+      render();
+    }, 950);
+  }
+
+  function open(panel) {
+    select('#care-ai-dialog-title').textContent = titles[panel];
+    root.querySelectorAll('[data-dialog]').forEach(node => {
+      node.hidden = node.dataset.dialog !== panel;
+    });
+    select('[data-action="toggle"]').textContent = enabled ? 'Turn off AI suggestions' : 'Enable AI suggestions';
+    if (panel === 'follow-up') form.elements.due.value = scheduled;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  root.addEventListener('click', event => {
+    const action = event.target.closest('[data-action]')?.dataset.action;
+    if (action === 'enable' || action === 'settings') open('settings');
+    else if (action === 'review' || action === 'follow-up') open(action);
+    else if (action === 'close') dialog.close();
+    else if (action === 'toggle') {
+      enabled = !enabled;
+      dialog.close();
+      if (enabled) updateSuggestions();
+      else {
+        clearTimeout(timer);
+        refreshing = false;
+        render();
+      }
+    } else if (action === 'refresh') updateSuggestions();
+    else if (action === 'dismiss') {
+      dismissed = true;
+      dialog.close();
+      render();
+    }
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    scheduled = form.elements.due.value;
+    dialog.close();
+    if (enabled) updateSuggestions();
+    else render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

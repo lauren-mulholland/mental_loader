@@ -53,6 +53,7 @@ from mental_loader.care import (
     RoutineCare,
     RoutineEdit,
 )
+from mental_loader.care_ai import ReviewSetting
 from mental_loader.care_locations import countries, country_name, regions
 from mental_loader.care_mcp_access import authenticate as authenticate_personal_mcp
 from mental_loader.care_mcp_access import is_care_conversation, lock_conversation, runtime_allowed
@@ -278,15 +279,28 @@ def create_app(settings=None, start_worker=True):
                 logging.getLogger(__name__).warning("Worker tick failed; retrying in 2 seconds")
             await asyncio.sleep(2)
 
+    async def review_worker():
+        while True:
+            try:
+                await asyncio.to_thread(care.reviews.process)
+            except Exception:
+                import logging
+
+                logging.getLogger(__name__).warning("Care review worker tick failed")
+            await asyncio.sleep(2)
+
     @asynccontextmanager
     async def lifespan(app):
-        task = None
+        tasks = []
         if start_worker:
             recover_runs(sessions)
-            task = asyncio.create_task(worker())
+            tasks.append(asyncio.create_task(worker()))
+            if care.reviews.provider:
+                tasks.append(asyncio.create_task(review_worker()))
         yield
-        if task:
+        for task in tasks:
             task.cancel()
+        for task in tasks:
             with suppress(asyncio.CancelledError):
                 await task
         engine.dispose()
@@ -297,6 +311,7 @@ def create_app(settings=None, start_worker=True):
     app.state.agent = agent
     appointments = Appointments(sessions, settings)
     care = Care(sessions, settings)
+    app.state.care = care
     planner = Planner(sessions, settings, care, appointments)
     codex = CodexOAuth(sessions, settings)
 
@@ -1107,6 +1122,20 @@ def create_app(settings=None, start_worker=True):
     @app.put("/api/care/profiles/{profile_id}")
     def put_care_profile(profile_id: UUID, body: Profile, tenant=Depends(personal)):
         return care.put_profile(tenant, profile_id, body)
+
+    @app.put("/api/care/profiles/{profile_id}/ai-suggestions")
+    def set_care_ai_suggestions(profile_id: UUID, body: ReviewSetting, tenant=Depends(personal)):
+        return care.reviews.update(tenant, profile_id, enabled=body.enabled)
+
+    @app.post("/api/care/profiles/{profile_id}/ai-review")
+    def refresh_profile_care_ai(profile_id: UUID, tenant=Depends(personal)):
+        quota(f"care-ai-review:{tenant.user_id}", 10)
+        return care.reviews.update(tenant, profile_id)
+
+    @app.post("/api/care/ai-review")
+    def refresh_care_ai(tenant=Depends(personal)):
+        quota(f"care-ai-review:{tenant.user_id}", 10)
+        return care.reviews.update(tenant, None)
 
     @app.delete("/api/care/profiles/{profile_id}")
     def delete_care_profile(profile_id: UUID, tenant=Depends(personal)):

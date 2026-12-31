@@ -331,6 +331,7 @@ class CareAccount(Base):
     user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     encrypted_data: Mapped[str] = mapped_column(Text)
     routine_follow_ups_migrated: Mapped[bool] = mapped_column(default=True)
+    ai_review_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class CareMcpAccess(Base):

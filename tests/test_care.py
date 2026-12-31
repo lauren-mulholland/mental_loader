@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import pytest
 from test_accounts import account
 from test_conversations import sign_in
 from test_phase2_security import secured as secured  # noqa: F401
@@ -169,6 +170,131 @@ def test_family_profiles_use_age_for_childhood_immunisation(secured, monkeypatch
     (saved,) = client.put(path, json=profile).json()["profiles"]
     assert saved["age_group"] is None
     assert saved["suggestions"] == []
+
+
+@pytest.mark.parametrize(("country", "next_month"), [("AU", 18), ("NZ", 15), ("CA", None)])
+def test_childhood_suggestions_advance_from_recorded_visits(
+    secured, monkeypatch, country, next_month
+):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 31)))
+    client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
+    visits = [
+        {"id": str(uuid4()), "category": "vaccination", "service": service, "completed_on": day}
+        for service, day in [
+            ("4 month vaccines", "2026-01-13"),
+            ("6 month vaccinations", "2026-04-17"),
+            ("1 Year Vaccinations", "2026-09-03"),
+            ("Influenza vaccine", "2026-09-16"),
+        ]
+    ]
+    path = "/api/care/profiles/" + str(uuid4())
+    profile = {
+        "name": "Sample child",
+        "kind": "family",
+        "birth_date": "2025-09-03",
+        "country": country,
+        "routine_care": visits,
+    }
+    saved = client.put(path, json=profile).raise_for_status().json()["profiles"][0]
+    assert len(saved["routine_care"]) == 4
+    if next_month is None:
+        assert not saved["suggestions"]
+        return
+    (suggestion,) = saved["suggestions"]
+    assert suggestion["title"] == f"Check timing for {next_month}-month vaccinations"
+    assert suggestion["recent_care"] == visits[2]["id"]
+    assert suggestion["due_on"] is None
+    assert suggestion["appointment_title"] == suggestion["service"]
+
+    # A confirmed follow-up on the matched visit replaces the suggestion.
+    follow_up = f"{path}/routine/{visits[2]['id']}/follow-up"
+    board = client.put(follow_up, json={"kind": "book", "due_on": "2027-03-03"})
+    saved = board.raise_for_status().json()["profiles"][0]
+    assert not saved["suggestions"]
+    assert len(saved["routine_care"]) == 4
+
+
+def test_finished_vaccination_appointment_informs_the_next_milestone(secured, monkeypatch):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 31)))
+    client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
+    path = "/api/care/profiles/" + str(uuid4())
+    payload = {
+        "name": "Sample child",
+        "kind": "family",
+        "birth_date": "2025-09-03",
+        "country": "NZ",
+        "routine_care": [
+            {
+                "id": str(uuid4()),
+                "category": "vaccination",
+                "service": "12-month immunisations",
+            }
+        ],
+    }
+    saved = client.put(path, json=payload).raise_for_status().json()["profiles"][0]
+    (suggestion,) = saved["suggestions"]
+    appointment = {"id": str(uuid4()), "day": "2026-12-31", "suggestion_id": suggestion["id"]}
+    saved = client.put(path + "/appointments", json=appointment).raise_for_status().json()
+    assert not saved["profiles"][0]["suggestions"]
+    visit = {
+        "id": str(uuid4()),
+        "category": "vaccination",
+        "service": "Vaccinations at the clinic",
+        "completed_on": "2026-12-31",
+        "completes_appointment_id": appointment["id"],
+    }
+    saved = client.post(path + "/routine", json=visit).raise_for_status().json()["profiles"][0]
+    (updated,) = saved["suggestions"]
+    assert updated["title"] == "Check timing for 4-year vaccinations"
+    assert updated["recent_care"] == visit["id"]
+
+
+def test_pet_suggestions_distinguish_a_recent_wellness_visit_from_a_vaccine_series(
+    secured, monkeypatch
+):
+    app, client, households, _ = secured
+    _, code = account(app, households[0][0])
+    sign_in(client, code)
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 31)))
+    client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
+    for age in (0, 5):
+        visits = [
+            {"id": str(uuid4()), "category": category, "service": service, "completed_on": day}
+            for category, service, day in [
+                ("vet", "Wellness exam", "2026-11-15"),
+                ("vaccination", "First vaccine visit", "2026-11-15"),
+                ("vaccination", "Second vaccine visit", "2026-12-15"),
+            ]
+        ]
+        profile_id = str(uuid4())
+        path = "/api/care/profiles/" + profile_id
+        profiles = (
+            client.put(
+                path,
+                json={
+                    "name": "Sample cat",
+                    "kind": "pet",
+                    "species": "cat",
+                    "age": age,
+                    "routine_care": visits,
+                },
+            )
+            .raise_for_status()
+            .json()["profiles"]
+        )
+        saved = next(profile for profile in profiles if profile["id"] == profile_id)
+        if age == 0:
+            (suggestion,) = saved["suggestions"]
+            assert "kitten series" in suggestion["reason"]
+            assert suggestion["recent_care"] == visits[2]["id"]
+        else:
+            assert not saved["suggestions"]
 
 
 def test_care_guidance_location_and_prescription_supply(secured):
@@ -383,10 +509,11 @@ def test_routine_history_links_only_matching_care_and_keeps_private_reminders(se
     assert client.get("/api/planner").json()["tasks"][0]["status"] == "cancelled"
 
 
-def test_routine_history_uses_specific_service_and_validates_date_precision(secured):
+def test_routine_history_uses_specific_service_and_validates_date_precision(secured, monkeypatch):
     app, client, households, _ = secured
     _, code = account(app, households[0][0])
     sign_in(client, code)
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2026, 12, 31)))
     path = "/api/care/profiles/" + str(uuid4())
     client.put("/api/care/settings", json={"enabled": True}).raise_for_status()
     profile = {"name": "Me", "kind": "self", "age": 53, "country": "AU"}
@@ -407,6 +534,24 @@ def test_routine_history_uses_specific_service_and_validates_date_precision(secu
         )
         == "BreastScreen Australia"
     )
+
+    visit = {
+        **entry,
+        "id": str(uuid4()),
+        "service": "Breast screening",
+        "completed_month": "2026-11",
+    }
+    saved = client.post(path + "/routine", json=visit).raise_for_status().json()["profiles"][0]
+    titles = {item["title"] for item in saved["suggestions"]}
+    assert "Confirm next date for Mammogram" not in titles
+    assert "Confirm next date for Breast screening" not in titles
+    assert "Check when bowel screening is due" in titles
+
+    monkeypatch.setattr(Care, "today", staticmethod(lambda _: date(2028, 11, 1)))
+    saved = client.get("/api/care").raise_for_status().json()["profiles"][0]
+    titles = {item["title"] for item in saved["suggestions"]}
+    assert "Confirm next date for Mammogram" not in titles
+    assert "Confirm next date for Breast screening" in titles
 
 
 def test_provider_intervals_preserve_visit_precision_and_reminder_consent(secured, monkeypatch):
