@@ -75,7 +75,8 @@ def validate_hosted(settings):
         )
     Vault(settings.secret_key_path)
     if settings.paas_personal_runtime and (
-        not settings.hermes_household_id or len(settings.hermes_tool_token) < 32
+        not settings.hermes_household_id
+        or len(settings.hermes_tool_token) < 32
         or len(settings.hermes_api_key) < 16
     ):
         raise ValueError("Personal PaaS runtime requires a household and separate API/tool keys")
@@ -84,13 +85,15 @@ def validate_hosted(settings):
 class BodyLimit:
     """Bound the actual ASGI request stream, including chunked or misleading bodies."""
 
-    def __init__(self, app, max_bytes=8192):
+    def __init__(self, app, max_bytes=8192, larger_paths=()):
         self.app, self.max_bytes = app, max_bytes
+        self.larger_paths = larger_paths
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        limit = request_body_limit(scope["path"], self.larger_paths, self.max_bytes)
         chunks, size = [], 0
         while True:
             message = await receive()
@@ -98,7 +101,7 @@ class BodyLimit:
                 return
             chunk = message.get("body", b"")
             size += len(chunk)
-            if size > self.max_bytes:
+            if size > limit:
                 await send(
                     {
                         "type": "http.response.start",
@@ -121,3 +124,7 @@ class BodyLimit:
             return {"type": "http.request", "body": b"".join(chunks), "more_body": False}
 
         await self.app(scope, replay, send)
+
+
+def request_body_limit(path, larger_paths, default=8192):
+    return 1_000_000 if path in larger_paths else default

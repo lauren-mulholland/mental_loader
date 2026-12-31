@@ -27,6 +27,7 @@ from mental_loader.migrations import (
     v022_routine_follow_ups,
     v023_due_only_reminders,
     v024_care_ai_review,
+    v025_meals,
 )
 
 REVISIONS = (
@@ -54,6 +55,7 @@ REVISIONS = (
     ("022", v022_routine_follow_ups.upgrade),
     ("023", v023_due_only_reminders.upgrade),
     ("024", v024_care_ai_review.upgrade),
+    ("025", v025_meals.upgrade),
 )
 
 

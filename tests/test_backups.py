@@ -21,6 +21,7 @@ from mental_loader.migrations import (
     v015_household_onboarding,
     v016_birthday_heads_ups,
     v019_codex_connection,
+    v025_meals,
 )
 from mental_loader.security import Vault
 from mental_loader.storage import (
@@ -166,6 +167,7 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
     payload["revisions"].remove("022")
     payload["revisions"].remove("023")
     payload["revisions"].remove("024")
+    payload["revisions"].remove("025")
     del payload["tables"]["planner_mcp_access"]
     del payload["tables"]["mcp_client_assertions"]
     for row in payload["tables"]["users"]:
@@ -175,6 +177,7 @@ def test_pre_planner_backup_restores_with_empty_planner_tables(
         *v015_household_onboarding.TABLES,
         *v016_birthday_heads_ups.TABLES,
         *v019_codex_connection.TABLES,
+        *v025_meals.TABLES,
     ):
         del payload["tables"][table.name]
     archive.write_text(vault.seal(payload, scope_name))

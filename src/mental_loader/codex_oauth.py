@@ -62,6 +62,7 @@ class Consent(BaseModel):
     request_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     allow: bool
     care: bool = False
+    meals: bool = False
     scopes: set[str] | None = Field(default=None, max_length=len(MUSE_SCOPES))
 
 
@@ -201,7 +202,7 @@ class CodexOAuth:
             )
         if not redirect_allowed:
             raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
-        scope = set(params.get("scope", "" if muse else "planner care").split())
+        scope = set(params.get("scope", "" if muse else "planner care meals").split())
         if (
             params.get("response_type") != "code"
             or params.get("code_challenge_method") != "S256"
@@ -213,7 +214,9 @@ class CodexOAuth:
         if muse and (not scope or not scope <= MUSE_SCOPES.keys()):
             raise OAuthError("invalid_scope", "Request one or more supported app sections.")
         if not muse and ("planner" not in scope or not scope <= set(self.supported_scopes())):
-            raise OAuthError("invalid_scope", "Request Planner access with optional Care access.")
+            raise OAuthError(
+                "invalid_scope", "Request Planner access with optional Care and Meals access."
+            )
         clock = now().timestamp()
         return self.seal(
             {
@@ -224,6 +227,7 @@ class CodexOAuth:
                 "challenge": params["code_challenge"],
                 "state": params.get("state"),
                 "care": not muse and "care" in scope,
+                "meals": not muse and "meals" in scope,
                 "scopes": scope_text(scope) if muse else None,
             },
             "codex-consent",
@@ -246,6 +250,7 @@ class CodexOAuth:
                 "user": user.name if user else "",
                 "household": tenant.name,
                 "care_available": attempt["care"],
+                "meals_available": attempt.get("meals", False),
                 "agent": agent,
                 "requested_scopes": self.muse_requested_scopes(attempt) if agent == "Muse" else [],
                 "replaces_connection": bool(
@@ -303,12 +308,21 @@ class CodexOAuth:
         if self.agent_name(attempt["client_hash"]) == "Muse":
             requested = set(self.muse_requested_scopes(attempt))
             selected = body.scopes if body.scopes is not None else requested & {"planner"}
-            if body.care or not selected or not selected <= requested:
+            if body.care or body.meals or not selected or not selected <= requested:
                 raise ApplicationError(422, "Choose at least one permission the agent requested.")
             return selected
-        if body.scopes is not None or (body.care and not attempt["care"]):
+        if (
+            body.scopes is not None
+            or (body.care and not attempt["care"])
+            or (body.meals and not attempt.get("meals"))
+        ):
             raise ApplicationError(422, "Choose only permissions the client requested.")
-        return {"planner", "care"} if body.care else {"planner"}
+        selected = {"planner"}
+        if body.care:
+            selected.add("care")
+        if body.meals:
+            selected.add("meals")
+        return selected
 
     def check_resource(self, params):
         if params.get("resource", self.resource) != self.resource:

@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     hermes_api_key: str = Field(default="", repr=False)
     hermes_household_id: str = ""
     ai_daily_call_limit: int = 20
+    anylist_mcp_url: str = ""
+    anylist_mcp_token: str = Field(default="", repr=False)
+    anylist_household_id: str = ""
+    anylist_list_id: str = ""
     care_ai_base_url: str = "https://api.openai.com/v1"
     care_ai_api_key: str = Field(default="", repr=False)
     care_ai_model: str = ""

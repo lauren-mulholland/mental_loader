@@ -800,3 +800,35 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   border-radius: 16px;
 }
 .codex-disconnect-dialog::backdrop { background: #14171488; }
+
+.food-workspace { display: grid; gap: 14px; min-width: 0; }
+.food-workspace .task-panel { min-width: 0; }
+.food-workspace .secondary, .food-dialog .secondary { width: auto; }
+.food-week { justify-content: space-between; }
+.food-form, .food-list { display: grid; gap: 10px; }
+.food-form { margin-block: 10px; }
+.food-form > button, .food-workspace > button { justify-self: start; }
+.food-form fieldset { min-inline-size: 0; margin: 0; }
+.food-form label:not(.food-checkbox) { display: grid; gap: 4px; min-width: 0; }
+.food-form :is(input:not([type=checkbox]), textarea, select) {
+  width: 100%; max-width: 100%; min-width: 0; padding: 8px;
+  color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 8px;
+}
+.food-office-days, .food-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.food-trip-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 8px; }
+.food-trip-row label { min-width: 0; }
+.food-list { list-style: none; padding: 0; margin-block: 12px; }
+.food-list > li { border-bottom: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; }
+.food-list small, .food-row-title small { display: block; }
+.food-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.food-row-title { flex: 1 1 170px; }
+.food-checkbox { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.food-checkbox input { width: auto; margin: 0; }
+.food-dialog { max-width: min(570px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 24px); overflow: auto; }
+.food-recipe-photo { display: block; max-height: 240px; width: 100%; object-fit: cover; border-radius: 8px; margin-block: 12px; }
+.food-handoff { margin-block: 10px; }
+.food-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.food-export p { flex-basis: 100%; }
+@media (pointer: coarse) {
+  .food-checkbox, .food-workspace button, .food-dialog button { min-height: 44px; }
+}

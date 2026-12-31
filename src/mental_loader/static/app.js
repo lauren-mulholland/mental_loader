@@ -143,7 +143,7 @@ async function loadConversations(preferred) {
     };
     $('#conversations').append(button);
   });
-  history.replaceState(null, '', `/?conversation=${encodeURIComponent(conversation)}&view=${currentView}`);
+  replaceWorkspaceUrl(currentView);
   lastMessageSignature = '';
 }
 
@@ -372,6 +372,8 @@ async function showCodexConsent() {
     $('#codex-consent-account').hidden = false;
     $('#codex-consent-care').checked = false;
     $('#codex-consent-care-option').hidden = !codexConsent.care_available;
+    $('#codex-consent-meals').checked = false;
+    $('#codex-consent-meals-option').hidden = muse || !codexConsent.meals_available;
     $('#codex-consent-form').hidden = false;
     updateAgentConsent();
   } catch (error) {
@@ -407,6 +409,7 @@ $('#codex-consent-form').onsubmit = async (event) => {
   authFeedback('#codex-consent-feedback');
   try {
     const permissions = {care: allow && $('#codex-consent-care').checked};
+    if (allow && $('#codex-consent-meals').checked) permissions.meals = true;
     if (allow && codexConsent.agent === 'Muse') {
       const selected = requestedAgentPermissions().filter(input => input.checked).map(input => input.value);
       permissions.scopes = codexConsent.requested_scopes.filter(scope => (
@@ -443,7 +446,7 @@ async function loadCodexConnection() {
     const labels = [];
     if (data.scopes.includes('planner_manage')) labels.push('Planner');
     else if (data.scopes.includes('planner')) labels.push('Planner events');
-    for (const scope of ['events', 'care', 'assistant', 'settings']) {
+    for (const scope of ['events', 'care', 'meals', 'assistant', 'settings']) {
       if (data.scopes.includes(scope)) labels.push(scope.charAt(0).toUpperCase() + scope.slice(1));
     }
     $('#codex-connection-access').textContent = labels.length
@@ -939,8 +942,8 @@ const viewCopy = {
   events: ['', 'Events', ''],
   care: ['', 'Care', 'Private · Only you can see these profiles'],
   assistant: ['A little help when you need it', 'Think it through together.', 'Ask for ideas, untangle a plan, or save a reminder.'],
-  meals: ['Around your table', 'What sounds good?', 'Meal planning is coming next.'],
-  shopping: ['Ready for the week', 'One less forgotten thing.', 'A shared shopping list is coming next.'],
+  meals: ['', 'Meals', 'Meal plans, pantry and preferences'],
+  shopping: ['', 'Shopping', 'AnyList handoffs and recent groceries'],
   stock: ['Know what’s on hand', 'A little more prepared.', 'Stock and supplies are coming next.'],
   settings: ['Your household, your way', 'Make yourself at home.', 'Your account, connections and notifications.'],
 };
@@ -1022,10 +1025,17 @@ function openAssistant(target = $('#chat-heading')) {
   else { assistantOpen = true; setView('events'); }
   revealSection(target);
 }
+function replaceWorkspaceUrl(view) {
+  const params = new URLSearchParams({view});
+  if (conversation) params.set('conversation', conversation);
+  if (view === 'meals' && foodDraftLink) params.set('meal_plan', foodDraftLink);
+  history.replaceState(null, '', `/?${params}`);
+}
+
 function setView(view, focus = false) {
   if (!viewCopy[view]) view = 'planner';
   currentView = view;
-  if (conversation) history.replaceState(null, '', `/?conversation=${encodeURIComponent(conversation)}&view=${view}`);
+  if (conversation) replaceWorkspaceUrl(view);
   const [eyebrow, title, description] = viewCopy[view];
   $('#view-eyebrow').textContent = eyebrow;
   $('#view-eyebrow').hidden = !eyebrow;
@@ -1043,7 +1053,7 @@ function setView(view, focus = false) {
   $('#events-workspace').hidden = view !== 'events';
   $('#view-grid').classList.toggle('events-with-assistant', view === 'events' && assistantOpen);
   $('#assistant-toggle').hidden = view !== 'events';
-  $('#ai-badge').hidden = ['events', 'care', 'planner'].includes(view);
+  $('#ai-badge').hidden = ['events', 'care', 'planner', 'meals', 'shopping'].includes(view);
   syncCareAddAction();
   $('#care-panel').hidden = view !== 'care';
   $('#assistant-toggle').setAttribute('aria-expanded', String(view === 'events' && assistantOpen));
@@ -1055,22 +1065,22 @@ function setView(view, focus = false) {
   $('#household-settings').hidden = view !== 'settings' || !me?.user_id;
   if (view === 'settings' && me?.user_id) void loadCodexConnection();
   if (view === 'settings' && me?.role === 'owner') void loadHouseholdSettings();
-  const future = ['meals', 'shopping', 'stock'].includes(view);
+  const future = view === 'stock';
+  $('#meals-workspace').hidden = view !== 'meals';
+  $('#shopping-workspace').hidden = view !== 'shopping';
   $('#future-panel').hidden = !future;
-  $('#view-grid').hidden = future || view === 'care' || view === 'planner';
+  $('#view-grid').hidden = future || ['care', 'planner', 'meals', 'shopping'].includes(view);
   $('#category-planner').hidden = !future;
+  for (const id of ['food-meal-tasks', 'food-shopping-tasks']) $(`#${id}`).setAttribute('aria-expanded', 'false');
   if (conversation) renderPlanner();
   $('#record-scope').hidden = !['events', 'assistant'].includes(view);
   if (future) {
     $('#future-heading').textContent = title;
-    $('#future-description').textContent = {
-      meals: 'Favourite meals, dietary needs and cooking time will help shape useful plans. Usual staples will stay separate from confirmed stock.',
-      shopping: 'Add and complete items directly, with the assistant helping you work out what you need.',
-      stock: 'Record what you have and when you checked it. Remembered staples alone will never count as current stock.',
-    }[view];
+    $('#future-description').textContent = 'Record what you have and when you checked it. Remembered staples alone will never count as current stock.';
   }
   if (focus) $('#view-title').focus();
   if (view === 'care' && me) void loadCare();
+  if (me && ['meals', 'shopping'].includes(view)) void loadFoodView(view);
   if (conversation) void loadAppointments();
 }
 desktopCategoryButtons.forEach((button) => {
@@ -1090,6 +1100,7 @@ $('#assistant-close').onclick = () => {
   $('#assistant-toggle').focus();
 };
 bindPlanner();
+bindFood();
 bindEvents();
 bindAppointments();
 bindCare();

@@ -2,7 +2,7 @@ import asyncio
 import base64
 import secrets
 from contextlib import asynccontextmanager, suppress
-from datetime import UTC, timedelta
+from datetime import UTC, date, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
@@ -30,6 +30,7 @@ from mental_loader.accounts import (
     verify_password,
 )
 from mental_loader.agents import build_agent
+from mental_loader.anylist_mcp import AnyListMCP
 from mental_loader.application import ApplicationError, HouseholdOperations, ReminderInput
 from mental_loader.appointments import (
     Appointments,
@@ -75,6 +76,18 @@ from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
+from mental_loader.meals import (
+    Accept,
+    Draft,
+    GroceryChoice,
+    Meals,
+    Outcome,
+    PantryItem,
+    Preferences,
+    Purchased,
+    RecipeRef,
+    TripReview,
+)
 from mental_loader.permissions import visible_assistant_conversations, visible_conversations
 from mental_loader.personal_agent_tools import PersonalAgentTools
 from mental_loader.planner import (
@@ -101,7 +114,7 @@ from mental_loader.planning import (
     Scope,
 )
 from mental_loader.push import validate_endpoint
-from mental_loader.security import BodyLimit, rate_limit, validate_hosted
+from mental_loader.security import BodyLimit, rate_limit, request_body_limit, validate_hosted
 from mental_loader.storage import (
     AccountSession,
     AIUsage,
@@ -131,6 +144,7 @@ from mental_loader.worker import (
 
 STATIC = Path(__file__).parent / "static"
 MCP_PATHS = {"/mcp", "/mcp/care", "/mcp/planner", MCP_PATH}
+MEAL_UPLOAD_PATHS = {"/api/meals/drafts", MCP_PATH}
 OAUTH_CLIENT_POSTS = {OAUTH_PATH + path for path in ("/register", "/token", "/revoke")}
 CONSENT_COOKIE_PATH = "/api/codex"
 
@@ -306,13 +320,15 @@ def create_app(settings=None, start_worker=True):
         engine.dispose()
 
     app = FastAPI(title="Mental Loader feasibility", lifespan=lifespan)
-    app.add_middleware(BodyLimit)
+    app.add_middleware(BodyLimit, larger_paths=MEAL_UPLOAD_PATHS)
     app.state.sessions = sessions
     app.state.agent = agent
     appointments = Appointments(sessions, settings)
     care = Care(sessions, settings)
     app.state.care = care
     planner = Planner(sessions, settings, care, appointments)
+    meals = Meals(sessions, AnyListMCP(settings), settings.public_origin)
+    app.state.meals = meals
     codex = CodexOAuth(sessions, settings)
 
     def agent_settings_status(tenant, _):
@@ -325,7 +341,7 @@ def create_app(settings=None, start_worker=True):
         return status
 
     agent_tools = PersonalAgentTools(
-        sessions, planner, care, appointments, planning, holidays, agent_settings_status
+        sessions, planner, care, appointments, planning, holidays, agent_settings_status, meals
     )
     care.planner = planner
     appointments.planner = planner
@@ -357,7 +373,7 @@ def create_app(settings=None, start_worker=True):
                 return Response(status_code=400)
             if length < 0:
                 return Response(status_code=400)
-            if length > 8192:
+            if length > request_body_limit(request.url.path, MEAL_UPLOAD_PATHS):
                 return Response(status_code=413)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -773,7 +789,7 @@ def create_app(settings=None, start_worker=True):
             else None
         )
         if identity is None:
-            scope = "" if request.headers.get("poppy-version") else ', scope="planner care"'
+            scope = "" if request.headers.get("poppy-version") else ', scope="planner care meals"'
             error = ', error="invalid_token"' if authorization else ""
             raise HTTPException(
                 401,
@@ -1717,6 +1733,75 @@ def create_app(settings=None, start_worker=True):
     def planner_board(tenant=Depends(household)):
         return planner.read(tenant)
 
+    @app.get("/api/meals")
+    def meals_board(week: date | None = None, tenant=Depends(household)):
+        return meals.board(tenant, week)
+
+    @app.get("/api/meals/context")
+    def meal_context(tenant=Depends(household)):
+        return meals.context(tenant)
+
+    @app.put("/api/meals/preferences")
+    def meal_preferences(body: Preferences, tenant=Depends(household)):
+        return meals.set_preferences(tenant, body)
+
+    @app.put("/api/meals/pantry")
+    def meal_pantry(body: PantryItem, tenant=Depends(household)):
+        return meals.set_pantry(tenant, body)
+
+    @app.post("/api/meals/drafts")
+    def meal_draft(body: Draft, tenant=Depends(household)):
+        return meals.draft(tenant, body)
+
+    @app.get("/api/meals/plans/{plan_id}")
+    def meal_review(plan_id: UUID, tenant=Depends(household)):
+        return meals.review(tenant, plan_id)
+
+    @app.post("/api/meals/plans/{plan_id}/accept")
+    def meal_accept(plan_id: UUID, body: Accept, tenant=Depends(household)):
+        return meals.accept(tenant, plan_id, body)
+
+    @app.put("/api/meals/plans/{plan_id}/outcomes/{day}")
+    def meal_outcome(plan_id: UUID, day: date, body: Outcome, tenant=Depends(household)):
+        return meals.save_outcome(tenant, plan_id, day, body)
+
+    @app.get("/api/meals/plans/{plan_id}/recipes/{day}")
+    def meal_recipe(plan_id: UUID, day: date, tenant=Depends(household)):
+        return meals.recipe(tenant, RecipeRef(plan_id=plan_id, day=day), drafts=True)
+
+    @app.get("/api/meals/plans/{plan_id}/photos/{name}")
+    def meal_photo(plan_id: UUID, name: str, tenant=Depends(household)):
+        photo = meals.photo(tenant, plan_id, name)
+        return Response(base64.b64decode(photo["base64"]), media_type=photo["media_type"])
+
+    @app.get("/api/shopping")
+    def shopping_board(tenant=Depends(household)):
+        return meals.shopping(tenant)
+
+    @app.post("/api/shopping/plans/{plan_id}/send")
+    def shopping_send(plan_id: UUID, body: GroceryChoice, tenant=Depends(household)):
+        return meals.queue(tenant, plan_id, body)
+
+    @app.post("/api/shopping/plans/{plan_id}/resolve")
+    def shopping_resolve(plan_id: UUID, body: GroceryChoice, tenant=Depends(household)):
+        return meals.resolve_delivery(tenant, plan_id, body)
+
+    @app.post("/api/shopping/check")
+    def shopping_check(tenant=Depends(household)):
+        return meals.check_anylist(tenant)
+
+    @app.post("/api/shopping/trip")
+    def shopping_trip(body: TripReview, tenant=Depends(household)):
+        return meals.confirm_trip(tenant, body)
+
+    @app.post("/api/shopping/purchases")
+    def shopping_purchase(body: Purchased, tenant=Depends(household)):
+        return meals.log_purchase(tenant, body)
+
+    @app.delete("/api/shopping/purchases/{purchase_id}")
+    def shopping_remove(purchase_id: UUID, tenant=Depends(household)):
+        return meals.remove_purchase(tenant, purchase_id)
+
     @app.get("/api/planner/notifications/{dispatch_id}")
     def planner_notification(dispatch_id: UUID, tenant=Depends(household)):
         return planner.notification_task(tenant, dispatch_id)
@@ -1828,6 +1913,7 @@ def create_app(settings=None, start_worker=True):
         "appointments.js",
         "care.js",
         "planner.js",
+        "meals.js",
         "households.js",
         "app.js",
     ):

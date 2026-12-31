@@ -9,6 +9,7 @@ from mental_loader.application import ApplicationError
 from mental_loader.care import ProfileRef
 from mental_loader.holidays import HolidayPreferences
 from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
+from mental_loader.meals import CookedQuery, Draft, RecipeRef
 from mental_loader.permissions import visible_assistant_conversations
 from mental_loader.planner import (
     Input,
@@ -78,7 +79,9 @@ class ConversationPage(Page):
 
 
 class PersonalAgentTools:
-    def __init__(self, sessions, planner, care, appointments, planning, holidays, settings_status):
+    def __init__(
+        self, sessions, planner, care, appointments, planning, holidays, settings_status, meals
+    ):
         self.sessions = sessions
         self.planner = planner
         self.care = care
@@ -86,6 +89,7 @@ class PersonalAgentTools:
         self.planning = planning
         self.holidays = holidays
         self.settings_status = settings_status
+        self.meals = meals
 
     def for_scopes(self, scopes, *, muse):
         tools = {}
@@ -103,6 +107,33 @@ class PersonalAgentTools:
                 )
         if "events" in scopes:
             tools.update(self.event_management())
+        if "meals" in scopes:
+            tools.update(
+                {
+                    "get_meal_planning_context": (
+                        Input,
+                        self.meals.context,
+                        "Read the household pantry, shopping days and places, diet, office days, "
+                        "quick-meal preferences, recent purchases, and the plan Markdown format.",
+                    ),
+                    "list_most_cooked_recipes": (
+                        CookedQuery,
+                        self.meals.most_cooked,
+                        "Find recipes actually cooked, with counts and last-cooked dates.",
+                    ),
+                    "get_meal_plan_recipe": (
+                        RecipeRef,
+                        self.meals.recipe,
+                        "Read ingredients, method and source for a recipe in an accepted plan.",
+                    ),
+                    "submit_meal_plan_draft": (
+                        Draft,
+                        self.meals.draft,
+                        "Submit dated Markdown and optional photos, and return a review link. "
+                        "This does not accept the plan or send groceries.",
+                    ),
+                }
+            )
         if "assistant" in scopes:
             tools.update(
                 {

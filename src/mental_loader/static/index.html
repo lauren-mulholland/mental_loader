@@ -17,6 +17,7 @@
   <script defer src="/static/appointments.js"></script>
   <script defer src="/static/care.js"></script>
   <script defer src="/static/planner.js"></script>
+  <script defer src="/static/meals.js"></script>
   <script defer src="/static/households.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
@@ -65,6 +66,10 @@
               <input id="codex-consent-care" type="checkbox">
               <span>Also allow Care <small>Read selected calendar bookings and read or add records in your private Care profiles.</small></span>
             </label>
+            <label id="codex-consent-meals-option" class="codex-care-option" hidden>
+              <input id="codex-consent-meals" type="checkbox">
+              <span>Also allow Meals <small>Read pantry stock, shopping routines, preferences and cooking history, and submit meal plan drafts.</small></span>
+            </label>
           </div>
           <div id="codex-muse-permissions" hidden>
             <p>Continue if you started this connection in Muse. Choose what Muse can access.</p>
@@ -82,6 +87,10 @@
               <label class="codex-care-option" data-agent-permission="care">
                 <input type="checkbox" value="care">
                 <span>Care <small>Read profiles and selected calendar bookings, save medications and tests, and log confirmed visits.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="meals">
+                <input type="checkbox" value="meals">
+                <span>Meals <small>Read pantry stock, shopping routines, preferences and cooking history, and submit meal plan drafts.</small></span>
               </label>
               <label class="codex-care-option" data-agent-permission="assistant">
                 <input type="checkbox" value="assistant">
@@ -215,8 +224,8 @@
         <button type="button" data-view="planner" class="active" aria-current="page"><span aria-hidden="true">◇</span> Planner</button>
         <button type="button" data-view="events"><span aria-hidden="true">◷</span> Events</button>
         <button type="button" data-view="care"><span aria-hidden="true">♡</span> Care</button>
-        <button type="button" data-view="meals"><span aria-hidden="true">♧</span> Meals <small>Next</small></button>
-        <button type="button" data-view="shopping"><span aria-hidden="true">▤</span> Shopping <small>Next</small></button>
+        <button type="button" data-view="meals"><span aria-hidden="true">♧</span> Meals</button>
+        <button type="button" data-view="shopping"><span aria-hidden="true">▤</span> Shopping</button>
         <button type="button" data-view="stock"><span aria-hidden="true">▦</span> Stock &amp; supplies <small>Next</small></button>
         <button type="button" data-view="assistant"><span aria-hidden="true">✧</span> Assistant</button>
         <button type="button" data-view="settings"><span aria-hidden="true">⚙</span> Settings</button>
@@ -399,6 +408,91 @@
         <button type="button" id="future-assistant" class="secondary">Talk it through with the assistant</button>
         <p class="fine">Suggestions in chat stay suggestions; they do not create plans, shopping items or stock.</p>
       </section>
+      <section id="meals-workspace" class="food-workspace" hidden aria-label="Meals">
+        <nav class="planner-tabs planner-view-switch" aria-label="Meals views">
+          <button type="button" data-food-tab="plan" aria-pressed="true">Plan</button>
+          <button type="button" data-food-tab="pantry" aria-pressed="false">Pantry</button>
+          <button type="button" data-food-tab="preferences" aria-pressed="false">Preferences</button>
+        </nav>
+        <section class="task-panel" data-food-panel="plan">
+          <div class="panel-heading food-week">
+            <button type="button" id="food-previous" class="secondary" aria-label="Previous week">‹</button>
+            <h2 id="food-week-heading">Meal plan</h2>
+            <button type="button" id="food-next" class="secondary" aria-label="Next week">›</button>
+          </div>
+          <div id="food-plans"></div>
+          <div id="food-drafts"></div>
+          <details id="food-import">
+            <summary>Upload a meal plan</summary>
+            <form id="food-import-form" class="food-form">
+              <label>Markdown file <input name="markdown" type="file" accept=".md,.markdown,text/markdown,text/plain" required></label>
+              <button type="submit" class="secondary">Review plan</button>
+            </form>
+          </details>
+        </section>
+        <section class="task-panel" data-food-panel="pantry" hidden>
+          <div class="panel-heading"><h2>Pantry</h2><button type="button" id="food-add-pantry" class="secondary">Add ingredient</button></div>
+          <ul id="food-pantry-list" class="food-list"></ul>
+          <h3>Usual staples</h3><p id="food-staples" class="muted"></p>
+        </section>
+        <section class="task-panel" data-food-panel="preferences" hidden>
+          <form id="food-preferences" class="food-form">
+            <h2>Planning preferences</h2>
+            <label>Dietary needs <textarea name="dietary_needs" maxlength="1500" rows="2"></textarea></label>
+            <label>Go-to meals <textarea name="go_to_meals" maxlength="1500" rows="2"></textarea></label>
+            <label>Usual staples (one per line) <textarea name="usual_staples" maxlength="3000" rows="2"></textarea></label>
+            <fieldset>
+              <legend>Office days</legend>
+              <div id="food-office-days" class="food-office-days"></div>
+            </fieldset>
+            <label>Maximum cooking time on office days (minutes) <input name="office_max_minutes" type="number" min="1" max="1440"></label>
+            <fieldset>
+              <legend>Grocery shopping days</legend>
+              <div id="food-shopping-days"></div>
+              <button id="food-add-shopping-day" type="button" class="secondary">Add shopping day</button>
+            </fieldset>
+            <button type="submit">Save preferences</button>
+          </form>
+        </section>
+        <button type="button" id="food-meal-tasks" class="quiet" aria-controls="category-planner" aria-expanded="false">View meal tasks</button>
+        <p id="food-status" role="status"></p>
+      </section>
+      <section id="shopping-workspace" class="food-workspace" hidden aria-label="Shopping">
+        <section class="task-panel">
+          <div class="panel-heading"><h2>Meal plan handoff</h2></div>
+          <p id="food-anylist-status" class="muted"></p>
+          <div id="food-handoffs"></div>
+        </section>
+        <section class="task-panel">
+          <div class="panel-heading"><h2>Recent groceries</h2><button type="button" id="food-check-anylist" class="secondary">Check AnyList</button></div>
+          <p id="food-last-check" class="muted"></p>
+          <form id="food-trip-form" class="food-form" hidden>
+            <h3>Checked off in AnyList</h3>
+            <ul id="food-checkoffs" class="food-list"></ul>
+            <button type="submit">Confirm what I bought</button>
+          </form>
+          <div class="panel-heading"><h3>Confirmed purchases</h3><button type="button" id="food-log-purchase" class="secondary">Log a purchase</button></div>
+          <ul id="food-purchases" class="food-list"></ul>
+        </section>
+        <button type="button" id="food-shopping-tasks" class="quiet" aria-controls="category-planner" aria-expanded="false">View shopping tasks</button>
+        <p id="food-shopping-status" role="status"></p>
+      </section>
+      <dialog id="food-dialog" class="food-dialog" aria-labelledby="food-dialog-title">
+        <div class="panel-heading">
+          <h2 id="food-dialog-title"></h2>
+          <button id="food-close-dialog" type="button" class="quiet" aria-label="Close dialog">Close</button>
+        </div>
+        <div id="food-dialog-body"></div>
+        <p id="food-dialog-status" role="status"></p>
+      </dialog>
+      <dialog id="food-recipe-dialog" class="food-dialog" aria-labelledby="food-recipe-title">
+        <div class="panel-heading">
+          <h2 id="food-recipe-title"></h2>
+          <form method="dialog"><button class="quiet" aria-label="Close recipe">Close</button></form>
+        </div>
+        <div id="food-recipe-body"></div>
+        <p id="food-recipe-status" role="status"></p>
+      </dialog>
       <section id="planner-workspace" hidden aria-label="Planner">
         <nav class="planner-tabs planner-view-switch" aria-label="Planner views">
           <button type="button" data-planner-tab="calendar" aria-pressed="true">Calendar</button>
@@ -874,7 +968,7 @@
           </section>
           <section id="setup-panel" class="task-panel" hidden>
             <p class="eyebrow">Your household, your way</p><h2>Setup at your pace.</h2>
-            <p class="muted">Events is ready for birthdays and reminders. Meals, shopping and supplies are next.</p>
+            <p class="muted">Manage birthdays, meals, and grocery planning by opening their sections.</p>
             <p class="fine">Guided category setup, skip/resume and editable answers are planned. No setup answers are being collected yet.</p>
           </section>
       </div>

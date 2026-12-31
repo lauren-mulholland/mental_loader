@@ -127,6 +127,7 @@ def test_phase1_upgrade_preserves_credentials_sessions_and_history(database_url)
             "022",
             "023",
             "024",
+            "025",
         ]
     engine.dispose()
 

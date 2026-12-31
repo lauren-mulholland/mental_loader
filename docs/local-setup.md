@@ -139,3 +139,29 @@ Setup preserves skill files changed by Hermes so learned improvements are not si
 - [Hermes script-only cron](https://hermes-agent.nousresearch.com/docs/guides/cron-script-only)
 
 When moving to a PaaS later, persist both PostgreSQL and Hermes' private home, keep API credentials server-side, configure backups, and validate household isolation. Provisioning that hosted infrastructure is not needed for this local stage.
+
+## Meals and Shopping
+
+Meals and Shopping work without external credentials for pantry, preferences,
+plan review, dinner outcomes, recipes and manually confirmed purchases. To
+enable agent access, reconnect the agent to the personal MCP endpoint and
+approve **Meals**. Ask the agent to read meal planning context and most-cooked
+recipes before creating a draft. It can submit Markdown and optional small
+JPEG, PNG or WebP attachments named in the recipe's photo line. Mental Loader
+returns the review link for the user to open and approve.
+
+For the family grocery pilot, deploy the existing AnyList MCP for a dedicated
+test account and add these settings to Mental Loader's environment:
+
+| Setting | Value |
+| --- | --- |
+| `ANYLIST_MCP_URL` | HTTPS MCP endpoint without the secret in the URL. |
+| `ANYLIST_MCP_TOKEN` | Connector bearer secret from the deployment's secret store. |
+| `ANYLIST_HOUSEHOLD_ID` | Mental Loader household ID permitted to use the connection. |
+| `ANYLIST_LIST_ID` | Stable AnyList ID of the selected shared list. |
+
+First use a disposable list. Open **Shopping → Check AnyList** to initialize a
+baseline. Send a reviewed plan, confirm the additions on the phone, cross off
+some items, and use **Check AnyList → Confirm what I bought** to review the trip.
+Keep the connector's credentials server-side. AnyList already checked-off
+items present in the first read serve as the baseline for later trip reviews.

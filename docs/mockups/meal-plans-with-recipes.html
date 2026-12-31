@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meals and Shopping mockup</title>
+  <style>html { color-scheme: light dark; } body { margin: 0; background: Canvas; }</style>
+</head>
+<body>
+<div id="ml-food-preview">
+  <aside class="ml-shell">
+    <strong class="ml-brand">m. <span>mental loader</span></strong>
+    <nav class="ml-destinations" aria-label="Household sections">
+      <button data-go="planner">◇ <span>Planner</span></button>
+      <button data-go="meals" aria-current="page">♧ <span>Meals</span></button>
+      <button data-go="shopping">▤ <span>Shopping</span></button>
+    </nav>
+    <button class="ml-more" aria-expanded="false" aria-controls="ml-mobile-menu">More</button>
+    <nav id="ml-mobile-menu" aria-label="More household sections" hidden>
+      <button data-go="meals">Meals</button>
+      <button data-go="shopping">Shopping</button>
+    </nav>
+  </aside>
+
+  <main>
+    <section data-page="meals">
+      <header class="ml-heading"><h1>Meals</h1><button class="ml-primary" data-act="proposal">Review sample plan</button></header>
+      <nav class="ml-tabs" aria-label="Meals views">
+        <button data-meals="plan" aria-pressed="true">Plan</button>
+        <button data-meals="pantry" aria-pressed="false">Pantry</button>
+        <button data-meals="preferences" aria-pressed="false">Preferences</button>
+      </nav>
+      <section data-meal-page="plan">
+        <div class="ml-line ml-week">
+          <button data-week="-1" aria-label="Previous week">‹</button>
+          <div><h2 id="ml-week"></h2><p class="ml-subtle" id="ml-week-state"></p></div>
+          <button data-week="1" aria-label="Next week">›</button>
+        </div>
+        <ul class="ml-list" id="ml-meals" aria-label="Planned dinners"></ul>
+        <button class="ml-link" data-go="planner">View meal tasks in Planner</button>
+      </section>
+      <section data-meal-page="pantry" hidden>
+        <div class="ml-line"><h2>Pantry</h2><button data-act="pantry">Add ingredient</button></div>
+        <ul class="ml-list" id="ml-stock"></ul>
+        <h3>Usual staples</h3>
+        <p class="ml-subtle">Olive oil, rice and flour · check before assuming they’re available.</p>
+      </section>
+      <section data-meal-page="preferences" hidden>
+        <form id="ml-preferences">
+          <h2>Planning preferences</h2>
+          <label>Dietary preferences <input name="diet" value="Mostly vegetarian"></label>
+          <label>Go-to meals <input name="favourites" value="Tacos, tray bakes"></label>
+          <fieldset><legend>Office days</legend>
+            <div class="ml-days">
+              <label><input type="checkbox" name="day" value="Mon"> Mon</label>
+              <label><input type="checkbox" name="day" value="Tue" checked> Tue</label>
+              <label><input type="checkbox" name="day" value="Wed"> Wed</label>
+              <label><input type="checkbox" name="day" value="Thu" checked> Thu</label>
+              <label><input type="checkbox" name="day" value="Fri"> Fri</label>
+            </div>
+          </fieldset>
+          <label>Max cooking time on office days (minutes) <input name="minutes" type="number" min="1" value="20" required></label>
+          <fieldset>
+            <legend>Grocery shopping days</legend>
+            <div id="ml-shopping-days"></div>
+            <button type="button" id="ml-add-trip">Add shopping day</button>
+          </fieldset>
+          <button class="ml-primary">Save preferences</button>
+        </form>
+      </section>
+    </section>
+
+    <section data-page="shopping" hidden>
+      <header class="ml-heading"><h1>Shopping</h1></header>
+      <p class="ml-subtle">AnyList destination · Family groceries</p>
+      <h2>Meal plan handoff</h2>
+      <p class="ml-subtle" id="ml-grocery-empty">Save the sample meal plan to prepare additions.</p>
+      <p class="ml-subtle" id="ml-grocery-receipt" hidden></p>
+      <form id="ml-groceries" hidden>
+        <ul class="ml-list" id="ml-additions"></ul>
+        <button class="ml-primary" id="ml-send">Send selected to AnyList</button>
+        <button type="button" id="ml-retry" hidden>Retry unresolved item</button>
+      </form>
+      <button class="ml-link" data-go="planner">View shopping tasks in Planner</button>
+    </section>
+
+    <section data-page="planner" hidden>
+      <header class="ml-heading"><h1>Planner</h1></header>
+      <h2>Tasks</h2>
+      <ul class="ml-list"><li>Pick up groceries on Saturday</li></ul>
+      <button class="ml-link" data-go="meals">Back to Meals</button>
+      <button class="ml-link" data-go="shopping">Back to Shopping</button>
+    </section>
+    <p class="ml-feedback" role="status"></p>
+  </main>
+
+  <dialog id="ml-proposal" aria-labelledby="ml-proposal-heading">
+    <h2 id="ml-proposal-heading">Review dinner plan</h2>
+    <p class="ml-subtle">4–10 Jan · meal-plan-2027-01-04.md from your agent</p>
+    <ul class="ml-list">
+      <li class="ml-line"><div class="ml-meal-info"><strong>Mon · Chickpea tray bake</strong><small>Needs 1 tin of chickpeas</small></div><button type="button" data-recipe="Chickpea tray bake" aria-label="View recipe · Chickpea tray bake">View recipe</button></li>
+      <li class="ml-line"><div class="ml-meal-info"><strong>Tue · Lemon and spinach pasta</strong><small>20 min · office day · needs 300 g of pasta, spinach and lemons</small></div><button type="button" data-recipe="Lemon and spinach pasta" aria-label="View recipe · Lemon and spinach pasta">View recipe</button></li>
+      <li class="ml-line"><div class="ml-meal-info"><strong>Thu · Black bean tacos</strong><small>15 min · office day · needs tortillas</small></div><button type="button" data-recipe="Black bean tacos" aria-label="View recipe · Black bean tacos">View recipe</button></li>
+    </ul>
+    <form method="dialog" class="ml-actions">
+      <button value="cancel">Cancel</button>
+      <button class="ml-primary" value="save">Save plan &amp; review groceries</button>
+    </form>
+  </dialog>
+  <dialog id="ml-recipe" aria-labelledby="ml-recipe-title">
+    <div class="ml-line">
+      <h2 id="ml-recipe-title"></h2>
+      <form method="dialog"><button aria-label="Close recipe">Close</button></form>
+    </div>
+    <p class="ml-subtle" id="ml-recipe-source"></p>
+    <h3>Ingredients</h3>
+    <ul id="ml-recipe-ingredients"></ul>
+    <h3>Method</h3>
+    <ol id="ml-recipe-method"></ol>
+  </dialog>
+  <dialog id="ml-pantry" aria-labelledby="ml-pantry-heading">
+    <h2 id="ml-pantry-heading">Update pantry</h2>
+    <form id="ml-pantry-form">
+      <label>Ingredient <input name="ingredient" required></label>
+      <label>Amount (optional) <input name="amount" placeholder="e.g. 250 g, ½ cup, 2 tins"></label>
+      <div class="ml-actions"><button type="button" data-act="pantry-close">Cancel</button><button class="ml-primary">Confirm stock</button></div>
+    </form>
+  </dialog>
+  <dialog id="ml-outcome" aria-labelledby="ml-outcome-heading">
+    <h2 id="ml-outcome-heading">What did you make?</h2>
+    <p class="ml-subtle" id="ml-outcome-plan"></p>
+    <form id="ml-outcome-form">
+      <label>What happened
+        <select name="outcome" aria-label="What happened">
+          <option value="planned">Made as planned</option>
+          <option value="other">Made something else</option>
+          <option value="skipped">Skipped the planned dinner</option>
+        </select>
+      </label>
+      <label id="ml-actual-dinner" hidden>What you made <input name="actual"></label>
+      <div class="ml-actions"><button type="button" data-act="outcome-close">Cancel</button><button class="ml-primary">Save outcome</button></div>
+    </form>
+  </dialog>
+</div>
+<style>
+  #ml-food-preview {
+    color-scheme: light dark;
+    --ml-bg: light-dark(#f2f6f2, #19231e);
+    --ml-panel: light-dark(#fff, #202b24);
+    --ml-ink: light-dark(#1d2d24, #edf5ef);
+    --ml-soft: light-dark(#475c50, #b9c9be);
+    --ml-line: light-dark(#c6d3ca, #485a4f);
+    --ml-accent: light-dark(#275644, #b7dac7);
+    --ml-accent-ink: light-dark(#fff, #19231e);
+    background: var(--ml-bg); color: var(--ml-ink);
+    display: grid; grid-template-columns: 156px minmax(0, 1fr);
+    border: 1px solid var(--ml-line); border-radius: 16px;
+    font: 400 15px/1.45 system-ui, sans-serif;
+  }
+  #ml-food-preview * { box-sizing: border-box; }
+  #ml-food-preview [hidden] { display: none !important; }
+  #ml-food-preview :is(h1, h2, h3, p) { margin: 0; }
+  #ml-food-preview h1 { font: 400 clamp(32px, 6vw, 48px)/1.1 Georgia, serif; }
+  #ml-food-preview h2 { font-size: 18px; }
+  #ml-food-preview h3 { font-size: 15px; }
+  #ml-food-preview main { padding: clamp(12px, 3vw, 28px); min-width: 0; }
+  #ml-food-preview .ml-shell { background: var(--ml-panel); border-inline-end: 1px solid var(--ml-line); border-radius: 16px 0 0 16px; padding: 16px 10px; }
+  #ml-food-preview .ml-brand { display: block; margin: 4px 6px 18px; color: var(--ml-accent); font: bold 24px Georgia, serif; }
+  #ml-food-preview .ml-brand span { font: 600 13px system-ui, sans-serif; }
+  #ml-food-preview nav { display: flex; flex-wrap: wrap; gap: 5px; }
+  #ml-food-preview .ml-destinations { flex-direction: column; }
+  #ml-food-preview .ml-destinations button { text-align: start; }
+  #ml-food-preview .ml-tabs { margin: 16px 0; }
+  #ml-food-preview .ml-more { display: none; }
+  #ml-food-preview :is(.ml-heading, .ml-line, .ml-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; justify-content: space-between; }
+  #ml-food-preview .ml-heading { margin-bottom: 14px; }
+  #ml-food-preview .ml-week { text-align: center; }
+  #ml-food-preview :is(button, input, select) { font: inherit; color: inherit; max-width: 100%; }
+  #ml-food-preview :is(button, input:not([type=checkbox]), select) { padding: 7px 10px; border: 1px solid var(--ml-line); border-radius: 8px; background: var(--ml-panel); }
+  #ml-food-preview button:disabled { opacity: .6; }
+  #ml-food-preview :is(button[aria-current=page], button[aria-pressed=true]) { border-color: var(--ml-accent); font-weight: 700; }
+  #ml-food-preview button.ml-primary { background: var(--ml-accent); color: var(--ml-accent-ink); border-color: var(--ml-accent); font-weight: 650; }
+  #ml-food-preview .ml-link { margin-top: 10px; color: var(--ml-accent); }
+  #ml-food-preview .ml-list { list-style: none; padding: 0 13px; margin: 9px 0 12px; background: var(--ml-panel); border: 1px solid var(--ml-line); border-radius: 11px; }
+  #ml-food-preview .ml-list:empty { display: none; }
+  #ml-food-preview li { padding: 10px 0; overflow-wrap: anywhere; }
+  #ml-food-preview li + li { border-top: 1px solid var(--ml-line); }
+  #ml-food-preview small, #ml-food-preview .ml-subtle { color: var(--ml-soft); font-size: 13px; }
+  #ml-food-preview small { display: block; }
+  #ml-food-preview :is(#ml-preferences, #ml-pantry-form, #ml-outcome-form) { display: grid; gap: 10px; justify-items: start; }
+  #ml-food-preview fieldset:has(#ml-shopping-days) { width: min(100%, 440px); }
+  #ml-food-preview .ml-trip { justify-content: flex-start; align-items: end; margin-bottom: 10px; }
+  #ml-food-preview .ml-meal-info { flex: 1 1 180px; }
+  #ml-food-preview .ml-meal-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+  #ml-food-preview #ml-recipe :is(ul, ol) { margin: 0 0 10px; padding-inline-start: 22px; }
+  #ml-food-preview #ml-recipe li { padding: 2px 0; border: 0; }
+  #ml-food-preview #ml-recipe h3 { margin-top: 10px; }
+  #ml-food-preview label > :is(input:not([type=checkbox]), select) { display: block; width: 100%; }
+  #ml-food-preview fieldset { min-inline-size: 0; border: 1px solid var(--ml-line); border-radius: 8px; }
+  #ml-food-preview .ml-days { display: flex; flex-wrap: wrap; gap: 5px 10px; }
+  #ml-food-preview details { margin-top: 16px; }
+  #ml-food-preview summary { font-weight: 650; }
+  #ml-food-preview [data-page=shopping] h2 { margin-top: 16px; }
+  #ml-food-preview dialog { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 20px); width: 460px; padding: 16px; border: 1px solid var(--ml-line); border-radius: 14px; background: var(--ml-panel); color: var(--ml-ink); }
+  #ml-food-preview dialog::backdrop { background: color-mix(in srgb, var(--ml-ink) 30%, transparent); }
+  #ml-food-preview .ml-feedback:not(:empty) { margin-top: 12px; color: var(--ml-accent); }
+  @media (max-width: 650px) {
+    #ml-food-preview { grid-template-columns: minmax(0, 1fr); }
+    #ml-food-preview .ml-shell { border: 0; border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--ml-line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 9px 12px; }
+    #ml-food-preview .ml-brand { margin: 0; }
+    #ml-food-preview .ml-more { display: inline-block; }
+    #ml-food-preview .ml-destinations { display: none; }
+    #ml-food-preview #ml-mobile-menu { flex-basis: 100%; }
+  }
+  @media (pointer: coarse) {
+    #ml-food-preview :is(button, input:not([type=checkbox]), select, summary, label:has(input[type=checkbox])) { min-height: 44px; }
+    #ml-food-preview label:has(input[type=checkbox]) { display: inline-flex; align-items: center; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("ml-food-preview");
+  const find = selector => root.querySelector(selector);
+  const all = selector => Array.from(root.querySelectorAll(selector));
+  const weeks = [
+    { range: "28 Dec–3 Jan", meals: [["Mon", "Tomato and white bean soup", "30 min"], ["Wed", "Roast cauliflower tacos", "25 min"]] },
+    { range: "4–10 Jan", meals: [] }
+  ];
+  const proposal = [["Mon", "Chickpea tray bake", "35 min"], ["Tue", "Lemon and spinach pasta", "20 min · office day"], ["Thu", "Black bean tacos", "15 min · office day"]];
+  const recipes = {
+    "Tomato and white bean soup": {
+      source: "meal-plan-2026-12-28.md",
+      ingredients: ["1 tin white beans", "1 tin crushed tomatoes", "500 mL vegetable stock", "1 onion"],
+      steps: ["Soften the diced onion in oil for 5 minutes.", "Add tomatoes, drained beans and stock. Simmer 20 minutes and season to taste."]
+    },
+    "Roast cauliflower tacos": {
+      source: "meal-plan-2026-12-28.md",
+      ingredients: ["1 small cauliflower", "2 tbsp olive oil", "1 tsp cumin", "6 small tortillas"],
+      steps: ["Toss the cauliflower florets with oil and cumin. Roast at 220°C until browned and tender, about 20 minutes.", "Warm the tortillas and fill with the cauliflower."]
+    },
+    "Chickpea tray bake": {
+      source: "meal-plan-2027-01-04.md",
+      ingredients: ["1 tin chickpeas, drained", "2 carrots", "1 red onion", "2 tbsp olive oil", "1 tsp smoked paprika"],
+      steps: ["Heat the oven to 220°C. Cut the carrots and onion into bite-sized pieces.", "Toss with chickpeas, oil and paprika. Roast for 25–30 minutes, stirring halfway through."]
+    },
+    "Lemon and spinach pasta": {
+      source: "meal-plan-2027-01-04.md",
+      ingredients: ["300 g pasta", "1 bag baby spinach", "Zest and juice of 2 lemons", "2 tbsp olive oil"],
+      steps: ["Cook the pasta and reserve a mug of the cooking water.", "Wilt the spinach in olive oil. Toss with the drained pasta, lemon and enough pasta water to coat."]
+    },
+    "Black bean tacos": {
+      source: "meal-plan-2027-01-04.md",
+      ingredients: ["1 tin black beans", "1 pack tortillas", "1 tsp cumin"],
+      steps: ["Heat the drained beans with cumin and a splash of water. Mash lightly.", "Warm the tortillas and fill with the beans."]
+    }
+  };
+  const stock = new Map([["Chickpeas", ["1 tin", "Confirmed 1 Jan"]], ["Pasta", ["", "Confirmed 1 Jan"]]]);
+  const outcomes = new Map([[weeks[0].meals[1], { type: "other", actual: "Black bean quesadillas" }]]);
+  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const groceries = [];
+  const sampleAnyList = new Set();
+  const feedback = find(".ml-feedback");
+  let week = 1;
+  let saved = false;
+  let activeMeal;
+
+  function row(name, detail) {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = name;
+    item.append(title);
+    if (detail) {
+      const note = document.createElement("small");
+      note.textContent = detail;
+      item.append(note);
+    }
+    return item;
+  }
+
+  function renderPlan() {
+    const current = weeks[week];
+    find("#ml-week").textContent = current.range;
+    find("#ml-week-state").textContent = current.meals.length ? "Saved dinners" : "No dinners saved yet";
+    find("#ml-meals").replaceChildren(...current.meals.map(meal => {
+      const [day, name, detail] = meal;
+      const item = row(day + " · " + name, detail);
+      item.classList.add("ml-line");
+      const info = document.createElement("div");
+      info.className = "ml-meal-info";
+      info.append(...Array.from(item.children));
+      const outcome = outcomes.get(meal);
+      const result = document.createElement("small");
+      result.textContent = {
+        planned: "Made as planned",
+        other: "Made " + outcome?.actual,
+        skipped: "Skipped"
+      }[outcome?.type] ?? "Outcome unlogged";
+      info.append(result);
+      const log = document.createElement("button");
+      log.dataset.log = "";
+      log.textContent = outcome ? "Edit outcome" : "Log dinner";
+      log.setAttribute("aria-label", log.textContent + " · " + name);
+      log.addEventListener("click", () => openOutcome(meal));
+      const actions = document.createElement("div");
+      actions.className = "ml-meal-actions";
+      if (Object.hasOwn(recipes, name)) {
+        const view = document.createElement("button");
+        view.textContent = "View recipe";
+        view.setAttribute("aria-label", "View recipe · " + name);
+        view.addEventListener("click", () => showRecipe(name));
+        actions.append(view);
+      }
+      actions.append(log);
+      item.append(info, actions);
+      return item;
+    }));
+    find('[data-week="-1"]').disabled = week === 0;
+    find('[data-week="1"]').disabled = week === weeks.length - 1;
+    find('[data-act="proposal"]').hidden = saved;
+  }
+
+  function renderStock() {
+    find("#ml-stock").replaceChildren(...Array.from(stock, ([name, [amount, checked]]) => {
+      const item = row(name, (amount || "Amount unknown") + " · " + checked);
+      item.classList.add("ml-line");
+      const update = document.createElement("button");
+      update.textContent = "Update";
+      update.setAttribute("aria-label", "Update " + name);
+      update.addEventListener("click", () => openPantry(name));
+      item.append(update);
+      return item;
+    }));
+  }
+
+  function renderShopping() {
+    find("#ml-grocery-empty").hidden = saved;
+    const unresolved = groceries.some(item => item.status === "unresolved");
+    const pending = groceries.some(item => item.status === "pending");
+    const confirmed = groceries.filter(item => item.status === "sent").length;
+    find("#ml-groceries").hidden = !saved || (!pending && !unresolved);
+    const receipt = find("#ml-grocery-receipt");
+    receipt.hidden = !saved || pending;
+    receipt.textContent = confirmed ? "Confirmed in Family groceries · " + confirmed + (confirmed === 1 ? " item" : " items") : "No additions sent.";
+    find("#ml-additions").replaceChildren(...groceries.filter(item => ["pending", "unresolved"].includes(item.status)).map(item => {
+      if (item.status === "unresolved") return row(item.name, "Connection dropped before confirmation");
+      const element = document.createElement("li");
+      const label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = item.selected;
+      check.addEventListener("change", () => {
+        item.selected = check.checked;
+        updateSend();
+      });
+      label.append(check, " " + item.name);
+      element.append(label);
+      if (item.note) {
+        const note = document.createElement("small");
+        note.textContent = item.note;
+        element.append(note);
+      }
+      return element;
+    }));
+    find("#ml-retry").hidden = !unresolved;
+    updateSend();
+  }
+
+  function updateSend() {
+    const pending = groceries.filter(item => item.status === "pending");
+    find("#ml-send").hidden = pending.length === 0;
+    find("#ml-send").textContent = pending.some(item => item.selected) ? "Send selected to AnyList" : "Finish without sending";
+  }
+
+  function prepareGroceries() {
+    const requirements = [
+      { name: "Baby spinach · 1 bag", status: "pending", selected: true },
+      { name: "Lemons · 2", status: "pending", selected: true },
+      { name: "Tortillas · 1 pack", status: "pending", selected: true },
+      { name: "Black beans · 1 tin", status: "pending", selected: true },
+      { name: "Carrots · 2", status: "pending", selected: true },
+      { name: "Red onion · 1", status: "pending", selected: true },
+      ...["Olive oil · 4 tbsp", "Smoked paprika · 1 tsp", "Cumin · 1 tsp"].map(name => ({
+        name, status: "pending", selected: false, note: "Check pantry · amount unknown"
+      }))
+    ];
+    for (const [ingredient, required, unit, allowedUnits] of [
+      ["Pasta", 300, "g", { g: 1, kg: 1000 }],
+      ["Chickpeas", 1, "tin", { tin: 1, tins: 1 }]
+    ]) {
+      const observation = stock.get(ingredient);
+      const amount = observation?.[0];
+      const match = amount?.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(g|kg|tins?)$/);
+      const available = match && Object.hasOwn(allowedUnits, match[2]) ? Number(match[1]) * allowedUnits[match[2]] : null;
+      if (available !== null && available >= required) continue;
+      requirements.push({
+        name: ingredient + " · " + (available === null ? required : required - available) + " " + unit,
+        note: observation && available === null ? "Check pantry · " + (amount ? "amount can’t be compared" : "amount unknown") : "",
+        status: "pending",
+        selected: !observation || available !== null
+      });
+    }
+    groceries.push(...requirements);
+  }
+
+  function changePage(name) {
+    all("[data-page]").forEach(page => { page.hidden = page.dataset.page !== name; });
+    all("nav [data-go]").forEach(button => {
+      if (button.dataset.go === name) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    setMenu(false);
+    feedback.textContent = "";
+  }
+
+  function setMenu(open) {
+    find("#ml-mobile-menu").hidden = !open;
+    find(".ml-more").setAttribute("aria-expanded", String(open));
+  }
+
+  function openPantry(name = "") {
+    const form = find("#ml-pantry-form");
+    form.elements.ingredient.value = name;
+    form.elements.ingredient.readOnly = Boolean(name);
+    form.elements.amount.value = stock.get(name)?.[0] ?? "";
+    find("#ml-pantry").showModal();
+  }
+
+  function toggleActual() {
+    const form = find("#ml-outcome-form");
+    const other = form.elements.outcome.value === "other";
+    find("#ml-actual-dinner").hidden = !other;
+    form.elements.actual.required = other;
+  }
+
+  function openOutcome(meal) {
+    activeMeal = meal;
+    const form = find("#ml-outcome-form");
+    const outcome = outcomes.get(meal);
+    find("#ml-outcome-plan").textContent = meal[0] + " · Planned " + meal[1];
+    form.elements.outcome.value = outcome?.type ?? "planned";
+    form.elements.actual.value = outcome?.actual ?? "";
+    toggleActual();
+    find("#ml-outcome").showModal();
+  }
+
+  function showRecipe(name) {
+    const recipe = recipes[name];
+    find("#ml-recipe-title").textContent = name;
+    find("#ml-recipe-source").textContent = "From " + recipe.source;
+    for (const [selector, values] of [["#ml-recipe-ingredients", recipe.ingredients], ["#ml-recipe-method", recipe.steps]]) {
+      find(selector).replaceChildren(...values.map(value => {
+        const item = document.createElement("li");
+        item.textContent = value;
+        return item;
+      }));
+    }
+    find("#ml-recipe").showModal();
+  }
+
+  function addTrip(day, place = "") {
+    const trip = document.createElement("div");
+    trip.className = "ml-line ml-trip";
+    trip.innerHTML = '<label>Day <select name="shopping-day" aria-label="Day"></select></label><label>Where (optional) <input name="shopping-place" placeholder="e.g. Market, fruit monger"></label><button type="button">Remove</button>';
+    const select = trip.querySelector("select");
+    for (const name of dayNames) select.add(new Option(name, name));
+    select.value = day;
+    trip.querySelector("input").value = place;
+    const remove = trip.querySelector("button");
+    remove.setAttribute("aria-label", "Remove shopping day");
+    remove.addEventListener("click", () => {
+      trip.remove();
+      find("#ml-add-trip").focus();
+    });
+    find("#ml-shopping-days").append(trip);
+    return select;
+  }
+
+  all("[data-go]").forEach(button => button.addEventListener("click", () => changePage(button.dataset.go)));
+  find(".ml-more").addEventListener("click", () => setMenu(find("#ml-mobile-menu").hidden));
+  all("[data-meals]").forEach(button => button.addEventListener("click", () => {
+    all("[data-meals]").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+    all("[data-meal-page]").forEach(page => { page.hidden = page.dataset.mealPage !== button.dataset.meals; });
+    find('[data-act="proposal"]').hidden = saved || button.dataset.meals !== "plan";
+    feedback.textContent = "";
+  }));
+  all("[data-week]").forEach(button => button.addEventListener("click", () => {
+    week += Number(button.dataset.week);
+    renderPlan();
+  }));
+  const proposalDialog = find("#ml-proposal");
+  all("[data-recipe]").forEach(button => button.addEventListener("click", () => showRecipe(button.dataset.recipe)));
+  find('[data-act="proposal"]').addEventListener("click", () => {
+    proposalDialog.returnValue = "";
+    proposalDialog.showModal();
+  });
+  proposalDialog.addEventListener("close", () => {
+    if (proposalDialog.returnValue !== "save") return;
+    weeks[1].meals = proposal;
+    week = 1;
+    saved = true;
+    prepareGroceries();
+    renderPlan();
+    renderShopping();
+    changePage("shopping");
+    feedback.textContent = "Dinner plan saved. Review the additions below.";
+    find("#ml-send").focus();
+  });
+
+  find('[data-act="pantry"]').addEventListener("click", () => openPantry());
+  find('[data-act="pantry-close"]').addEventListener("click", () => find("#ml-pantry").close());
+  find("#ml-pantry-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const { ingredient, amount } = event.currentTarget.elements;
+    const name = ingredient.value.trim();
+    if (!name) {
+      ingredient.value = "";
+      ingredient.reportValidity();
+      return;
+    }
+    const existing = Array.from(stock.keys()).find(key => key.toLowerCase() === name.toLowerCase());
+    stock.set(existing ?? name, [amount.value.trim(), "Confirmed just now"]);
+    renderStock();
+    find("#ml-pantry").close();
+    find('[data-act="pantry"]').focus();
+    feedback.textContent = "Pantry updated.";
+  });
+  find('[data-act="outcome-close"]').addEventListener("click", () => find("#ml-outcome").close());
+  find("#ml-outcome-form").elements.outcome.addEventListener("change", toggleActual);
+  find("#ml-outcome-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const { outcome, actual } = event.currentTarget.elements;
+    if (outcome.value === "other" && !actual.value.trim()) {
+      actual.value = "";
+      actual.reportValidity();
+      return;
+    }
+    outcomes.set(activeMeal, { type: outcome.value, actual: outcome.value === "other" ? actual.value.trim() : "" });
+    find("#ml-outcome").close();
+    renderPlan();
+    const mealIndex = weeks[week].meals.indexOf(activeMeal);
+    all("#ml-meals [data-log]")[mealIndex].focus();
+    feedback.textContent = "Dinner outcome saved.";
+  });
+  addTrip("Saturday", "Market");
+  find("#ml-add-trip").addEventListener("click", () => addTrip("Wednesday").focus());
+  find("#ml-preferences").addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const days = values.getAll("day").join(", ");
+    const places = values.getAll("shopping-place");
+    const trips = values.getAll("shopping-day").map((day, index) => places[index].trim() ? day + " (" + places[index].trim() + ")" : day);
+    feedback.textContent = "Preferences saved." + (days ? " Quick meals on " + days + "." : "") + (trips.length ? " Shopping on " + trips.join(", ") + "." : "");
+  });
+
+  find("#ml-groceries").addEventListener("submit", event => {
+    event.preventDefault();
+    const selected = groceries.filter(item => item.selected);
+    for (const item of groceries) item.status = "omitted";
+    for (const item of selected) {
+      sampleAnyList.add(item.name);
+      item.status = "sent";
+    }
+    if (selected.length) selected.at(-1).status = "unresolved";
+    renderShopping();
+    const retry = find("#ml-retry");
+    feedback.textContent = selected.length ? "One item needs confirmation. Retry that item only." : "Handoff closed.";
+    if (selected.length) retry.focus();
+  });
+  find("#ml-retry").addEventListener("click", () => {
+    const item = groceries.find(item => item.status === "unresolved");
+    if (!sampleAnyList.has(item.name)) sampleAnyList.add(item.name);
+    item.status = "sent";
+    renderShopping();
+    feedback.textContent = "The item was already in AnyList. Handoff complete.";
+  });
+
+  renderPlan();
+  renderStock();
+  renderShopping();
+})();
+</script>
+
+</body>
+</html>

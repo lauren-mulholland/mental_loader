@@ -10,6 +10,25 @@ MCP is a thin tool interface over application capabilities. Household rules, val
 
 The current native plugin already wraps authenticated application endpoints. Bulk editing is possible through that mechanism too; the reason for choosing MCP is a standard, discoverable interface for the application's tools. Birthday settings and bulk previews use the same operations as the Events page.
 
+## Meals read access
+
+Connected planning agents can request the Meals grant on the personal MCP endpoint. The server resolves household membership from the active grant. Plan and recipe references are valid only within that household. Existing connections need to reauthorize to add this permission. The grant does not permit direct AnyList writes or expose integration credentials.
+
+| MCP tool | Inputs | Result |
+| --- | --- | --- |
+| `get_meal_planning_context` | None | Pantry availability, optional quantities and confirmation dates, dietary needs, go-to meals, office days and meal duration, recurring shopping days and places, recent confirmed purchases, household timezone and draft format. |
+| `list_most_cooked_recipes` | Optional date range and limit | Recipes ranked by actual number of times cooked, with title, count, last-cooked date, and a plan recipe reference or source link when available. Use last cooked and then title to break ties. |
+| `get_meal_plan_recipe` | A plan recipe reference returned by the server | The recipe section from the accepted Markdown, including ingredients, steps and optional photo metadata, or the external source link when the recipe is linked. |
+| `submit_meal_plan_draft` | Request UUID, Markdown and optional photos keyed by filename | Draft status and a signed-in review URL. Reusing the same request UUID and content returns the same draft. |
+
+Calculate frequency from current cooking outcomes in the selected date range. Count `made as planned` for the recipe attached to that meal. For a substitution, count the actual recipe if it was linked to one. A substitution recorded as free text can appear as an actual dish with no recipe available. Skipped and unlogged meals contribute no cooks. When the agent uses a recipe again, carry its original reference into the next plan so the cook counts accrue to the same recipe. A known source URL can also identify a reused recipe. Use the actual dish's normalized title only to group unlinked entries and mark those entries as having no verified recipe.
+
+Exercise both reads through the real MCP endpoint in the pilot. A skipped dinner must be excluded, a substitution must count only toward the dish made, and correcting a logged outcome must change the rankings. Check that a grant for another household or a revoked grant cannot list or resolve these recipes. Verify that the same connection can use the ranked list to fetch a recipe from its original plan.
+
+The agent calls the planning-context and most-cooked reads before drafting. A recent purchase provides a hint for meal selection. The response distinguishes it from pantry stock that the user has confirmed is still available.
+
+With draft-submission permission, the planning agent sends the dated Markdown and optional photo attachments to Mental Loader. The app validates the plan and returns a link to its review screen. The draft submission does not accept the plan or send groceries. The signed-in user's approval queues the reviewed additions. Mental Loader's backend calls the AnyList connector using the household's selected list.
+
 ## Initial tool surface
 
 These tools use the same conversation-scoped records and planning operations as Events.

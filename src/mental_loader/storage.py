@@ -43,6 +43,22 @@ class Household(Base):
     timezone: Mapped[str] = mapped_column(String(60), default="Australia/Sydney")
 
 
+class MealHousehold(Base):
+    __tablename__ = "meal_households"
+    household_id: Mapped[str] = mapped_column(ForeignKey("households.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class MealPlan(Base):
+    __tablename__ = "meal_plans"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    household_id: Mapped[str] = mapped_column(ForeignKey("households.id"), index=True)
+    week: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

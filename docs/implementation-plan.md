@@ -2,6 +2,38 @@
 
 The current priority is to get Planner live and pilot one workflow with an existing agent. Test phone notifications once the pilot is working in production. Keep Hermes as the scheduler for the pilot and defer moving its scheduled jobs. See the [external-agent plan](external-agent-plan.md) for release criteria and the [development handoff](handoff.md) for the last verified implementation state.
 
+## Grocery pilot delivery order
+
+The household already shops from a shared AnyList list. A reliable handoff to that list is a prerequisite for the family grocery pilot. AnyList holds the recipe collection and shared grocery checklist. ChatGPT or Muse generates meal plans and recipes. Mental Loader keeps accepted plans, logged cooking outcomes, pantry observations, confirmed purchases, planning preferences and Planner tasks.
+
+1. Verify the shared AnyList MCP on a disposable list shared between test accounts. Add an item and confirm it appears in AnyList on the phone. Test checking it off and reading it back, reopening it for another trip, a lost response, a partial batch, and disconnect and reconnect.
+2. Implement against the [approved meal plan and grocery trip mockup](mockups/meal-plan-to-grocery-trip.html), which builds on the [original Meals and Shopping design](mockups/meal-plans-with-recipes.html). Meals and Shopping stay in the desktop sidebar and mobile More menu. Existing category task controls open from **View meal tasks** and **View shopping tasks**. The new screens provide plan approval, recipe browsing, pantry, preferences, shopping handoffs and trip review.
+3. Pilot one household, one shared AnyList list and a few dinners. Give the external agent scoped reads of relevant preferences, pantry observations, recent confirmed purchases and cooking outcomes. Let it submit a dated Markdown plan as a draft and return a **Review in Mental Loader** link. The app prepares grocery suggestions from the draft and its own data. **Accept plan & send groceries** saves the plan and queues only the approved additions. **Accept plan only** records the plan with additions available for later review. Record the plan and approved delivery work before calling AnyList. Show item outcomes and retry unresolved deliveries from Shopping. Verify the flow through one real grocery trip.
+4. In Meals, retain the accepted plan and let the user record what they made, a substitution, or that they skipped it. Keep unlogged distinct from skipped. Let users correct the outcome. Include a household-scoped MCP read for the [most-cooked recipes](mcp-application-interface.md#meals-read-access) in the pilot. Preferences include office days, cooking time and repeatable shopping days with optional free-text destinations.
+5. Add recipe export once the AnyList recipe-file handoff is verified separately from grocery additions. Defer broader Stock & supplies, automatic pantry deductions from cooking or purchases, calendar-derived constraints and automatic routing to separate store lists.
+
+### Recipes in Meals
+
+The proposed Markdown handoff gives each dinner a date and title, ingredient needs for the grocery calculation, and either a recipe section in that file or a link to a recipe stored elsewhere. In the weekly plan, **View recipe** opens the relevant section in place. An external recipe link opens its source. Preserve past weeks so recipes can be opened from their original plans.
+
+The accepted plan keeps its original Markdown as an attachment. Recipe sections live with their plan, and AnyList remains the recipe collection. The agent may include an optional photo with alt text. Keep supplied photo files with the plan so old weeks remain browsable. Render text-only recipes without a photo placeholder. Plans can also contain links to recipes stored elsewhere.
+
+**Save to AnyList** opens a copy-and-paste handoff for the recipe, with a photo download when available. Direct file sharing remains a later increment and requires verifying a compatible recipe file with and without a photo on the user's iPhone. AnyList documents [opening shared recipe files on iOS](https://help.anylist.com/articles/open-recipe-file/) and [pasting recipe fields](https://help.anylist.com/articles/recipe-copy-paste/).
+
+Pantry confirmations can omit the amount. Preserve any free text and parse supported quantities separately. Deduct only confidently matched ingredients with recent stock observations and comparable quantities, such as grams to kilograms. Use ingredient-specific mass-to-volume conversions only with a reliable basis. For blank, stale, ambiguous or incompatible amounts, surface a pantry check during review and let the user decide what to send.
+
+### AnyList connector and trip review
+
+Prefer the existing [private AnyList MCP connector](https://github.com/liamadye/anylist-mcp) for the pilot. The inspected revision `1467bf47fdf07cb21fec28aa8cc70f7de9fbaeac` supports fresh reads with item IDs, quantities and checkoff state, batch additions, and saved recipe reads. The tool returns current checkoff state without a timestamp or event feed. It cannot create cookbook recipes. Source inspection and a fake list test covered ID reuse, preserving existing item details when no quantity or note is sent, and a partial write followed by reconciliation. Live deployment and sync are still unverified.
+
+Connect from the Mental Loader backend with the connector's bearer authentication and restrict calls to the configured list. Validate the dependency and hosting setup before using household credentials. Preflight the destination before writing. Preserve existing open quantities and notes by default, and surface discrepancies for review. The connector can reuse a checked-off item and overwrite details passed to it. On an uncertain batch result, read the live list before retrying. Match by the known item ID or an unambiguous new item and its expected state. When reconciliation is inconclusive, surface the item for review before another write.
+
+**Recent groceries** in Shopping reads on entry and on **Check AnyList**. Capture a baseline when connecting, then use change from open to checked and newly observed checked items to suggest a trip review. In **Confirm what I bought**, leave each item selected by default and let the shopper deselect anything they skipped. Allow manual purchase logging and corrections. A checkoff is an observation, and a confirmed purchase is its own dated record. Use the confirmation date unless the shopper supplies a purchase date. Deduplicate by observed checkoff cycle so the same item ID can count again after a later reopen and checkoff. If updates happen entirely between reads or old checked items are cleared, use manual logging for missing purchases. Show the last successful check and any connection error.
+
+Recent purchases give the agent a short-lived clue that fresh items may be on hand. A newer explicit pantry observation takes precedence. Keep purchase quantities optional and do not subtract them from an upcoming grocery need without confirmation that the amount is still available. Grocery checkoffs stay in AnyList.
+
+The implemented screens, OAuth Meals grant and shopping adapter can run locally. The real AnyList endpoint, account and disposable test list still need to be connected and verified. See the [local connector configuration](local-setup.md#meals-and-shopping).
+
 ## Previous delivery order — 27 November 2026
 
 The fresh personal Railway deployment is live and the user confirmed sign-in. The next
