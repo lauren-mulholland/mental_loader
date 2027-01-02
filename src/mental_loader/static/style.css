@@ -815,6 +815,7 @@ main:has(#events-workspace:not([hidden])) .scope-note {
   color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 8px;
 }
 .food-office-days, .food-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.food-pantry-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 10px; }
 .food-trip-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 8px; }
 .food-trip-row label { min-width: 0; }
 .food-list { list-style: none; padding: 0; margin-block: 12px; }

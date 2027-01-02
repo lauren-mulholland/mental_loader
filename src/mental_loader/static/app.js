@@ -374,6 +374,11 @@ async function showCodexConsent() {
     $('#codex-consent-care-option').hidden = !codexConsent.care_available;
     $('#codex-consent-meals').checked = false;
     $('#codex-consent-meals-option').hidden = muse || !codexConsent.meals_available;
+    for (const input of document.querySelectorAll('[data-codex-pantry-scope]')) {
+      input.checked = false;
+      input.disabled = muse || !codexConsent[`${input.dataset.codexPantryScope}_available`];
+      input.closest('label').hidden = input.disabled;
+    }
     $('#codex-consent-form').hidden = false;
     updateAgentConsent();
   } catch (error) {
@@ -410,6 +415,11 @@ $('#codex-consent-form').onsubmit = async (event) => {
   try {
     const permissions = {care: allow && $('#codex-consent-care').checked};
     if (allow && $('#codex-consent-meals').checked) permissions.meals = true;
+    if (allow && codexConsent.agent !== 'Muse') {
+      for (const input of form.querySelectorAll('[data-codex-pantry-scope]:enabled:checked')) {
+        permissions[input.dataset.codexPantryScope] = true;
+      }
+    }
     if (allow && codexConsent.agent === 'Muse') {
       const selected = requestedAgentPermissions().filter(input => input.checked).map(input => input.value);
       permissions.scopes = codexConsent.requested_scopes.filter(scope => (
@@ -449,6 +459,8 @@ async function loadCodexConnection() {
     for (const scope of ['events', 'care', 'meals', 'assistant', 'settings']) {
       if (data.scopes.includes(scope)) labels.push(scope.charAt(0).toUpperCase() + scope.slice(1));
     }
+    if (data.scopes.includes('pantry')) labels.push('Pantry read');
+    if (data.scopes.includes('pantry_write')) labels.push('Pantry write');
     $('#codex-connection-access').textContent = labels.length
       ? `Access to ${new Intl.ListFormat('en').format(labels)}.` : '';
   } catch (error) {

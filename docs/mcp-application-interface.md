@@ -29,6 +29,20 @@ The agent calls the planning-context and most-cooked reads before drafting. A re
 
 With draft-submission permission, the planning agent sends the dated Markdown and optional photo attachments to Mental Loader. The app validates the plan and returns a link to its review screen. The draft submission does not accept the plan or send groceries. The signed-in user's approval queues the reviewed additions. Mental Loader's backend calls the AnyList connector using the household's selected list.
 
+## Personal Pantry tools
+
+The `/mcp/personal` endpoint uses `pantry` for read access and `pantry_write` for write access. An existing connection needs a new grant to add either permission. Pantry records what ingredients the household keeps and whether they are running low. Jar size is a rough recipe-planning aid, and actual stock can exceed it because the household keeps backups separately.
+
+| MCP tool | Permission | Result |
+| --- | --- | --- |
+| `list_pantry_items` | `pantry` | Items sorted by category and name. Optional `category` and `running_low_only` filters can be combined. The text result is a JSON array, and the structured result has an `items` array. |
+| `upsert_pantry_item` | `pantry_write` | The full item with `created` set to `true` for a new record or `false` for an update. |
+| `bulk_upsert_pantry_items` | `pantry_write` | Created and updated counts and names. The batch is atomic, and replaying it creates no additional items. |
+| `set_pantry_running_low` | `pantry_write` | The full item after setting its low-stock flag and recording when it was checked. |
+| `delete_pantry_item` | `pantry_write` | The deleted item's name and a deletion receipt. |
+
+Writes match trimmed names case-insensitively. Upserts preserve omitted fields and use `null` to clear optional details. Setting the low-stock flag or deleting a missing item returns a tool error. A low-stock check records a verification time independently of the stock-amount confirmation that Meals uses for grocery suggestions.
+
 ## Initial tool surface
 
 These tools use the same conversation-scoped records and planning operations as Events.

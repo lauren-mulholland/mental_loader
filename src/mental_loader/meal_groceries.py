@@ -66,7 +66,7 @@ def propose(meals, pantry, preferences, purchases):
         record = pantry.get(key)
         present = record and record["in_stock"]
         available = quantity(record["amount"]) if present else None
-        current = present and record["confirmed_at"] >= cutoff
+        current = present and (record["confirmed_at"] or "") >= cutoff
         note = ""
         selected = True
         if comparable:

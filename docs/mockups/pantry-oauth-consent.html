@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pantry connection permissions</title>
+</head>
+<body>
+<div id="pantry-permission-preview" class="viz-dotted-background">
+  <section aria-labelledby="pantry-permission-title">
+    <h2 id="pantry-permission-title">Allow this MCP client access?</h2>
+    <p>Continue if you started this connection in your MCP client.</p>
+    <form>
+      <strong>Planner events</strong>
+      <p>Read and add Planner events, including your private appointments.</p>
+      <label>
+        <input type="checkbox" name="pantry">
+        <span>Also allow Pantry read <small>Read household ingredients, jar sizes, low-stock and backup flags, and notes.</small></span>
+      </label>
+      <label>
+        <input type="checkbox" name="pantry_write">
+        <span>Also allow Pantry write <small>Add, update, and remove household pantry items.</small></span>
+      </label>
+      <div class="pantry-permission-actions">
+        <button type="submit" name="decision" value="allow">Allow access</button>
+        <button type="submit" name="decision" value="cancel">Cancel</button>
+      </div>
+    </form>
+    <p role="status" hidden></p>
+  </section>
+</div>
+<style>
+  #pantry-permission-preview { padding: clamp(10px, 4vw, 28px); color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+  #pantry-permission-preview section {
+    --panel: light-dark(#fffefa, #212520); --ink: light-dark(#262b25, #f0f2e9);
+    --line: light-dark(#d7ddd1, #495547); --green: light-dark(#326244, #a1d3ad);
+    margin-inline: auto; max-width: 430px; padding: clamp(14px, 4vw, 24px);
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+  }
+  #pantry-permission-preview h2 { margin: 0; }
+  #pantry-permission-preview p { margin: 8px 0 12px; }
+  #pantry-permission-preview label { min-height: 44px; display: flex; align-items: start; gap: 8px; padding: 8px 0; }
+  #pantry-permission-preview small { display: block; }
+  #pantry-permission-preview input { margin-top: 4px; accent-color: var(--green); }
+  #pantry-permission-preview .pantry-permission-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #pantry-permission-preview button { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  #pantry-permission-preview button[value="allow"] { border-color: var(--green); background: var(--green); color: light-dark(#ffffff, #1a3021); }
+  @media (pointer: coarse) { #pantry-permission-preview button { min-height: 44px; } }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('pantry-permission-preview');
+    const form = root.querySelector('form');
+    const status = root.querySelector('[role="status"]');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const selected = ['Planner events'];
+      if (form.elements.pantry.checked) selected.push('Pantry read');
+      if (form.elements.pantry_write.checked) selected.push('Pantry write');
+      status.hidden = false;
+      status.textContent = event.submitter.value === 'cancel'
+        ? 'Connection cancelled.' : `Granted ${new Intl.ListFormat('en').format(selected)}.`;
+    });
+    form.addEventListener('change', () => { status.hidden = true; });
+  })();
+</script>
+</body>
+</html>

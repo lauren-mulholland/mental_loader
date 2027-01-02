@@ -1,5 +1,11 @@
 # Implementation plan
 
+## Pantry jar details
+
+The [approved Pantry mockup](mockups/pantry-jar-details.html) adds optional category, jar size, low-stock and backup checkboxes, and notes to **Add ingredient** and **Update**. Both actions stay in Meals → Pantry and save through **Confirm stock**. Jar size is for rough recipe estimates and backup stock can exceed the jar's capacity. The personal MCP tools share the same inventory records. The browser form leaves the MCP-only container field and Pantry deletion for a later UI increment.
+
+The [approved permission mockup](mockups/pantry-oauth-consent.html) adds separate Pantry read and write choices to the connection screen. **Allow access** and **Cancel** stay in their existing positions. The choices start unchecked and appear only when the client requests them. Both granted permissions appear in Agent connections in Settings.
+
 The current priority is to get Planner live and pilot one workflow with an existing agent. Test phone notifications once the pilot is working in production. Keep Hermes as the scheduler for the pilot and defer moving its scheduled jobs. See the [external-agent plan](external-agent-plan.md) for release criteria and the [development handoff](handoff.md) for the last verified implementation state.
 
 ## Grocery pilot delivery order

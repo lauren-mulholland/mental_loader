@@ -79,6 +79,36 @@ def call(client, access, name, arguments=None):
     return result["structuredContent"]
 
 
+def test_pantry_stock_confirmation_preserves_optional_jar_details(secured):
+    app, client, households, _ = secured
+    _, key = account(app, households[0][0])
+    sign_in(client, key)
+    path = "/api/meals/pantry"
+    details = {
+        "category": "Dry goods",
+        "jar_size_ml": 750,
+        "running_low": True,
+        "has_backup": True,
+        "notes": "Spare bag in the backup pantry",
+    }
+    assert client.put(path, json={"name": "Rice", **details}).is_success
+    response = client.put(path, json={"name": "rice", "amount": " 200 g "})
+    assert response.is_success, response.text
+    [item] = response.json()["pantry"]
+    assert item["amount"] == "200 g"
+    assert {field: item[field] for field in details} == details
+
+    response = client.put(path, json={"name": "Rice", "has_backup": False, "notes": None})
+    assert response.is_success, response.text
+    [item] = response.json()["pantry"]
+    assert item["has_backup"] is False
+    assert item["notes"] is None
+    assert item["running_low"] is True
+    for invalid_size in (0, -1, 1.5, True, "750"):
+        response = client.put(path, json={"name": "Rice", "jar_size_ml": invalid_size})
+        assert response.status_code == 422
+
+
 def test_meals_grant_gives_agent_pantry_preferences_and_cooking_history(secured):
     app, client, households, _ = secured
     _, key = account(app, households[0][0])

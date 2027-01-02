@@ -15,7 +15,13 @@ from sqlalchemy import delete, select, update
 from mental_loader.accounts import Principal
 from mental_loader.application import ApplicationError, as_utc
 from mental_loader.appointments import account_lock
-from mental_loader.mcp_scopes import MUSE_SCOPES, PUBLIC_SCOPES, grant_scopes, scope_text
+from mental_loader.mcp_scopes import (
+    MUSE_SCOPES,
+    PUBLIC_SCOPE_REQUEST,
+    PUBLIC_SCOPES,
+    grant_scopes,
+    scope_text,
+)
 from mental_loader.poppy_oauth import (
     ASSERTION_ALGORITHMS,
     MUSE_CALLBACK,
@@ -63,6 +69,8 @@ class Consent(BaseModel):
     allow: bool
     care: bool = False
     meals: bool = False
+    pantry: bool = False
+    pantry_write: bool = False
     scopes: set[str] | None = Field(default=None, max_length=len(MUSE_SCOPES))
 
 
@@ -202,7 +210,7 @@ class CodexOAuth:
             )
         if not redirect_allowed:
             raise OAuthError("invalid_request", "Start authentication again from your MCP client.")
-        scope = set(params.get("scope", "" if muse else "planner care meals").split())
+        scope = set(params.get("scope", "" if muse else PUBLIC_SCOPE_REQUEST).split())
         if (
             params.get("response_type") != "code"
             or params.get("code_challenge_method") != "S256"
@@ -215,7 +223,8 @@ class CodexOAuth:
             raise OAuthError("invalid_scope", "Request one or more supported app sections.")
         if not muse and ("planner" not in scope or not scope <= set(self.supported_scopes())):
             raise OAuthError(
-                "invalid_scope", "Request Planner access with optional Care and Meals access."
+                "invalid_scope",
+                "Request Planner access with optional Care, Meals, or Pantry access.",
             )
         clock = now().timestamp()
         return self.seal(
@@ -228,6 +237,8 @@ class CodexOAuth:
                 "state": params.get("state"),
                 "care": not muse and "care" in scope,
                 "meals": not muse and "meals" in scope,
+                "pantry": not muse and "pantry" in scope,
+                "pantry_write": not muse and "pantry_write" in scope,
                 "scopes": scope_text(scope) if muse else None,
             },
             "codex-consent",
@@ -251,6 +262,8 @@ class CodexOAuth:
                 "household": tenant.name,
                 "care_available": attempt["care"],
                 "meals_available": attempt.get("meals", False),
+                "pantry_available": attempt.get("pantry", False),
+                "pantry_write_available": attempt.get("pantry_write", False),
                 "agent": agent,
                 "requested_scopes": self.muse_requested_scopes(attempt) if agent == "Muse" else [],
                 "replaces_connection": bool(
@@ -305,24 +318,16 @@ class CodexOAuth:
     def approved_scopes(self, attempt, body):
         if not body.allow:
             return set()
+        optional = {scope for scope in PUBLIC_SCOPES - {"planner"} if getattr(body, scope)}
         if self.agent_name(attempt["client_hash"]) == "Muse":
             requested = set(self.muse_requested_scopes(attempt))
             selected = body.scopes if body.scopes is not None else requested & {"planner"}
-            if body.care or body.meals or not selected or not selected <= requested:
+            if optional or not selected or not selected <= requested:
                 raise ApplicationError(422, "Choose at least one permission the agent requested.")
             return selected
-        if (
-            body.scopes is not None
-            or (body.care and not attempt["care"])
-            or (body.meals and not attempt.get("meals"))
-        ):
+        if body.scopes is not None or any(not attempt.get(scope) for scope in optional):
             raise ApplicationError(422, "Choose only permissions the client requested.")
-        selected = {"planner"}
-        if body.care:
-            selected.add("care")
-        if body.meals:
-            selected.add("meals")
-        return selected
+        return {"planner", *optional}
 
     def check_resource(self, params):
         if params.get("resource", self.resource) != self.resource:

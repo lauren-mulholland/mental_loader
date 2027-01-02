@@ -76,6 +76,7 @@ from mental_loader.config import Settings
 from mental_loader.holidays import HolidayPreferences, Holidays
 from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
 from mental_loader.mcp_interface import dispatch as dispatch_mcp
+from mental_loader.mcp_scopes import PUBLIC_SCOPE_REQUEST
 from mental_loader.meals import (
     Accept,
     Draft,
@@ -789,7 +790,9 @@ def create_app(settings=None, start_worker=True):
             else None
         )
         if identity is None:
-            scope = "" if request.headers.get("poppy-version") else ', scope="planner care meals"'
+            scope = (
+                "" if request.headers.get("poppy-version") else f', scope="{PUBLIC_SCOPE_REQUEST}"'
+            )
             error = ', error="invalid_token"' if authorization else ""
             raise HTTPException(
                 401,

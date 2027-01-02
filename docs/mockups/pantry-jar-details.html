@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pantry jar details</title>
+</head>
+<body>
+<div id="pantry-jar-preview" class="viz-dotted-background">
+  <section class="pantry-panel" aria-labelledby="pantry-heading">
+    <header>
+      <h2 id="pantry-heading">Pantry</h2>
+      <button type="button" id="pantry-add">Add ingredient</button>
+    </header>
+    <ul id="pantry-items"></ul>
+    <section id="pantry-editor" aria-labelledby="pantry-editor-heading" hidden>
+      <header>
+        <h3 id="pantry-editor-heading">Update ingredient</h3>
+        <button type="button" id="pantry-close">Close</button>
+      </header>
+      <form>
+        <label>Ingredient <input name="name" type="text" required maxlength="120"></label>
+        <label class="pantry-check"><input name="inStock" type="checkbox"> In stock</label>
+        <label>Amount (optional) <input name="amount" type="text" placeholder="250 g, ½ cup or 2 tins" maxlength="100"></label>
+        <div class="pantry-fields">
+          <label>Category (optional) <input name="category" type="text"></label>
+          <label>Jar size (mL, optional) <input name="jar" type="number" min="1" step="1"></label>
+        </div>
+        <div class="pantry-checks">
+          <label class="pantry-check"><input name="low" type="checkbox"> Running low</label>
+          <label class="pantry-check"><input name="backup" type="checkbox"> Have backups</label>
+        </div>
+        <label>Notes (optional) <textarea name="notes" rows="2"></textarea></label>
+        <button type="submit" class="pantry-save">Confirm stock</button>
+      </form>
+    </section>
+    <div class="pantry-status" role="status"></div>
+  </section>
+</div>
+<style>
+  #pantry-jar-preview { padding: clamp(10px, 3vw, 24px); color-scheme: light dark; font: 15px/1.4 system-ui, sans-serif; }
+  #pantry-jar-preview [hidden] { display: none; }
+  #pantry-jar-preview .pantry-panel {
+    --pantry-paper: light-dark(#fffefa, #212520);
+    --pantry-input: light-dark(#f8f7f2, #191d18);
+    --pantry-ink: light-dark(#262b25, #f0f2e9);
+    --pantry-muted: light-dark(#586356, #bfc9ba);
+    --pantry-line: light-dark(#d7ddd1, #495547);
+    --pantry-green: light-dark(#326244, #a1d3ad);
+    --pantry-on-green: light-dark(#ffffff, #1a3021);
+    max-width: 520px; margin-inline: auto; padding: clamp(12px, 3vw, 22px);
+    background: var(--pantry-paper); color: var(--pantry-ink);
+    border: 1px solid var(--pantry-line); border-radius: 16px;
+  }
+  #pantry-jar-preview header, #pantry-jar-preview li {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  #pantry-jar-preview h2, #pantry-jar-preview h3 { margin: 0; }
+  #pantry-jar-preview ul { list-style: none; padding: 0; margin: 8px 0; }
+  #pantry-jar-preview li { padding: 8px 0; border-bottom: 1px solid var(--pantry-line); }
+  #pantry-jar-preview li strong, #pantry-jar-preview li small { display: block; overflow-wrap: anywhere; }
+  #pantry-jar-preview small, #pantry-jar-preview .pantry-status { color: var(--pantry-muted); }
+  #pantry-jar-preview #pantry-editor { padding-top: 8px; }
+  #pantry-jar-preview form { display: grid; gap: 10px; margin-top: 8px; }
+  #pantry-jar-preview label { display: grid; gap: 4px; min-width: 0; }
+  #pantry-jar-preview .pantry-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 10px; }
+  #pantry-jar-preview .pantry-checks { display: flex; flex-wrap: wrap; column-gap: 18px; }
+  #pantry-jar-preview .pantry-check { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+  #pantry-jar-preview :is(input, textarea, button) { font: inherit; }
+  #pantry-jar-preview :is(input:not([type=checkbox]), textarea) {
+    box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 8px;
+    background: var(--pantry-input); color: var(--pantry-ink);
+    border: 1px solid var(--pantry-line); border-radius: 8px;
+  }
+  #pantry-jar-preview input[type=checkbox] { accent-color: var(--pantry-green); margin: 0; }
+  #pantry-jar-preview button {
+    border: 1px solid var(--pantry-line); background: var(--pantry-paper);
+    color: var(--pantry-ink); border-radius: 8px; padding: 7px 12px;
+  }
+  #pantry-jar-preview .pantry-save {
+    justify-self: start; background: var(--pantry-green); color: var(--pantry-on-green);
+    border-color: var(--pantry-green);
+  }
+  #pantry-jar-preview .pantry-status:not(:empty) { margin-top: 8px; }
+  @media (pointer: coarse) {
+    #pantry-jar-preview :is(button, .pantry-check) { min-height: 44px; }
+    #pantry-jar-preview :is(input, textarea) { font-size: 16px; }
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('pantry-jar-preview');
+    const find = (selector) => root.querySelector(selector);
+    const list = find('#pantry-items');
+    const editor = find('#pantry-editor');
+    const form = find('form');
+    const fields = form.elements;
+    const status = find('.pantry-status');
+    const items = [{ name: 'Basmati rice', inStock: true, amount: '', category: 'Dry goods', jar: '750', low: true, backup: true, notes: 'Spare bag in the backup pantry.' }];
+    let selected = null;
+    let opener = null;
+
+    function render() {
+      list.replaceChildren(...items.map((item, index) => {
+        const row = document.createElement('li');
+        const details = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = item.name;
+        const summary = document.createElement('small');
+        summary.textContent = [item.inStock ? item.amount || 'Amount unknown' : 'Out of stock',
+          item.category, item.jar && `${item.jar} mL jar`, item.low && 'Running low',
+          item.backup && 'Have backups'].filter(Boolean).join(' · ');
+        details.append(title, summary);
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Update';
+        edit.setAttribute('aria-label', `Update ${item.name}`);
+        edit.addEventListener('click', () => open(index, edit));
+        row.append(details, edit);
+        return row;
+      }));
+    }
+
+    function open(index, button) {
+      selected = index;
+      opener = button;
+      const item = items[index] || { inStock: true };
+      find('#pantry-editor-heading').textContent = index === null ? 'Add ingredient' : 'Update ingredient';
+      for (const field of fields) {
+        if (field.type === 'checkbox') field.checked = !!item[field.name];
+        else if (field.name) field.value = item[field.name] ?? '';
+      }
+      fields.name.readOnly = index !== null;
+      fields.amount.disabled = !fields.inStock.checked;
+      editor.hidden = false;
+      status.textContent = '';
+      if (button) (index === null ? fields.name : fields.amount.disabled ? fields.inStock : fields.amount).focus();
+    }
+
+    const add = find('#pantry-add');
+    add.addEventListener('click', () => open(null, add));
+    find('#pantry-close').addEventListener('click', () => {
+      editor.hidden = true;
+      (opener || list.querySelector('button')).focus();
+    });
+    fields.inStock.addEventListener('change', () => { fields.amount.disabled = !fields.inStock.checked; });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = fields.name.value.trim();
+      if (!name) {
+        fields.name.value = '';
+        fields.name.reportValidity();
+        return;
+      }
+      const inStock = fields.inStock.checked;
+      const item = { name, inStock, amount: inStock ? fields.amount.value.trim() : '',
+        category: fields.category.value.trim(), jar: fields.jar.value,
+        low: fields.low.checked, backup: fields.backup.checked, notes: fields.notes.value.trim() };
+      const index = selected ?? items.length;
+      items[index] = item;
+      render();
+      editor.hidden = true;
+      list.children[index].querySelector('button').focus();
+      status.textContent = 'Pantry updated.';
+    });
+    render();
+    open(0, null);
+  })();
+</script>
+</body>
+</html>

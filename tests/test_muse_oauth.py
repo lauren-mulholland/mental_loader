@@ -263,6 +263,8 @@ def test_muse_section_approvals_and_tools(muse_context):
         "save_planner_task",
         "read_events",
         "log_completed_care_visit",
+        "list_pantry_items",
+        "upsert_pantry_item",
         "read_assistant_messages",
         "get_app_settings_status",
     } <= tools(client, MCP_PATH, token)

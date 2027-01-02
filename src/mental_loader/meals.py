@@ -5,11 +5,11 @@ import json
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, StrictBool, StringConstraints, field_validator, model_validator
 from sqlalchemy import select
 
 from mental_loader.application import ApplicationError, HouseholdOperations
@@ -35,10 +35,77 @@ class Preferences(Input):
     usual_staples: list[str] = Field(default_factory=list, max_length=50)
 
 
-class PantryItem(Input):
+class PantryDetails(Input):
+    category: str | None = None
+    jar_size_ml: int | None = Field(
+        default=None,
+        strict=True,
+        gt=0,
+        description="Jar capacity in millilitres, for rough recipe estimates only. "
+        "Available stock can exceed the jar capacity because of backup supplies.",
+    )
+    container: str | None = None
+    running_low: StrictBool | None = None
+    has_backup: StrictBool | None = None
+    notes: str | None = None
+
+
+class PantryItem(PantryDetails):
     name: Title
     amount: str = Field(default="", max_length=100)
     in_stock: bool = True
+
+
+class PantryName(Input):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class PantryUpsert(PantryDetails, PantryName):
+    pass
+
+
+class PantryBulkUpsert(Input):
+    items: list[PantryUpsert]
+
+
+class PantryQuery(Input):
+    category: str | None = None
+    running_low_only: StrictBool = False
+
+
+class PantryRunningLow(PantryName):
+    running_low: StrictBool
+
+
+def pantry_result(item):
+    verified = max(item.get("last_verified_at") or "", item["confirmed_at"] or "")
+    return {
+        "name": item["name"],
+        **{field: item.get(field) for field in PantryDetails.model_fields},
+        "last_verified_at": verified or None,
+    }
+
+
+def require_pantry_item(pantry, name):
+    item = pantry.get(item_key(name))
+    if item is None:
+        raise ApplicationError(404, f'No pantry item named "{name}" was found.')
+    return item
+
+
+def upsert_pantry_record(pantry, body):
+    key = item_key(body.name)
+    created = key not in pantry
+    if created:
+        pantry[key] = {
+            "name": body.name,
+            "amount": "",
+            "in_stock": True,
+            "confirmed_at": None,
+        }
+    item = pantry[key]
+    item.update(body.model_dump(exclude_unset=True, exclude={"name"}))
+    return item, created
 
 
 class Draft(Input):
@@ -136,17 +203,21 @@ class Meals(HouseholdOperations):
             raise ApplicationError(404, "Meal plan was not found.")
         return plan
 
-    def context(self, tenant, _=None):
+    def context(self, tenant, *, pantry_details=True):
         with self.sessions() as db:
             self.require_actor(db, tenant)
             data = self.household_data(db, tenant)
             cutoff = self.local_day(tenant) - timedelta(days=14)
+            pantry = sorted(
+                data.get("pantry", {}).values(), key=lambda item: item_key(item["name"])
+            )
+            if not pantry_details:
+                fields = ("name", "amount", "in_stock", "confirmed_at")
+                pantry = [{field: item[field] for field in fields} for item in pantry]
             return {
                 "household_timezone": tenant.timezone,
                 "preferences": data.get("preferences", Preferences().model_dump()),
-                "pantry": sorted(
-                    data.get("pantry", {}).values(), key=lambda item: item_key(item["name"])
-                ),
+                "pantry": pantry,
                 "recent_purchases": [
                     item
                     for item in data.get("purchases", [])
@@ -164,13 +235,70 @@ class Meals(HouseholdOperations):
     def set_pantry(self, tenant, body):
         with self.write(tenant) as db:
             record = self.household_data(db, tenant, write=True)
-            record.data.setdefault("pantry", {})[item_key(body.name)] = {
-                "name": body.name,
-                "amount": body.amount.strip() if body.in_stock else "",
-                "in_stock": body.in_stock,
-                "confirmed_at": now().isoformat(),
-            }
+            pantry = record.data.setdefault("pantry", {})
+            item = pantry.setdefault(item_key(body.name), {})
+            item.update(
+                {
+                    **body.model_dump(exclude_unset=True),
+                    "amount": body.amount.strip() if body.in_stock else "",
+                    "in_stock": body.in_stock,
+                    "confirmed_at": now().isoformat(),
+                }
+            )
         return self.context(tenant)
+
+    def list_pantry_items(self, tenant, body):
+        with self.sessions() as db:
+            self.require_actor(db, tenant)
+            pantry = self.household_data(db, tenant).get("pantry", {})
+            category = body.category.casefold() if body.category is not None else None
+            selected = [
+                item
+                for item in pantry.values()
+                if (category is None or (item.get("category") or "").casefold() == category)
+                and (not body.running_low_only or item.get("running_low") is True)
+            ]
+            selected.sort(
+                key=lambda item: ((item.get("category") or "").casefold(), item_key(item["name"]))
+            )
+            return [pantry_result(item) for item in selected]
+
+    def upsert_pantry_item(self, tenant, body):
+        with self.write(tenant) as db:
+            record = self.household_data(db, tenant, write=True)
+            item, created = upsert_pantry_record(record.data.setdefault("pantry", {}), body)
+            return {**pantry_result(item), "created": created}
+
+    def bulk_upsert_pantry_items(self, tenant, body):
+        created_names, updated_names = [], []
+        with self.write(tenant) as db:
+            record = self.household_data(db, tenant, write=True)
+            pantry = record.data.setdefault("pantry", {})
+            for entry in body.items:
+                item, created = upsert_pantry_record(pantry, entry)
+                (created_names if created else updated_names).append(item["name"])
+        return {
+            "created": len(created_names),
+            "updated": len(updated_names),
+            "created_names": created_names,
+            "updated_names": updated_names,
+        }
+
+    def set_pantry_running_low(self, tenant, body):
+        with self.write(tenant) as db:
+            record = self.household_data(db, tenant, write=True)
+            item = require_pantry_item(record.data.get("pantry", {}), body.name)
+            item["running_low"] = body.running_low
+            item["last_verified_at"] = now().isoformat()
+            return pantry_result(item)
+
+    def delete_pantry_item(self, tenant, body):
+        with self.write(tenant) as db:
+            record = self.household_data(db, tenant, write=True)
+            pantry = record.data.get("pantry", {})
+            item = require_pantry_item(pantry, body.name)
+            del pantry[item_key(body.name)]
+            return {"name": item["name"], "deleted": True}
 
     def draft(self, tenant, body):
         week, meals = parse_markdown(body.markdown, body.photos)

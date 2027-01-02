@@ -1,6 +1,7 @@
 """Permissions offered by Mental Loader's personal MCP server."""
 
-PUBLIC_SCOPES = {"planner", "care", "meals"}
+PUBLIC_SCOPE_REQUEST = "planner care meals pantry pantry_write"
+PUBLIC_SCOPES = set(PUBLIC_SCOPE_REQUEST.split())
 MUSE_SCOPES = {
     "planner": "Read and add Planner calendar events and private appointments.",
     "planner_manage": "Manage Planner calendar events, lists, tasks, and reminders.",
@@ -8,6 +9,8 @@ MUSE_SCOPES = {
     "meals": (
         "Read pantry stock, grocery routines, preferences and cooked meals, and submit plan drafts."
     ),
+    "pantry": "Read household pantry items, jar sizes, low-stock and backup flags, and notes.",
+    "pantry_write": "Add, update, and remove household pantry items.",
     "events": "Read and update birthdays, gift ideas, and holiday plans.",
     "assistant": "Read conversations you can open in Mental Loader.",
     "settings": "Read household members and integration status.",

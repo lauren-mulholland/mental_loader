@@ -70,6 +70,14 @@
               <input id="codex-consent-meals" type="checkbox">
               <span>Also allow Meals <small>Read pantry stock, shopping routines, preferences and cooking history, and submit meal plan drafts.</small></span>
             </label>
+            <label class="codex-care-option" hidden>
+              <input type="checkbox" data-codex-pantry-scope="pantry">
+              <span>Also allow Pantry read <small>Read household ingredients, jar sizes, low-stock and backup flags, and notes.</small></span>
+            </label>
+            <label class="codex-care-option" hidden>
+              <input type="checkbox" data-codex-pantry-scope="pantry_write">
+              <span>Also allow Pantry write <small>Add, update, and remove household pantry items.</small></span>
+            </label>
           </div>
           <div id="codex-muse-permissions" hidden>
             <p>Continue if you started this connection in Muse. Choose what Muse can access.</p>
@@ -91,6 +99,14 @@
               <label class="codex-care-option" data-agent-permission="meals">
                 <input type="checkbox" value="meals">
                 <span>Meals <small>Read pantry stock, shopping routines, preferences and cooking history, and submit meal plan drafts.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="pantry">
+                <input type="checkbox" value="pantry">
+                <span>Pantry read <small>Read household ingredients, jar sizes, low-stock and backup flags, and notes.</small></span>
+              </label>
+              <label class="codex-care-option" data-agent-permission="pantry_write">
+                <input type="checkbox" value="pantry_write">
+                <span>Pantry write <small>Add, update, and remove household pantry items.</small></span>
               </label>
               <label class="codex-care-option" data-agent-permission="assistant">
                 <input type="checkbox" value="assistant">

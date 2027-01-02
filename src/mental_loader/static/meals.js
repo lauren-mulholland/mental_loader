@@ -189,10 +189,14 @@ function renderFoodContext(context) {
   $('#food-staples').textContent = pref.usual_staples.join(', ') || 'Add usual staples in Preferences.';
   const items = context.pantry.map(item => {
     const quantity = item.in_stock ? item.amount || 'Amount unknown' : 'Out of stock';
-    const checked = new Date(item.confirmed_at).toLocaleDateString();
+    const details = [quantity, item.category, item.jar_size_ml && `${item.jar_size_ml} mL jar`,
+      item.running_low && 'Running low', item.has_backup && 'Have backups'];
+    if (item.confirmed_at) {
+      details.push(`Confirmed ${new Date(item.confirmed_at).toLocaleDateString()}`);
+    }
     const update = foodButton('Update', () => showFoodPantry(item));
     update.setAttribute('aria-label', `Update ${item.name}`);
-    return foodRow(item.name, `${quantity} · Confirmed ${checked}`, update);
+    return foodRow(item.name, details.filter(Boolean).join(' · '), update);
   });
   $('#food-pantry-list').replaceChildren(...(items.length ? items : [foodRow('No ingredients recorded yet.')]));
 }
@@ -243,19 +247,45 @@ function showFoodPantry(item = null) {
   amount.maxLength = 100;
   amount.placeholder = '250 g, ½ cup or 2 tins';
   const available = foodCheckbox('In stock', item?.in_stock ?? true);
-  available.onchange = () => { amount.disabled = !available.querySelector('input').checked; };
+  const inStock = available.querySelector('input');
+  available.onchange = () => { amount.disabled = !inStock.checked; };
   available.onchange();
+  const category = foodInput('text', item?.category);
+  const jar = foodInput('number', item?.jar_size_ml);
+  jar.min = '1';
+  jar.step = '1';
+  const jarFields = element('div', undefined, 'food-pantry-fields');
+  jarFields.append(foodField('Category (optional)', category), foodField('Jar size (mL, optional)', jar));
+  const flags = element('div', undefined, 'food-office-days');
+  for (const [field, label] of [['running_low', 'Running low'], ['has_backup', 'Have backups']]) {
+    const checkbox = foodCheckbox(label, item?.[field] ?? false);
+    checkbox.querySelector('input').name = field;
+    flags.append(checkbox);
+  }
+  const notes = element('textarea');
+  notes.rows = 2;
+  notes.value = item?.notes ?? '';
   const submit = foodSubmitButton('Confirm stock');
-  form.append(foodField('Ingredient', name), available, foodField('Amount (optional)', amount), submit);
+  form.append(foodField('Ingredient', name), available, foodField('Amount (optional)', amount),
+    jarFields, flags, foodField('Notes (optional)', notes), submit);
   foodSubmit(form, async () => {
-    const data = await foodApi('/api/meals/pantry', 'PUT', {
-      name: name.value.trim(), amount: amount.value.trim(), in_stock: available.querySelector('input').checked,
-    });
+    const stock = {
+      name: name.value.trim(), amount: amount.value.trim(), in_stock: inStock.checked,
+      category: category.value.trim() || null, jar_size_ml: jar.value ? jar.valueAsNumber : null,
+      notes: notes.value.trim() || null,
+    };
+    for (const field of ['running_low', 'has_backup']) {
+      const checked = form.elements[field].checked;
+      if (checked || item?.[field] != null) stock[field] = checked;
+    }
+    const data = await foodApi('/api/meals/pantry', 'PUT', stock);
     $('#food-dialog').close();
     renderFoodContext(data);
+    const index = data.pantry.findIndex(entry => entry.name === stock.name);
+    $('#food-pantry-list').children[index]?.querySelector('button').focus();
     $('#food-status').textContent = 'Pantry updated.';
   }, submit);
-  (item ? amount : name).focus();
+  (item ? (inStock.checked ? amount : inStock) : name).focus();
 }
 
 function showFoodOutcome(plan, meal, today) {

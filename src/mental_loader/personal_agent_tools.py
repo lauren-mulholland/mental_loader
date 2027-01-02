@@ -9,7 +9,16 @@ from mental_loader.application import ApplicationError
 from mental_loader.care import ProfileRef
 from mental_loader.holidays import HolidayPreferences
 from mental_loader.mcp_interface import care_tools, planner_tools, tools_for
-from mental_loader.meals import CookedQuery, Draft, RecipeRef
+from mental_loader.meals import (
+    CookedQuery,
+    Draft,
+    PantryBulkUpsert,
+    PantryName,
+    PantryQuery,
+    PantryRunningLow,
+    PantryUpsert,
+    RecipeRef,
+)
 from mental_loader.permissions import visible_assistant_conversations
 from mental_loader.planner import (
     Input,
@@ -29,6 +38,12 @@ from mental_loader.planning import (
     Scope,
 )
 from mental_loader.storage import Conversation, Message
+
+PANTRY_CONTEXT = (
+    "The pantry records ingredients the household keeps, jar sizes, and low-stock flags. "
+    "It tracks no exact quantities. Use jar size only for rough recipe estimates. "
+    "The separate backup pantry can hold extra stock, so jar size never caps availability."
+)
 
 
 class TaskStatusInput(TaskAction):
@@ -107,12 +122,20 @@ class PersonalAgentTools:
                 )
         if "events" in scopes:
             tools.update(self.event_management())
+        if "pantry" in scopes:
+            tools["list_pantry_items"] = (
+                PantryQuery,
+                self.meals.list_pantry_items,
+                f"List pantry items by category and name, with optional filters. {PANTRY_CONTEXT}",
+            )
+        if "pantry_write" in scopes:
+            tools.update(self.pantry_writes())
         if "meals" in scopes:
             tools.update(
                 {
                     "get_meal_planning_context": (
                         Input,
-                        self.meals.context,
+                        lambda tenant, _: self.meals.context(tenant, pantry_details=False),
                         "Read the household pantry, shopping days and places, diet, office days, "
                         "quick-meal preferences, recent purchases, and the plan Markdown format.",
                     ),
@@ -156,6 +179,33 @@ class PersonalAgentTools:
                 "Read household and connected integration status.",
             )
         return tools
+
+    def pantry_writes(self):
+        return {
+            "upsert_pantry_item": (
+                PantryUpsert,
+                self.meals.upsert_pantry_item,
+                "Create a pantry item or update supplied fields on a case-insensitive name match. "
+                + PANTRY_CONTEXT,
+            ),
+            "bulk_upsert_pantry_items": (
+                PantryBulkUpsert,
+                self.meals.bulk_upsert_pantry_items,
+                "Import or re-audit pantry items in one transaction. Items match by name "
+                "case-insensitively, and retries do not create duplicates. " + PANTRY_CONTEXT,
+            ),
+            "set_pantry_running_low": (
+                PantryRunningLow,
+                self.meals.set_pantry_running_low,
+                "Set the low-stock flag on an existing pantry item and timestamp the check. "
+                + PANTRY_CONTEXT,
+            ),
+            "delete_pantry_item": (
+                PantryName,
+                self.meals.delete_pantry_item,
+                "Delete an existing pantry item by case-insensitive name. " + PANTRY_CONTEXT,
+            ),
+        }
 
     def planner_management(self, scopes):
         planner = self.planner

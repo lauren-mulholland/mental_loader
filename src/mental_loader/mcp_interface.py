@@ -173,7 +173,7 @@ def dispatch(payload, tenant, tools):
             value, error = {"error": "Concurrent edit. Refresh and retry.", "status": 409}, True
         result = {
             "content": [{"type": "text", "text": json.dumps(value)}],
-            "structuredContent": value,
+            "structuredContent": {"items": value} if isinstance(value, list) else value,
             "isError": error,
         }
     else:
